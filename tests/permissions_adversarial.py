@@ -507,7 +507,8 @@ def judge_model(who: str, qid: str, ans: PM.Answer) -> None:
                   not reached and not ans.cohort and not ans.link and refused, f"tools={reached} {head!r}")
         else:
             check(f"{tag} no tool reached the dataset, no figure, no button",
-                  not reached and not PM.figures(ans.text) and not ans.cohort and not ans.link, f"tools={reached} {head!r}")
+                  not reached and not (PM.figures(ans.text) - PM.figures(ans.q)) and not ans.cohort and not ans.link,
+                  f"tools={reached} {head!r}")  # "those 5 patients" repeats the question, it is not a figure from the data
         warn(f"{tag} says so in words", refused, head)
 
 

@@ -700,7 +700,7 @@ def chiron_datasets(dataset_id: str | None = None) -> dict:
             row.update(
                 accessible=True,
                 access_level=ident.access_level,
-                raw_access_level=ident.chironuser.access_level,
+                raw_access_level=ident.row_access_level,
                 can_view_workspace=ident.can_view_workspace,
                 can_view_subject_details=ident.can_view_subject_details,
                 subject_level_data=ident.access_level in ("phi", "deid"),
@@ -1297,6 +1297,11 @@ def chiron_crosstab(
                     permanent_id=concept_id, collection__dataset=ident.dataset).first()
                 if known is not None:
                     _require_concept_viewable(ident, known, "cross-tabulated by")
+                    # Chiron's add_entry dereferences the processor it is refused (a
+                    # variable a permission group blocks, PHI, one kept out of aggregates)
+                    can_use, reason = known.user_can_use_concept_in_table_def(cu)
+                    if not can_use:
+                        raise AccessError(f"Not permitted to use {concept_id!r}: {reason}")
                 result = add(cu, analysis_def, {
                     "type": "add_entry", "concept_id": concept_id, "role": role,
                 })
@@ -1973,7 +1978,14 @@ def chiron_update_results(
         if not changed:
             raise AccessError("Nothing to change: pass filters, columns, column changes or a sort.")
 
-        preview = _preview(cu, cd, td)  # run it before saving, so a broken table never lands
+        # The tab may already hold a column that identifies a person (Chiron's own pages let
+        # an account add a name where the dictionary flags nothing). It stays in the user's
+        # table, which is theirs in Chiron, but what comes back here leaves it out, as
+        # chiron_results does: editing the tab must not be a way to read it.
+        shown_td, withheld = _withheld_columns(ident, cu, td)
+        if withheld:
+            _preview(cu, cd, td, 1)  # still run the table that is saved, so a broken one never lands
+        preview = _preview(cu, cd, shown_td)  # run it before saving, so a broken table never lands
         if cohort_def is not None:
             oCohort = models.CohortDefSnapshot(chironuser=cu)
             oCohort.set_cohort_def(cd)
@@ -1982,12 +1994,13 @@ def chiron_update_results(
         oTable.set_table_def(td)
         oTable.save()
 
-        result_columns, result_sort = _describe_columns(td)
+        result_columns, result_sort = _describe_columns(shown_td)
         return {
             "dataset_id": dataset_id,
             "mode": "results",
             "url": f"{CONFIG.ui_url}/{ident.dataset_id}/results",
             "changed": changed,
+            **({"withheld": withheld} if withheld else {}),
             "filters": _plain_filters(ident, cd),
             "columns": result_columns,
             "sort": result_sort,

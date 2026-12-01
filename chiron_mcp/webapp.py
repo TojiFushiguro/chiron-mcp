@@ -579,8 +579,20 @@ _TYPE_NAMES = {
     "CohortDefText": "Text", "CohortDefTextCustomSort": "Text", "CohortDefOntology": "Text",
 }
 
-_BRIEF_CACHE: dict[tuple[str, str], tuple[float, str, list[str]]] = {}
+_BRIEF_CACHE: dict[tuple, tuple[float, str, list[str]]] = {}
 _BRIEF_TTL = 600.0
+
+
+def _rights(dataset_id: str, username: str, allow_superuser: bool) -> tuple:
+    """What a person's brief and starter questions depend on, beyond who they are: the
+    level Ask applies, their permission groups and the patients those allow. Part of the
+    cache keys below, so a change of access takes effect with the next question rather
+    than when a cached copy expires. Raises AccessError for someone with no access."""
+    from chiron_mcp import identity
+    from chiron_mcp import query as Q
+
+    ident = identity.resolve(dataset_id, username=username, allow_superuser=allow_superuser)
+    return (Q._rights_key(ident), Q._subject_key(ident), bool(ident.can_view_subject_details))
 
 
 def dataset_brief(dataset_id: str, username: str, allow_superuser: bool) -> tuple[str, list[str]]:
@@ -592,7 +604,7 @@ def dataset_brief(dataset_id: str, username: str, allow_superuser: bool) -> tupl
     """
     import time
 
-    key = (dataset_id, username)
+    key = (dataset_id, username, _rights(dataset_id, username, allow_superuser))
     hit = _BRIEF_CACHE.get(key)
     if hit and time.time() - hit[0] < _BRIEF_TTL:
         return hit[1], hit[2]
@@ -770,12 +782,15 @@ def suggestion_pool(dataset: str, username: str, allow_superuser: bool,
     """Starter questions for this dataset as [{"q", "feature"}], cached for an hour."""
     import time
 
-    key = (dataset, username)
+    from chiron_mcp import identity
+
+    try:
+        key = (dataset, username, _rights(dataset, username, allow_superuser))
+    except identity.AccessError:
+        return []
     hit = _POOL_CACHE.get(key)
     if hit and time.time() - hit[0] < _POOL_TTL:
         return hit[1]
-
-    from chiron_mcp import identity
 
     have = {c.split("__", 1)[-1]: c for c in concept_ids}
     pool: list[dict] = []
@@ -998,25 +1013,102 @@ if SHARE_RULE not in ("at_least", "identical"):
     SHARE_RULE = "at_least"
 WITHHELD = ("This question was answered at a higher access level than yours on this dataset, "
             "so it is not shown.")
+# the level would do, but the asker's permission groups allowed patients or variables the reader's do not
+WITHHELD_GROUPS = ("This question was answered for patients or variables your permission groups on this "
+                   "dataset do not include, so it is not shown.")
+
+
+def scope_of(dataset: str | None, username: str | None) -> dict | None:
+    """What a person's permission groups allow them on a dataset, as plain data:
+
+        {"subjects":  None (every patient), or the ids of the variables that admit one,
+         "variables": None (every variable), or the top-level categories, collections and
+                      loose variables their groups allow}
+
+    Both None on a dataset that uses no permission groups. None altogether for someone
+    with no access. An answer is given within its asker's scope, so it is recorded with
+    the answer (the trace) and compared before anyone else is shown it: the level and the
+    identifying-columns right say how much of a patient may be seen, the scope says which
+    patients and which variables."""
+    if not dataset or not username:
+        return None
+    try:
+        from chiron import models
+        from chiron_mcp import identity
+
+        ident = identity.resolve(dataset, username=username, allow_superuser=True)
+        if not models.PermissionGroup.dataset_uses_permission_groups(ident.dataset):
+            return {"subjects": None, "variables": None}
+        cu = ident.chironuser
+        subjects = cu.list_concepts_for_allowed_subjects()
+        allowed: set[str] = set()
+        for g in cu.permission_groups.all():
+            allowed |= {f"category:{pk}" for pk in g.allowed_data_categories.values_list("pk", flat=True)}
+            allowed |= {f"collection:{pk}" for pk in g.allowed_collections.values_list("pk", flat=True)}
+            allowed |= {f"concept:{pk}" for pk in g.allowed_concepts.values_list("pk", flat=True)}
+        return {"subjects": None if subjects is None else sorted(c.permanent_id for c in subjects),
+                "variables": sorted(allowed)}
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def scope_covers(viewer: dict | None, answer: dict | None, rule: str | None = None) -> bool:
+    """Whether everything an answer could draw on (its asker's patients and variables when
+    it was given) is within what the viewer's permission groups allow: the same scope
+    under the "identical" share rule, at least that scope otherwise. An answer whose scope
+    is not known (given before scopes were kept, by someone with no access now) is only
+    for a viewer no group limits."""
+    if viewer is None:
+        return False
+    if answer is None:
+        return viewer.get("subjects") is None and viewer.get("variables") is None
+
+    def same(key):
+        a, v = answer.get(key), viewer.get(key)
+        return (a is None) == (v is None) and (a is None or set(a) == set(v))
+
+    def within(key):
+        a, v = answer.get(key), viewer.get(key)
+        return v is None or (a is not None and set(a) <= set(v))
+
+    if (rule or SHARE_RULE) == "identical":
+        return same("subjects") and same("variables")
+    return within("subjects") and within("variables")
+
+
+_NO_SCOPE = object()  # may_view asked about the level and the identifying columns only
 
 
 def may_view(level: str | None, details, viewer_level: str | None, viewer_details: bool,
-             rule: str | None = None) -> bool:
+             rule: str | None = None, scope=_NO_SCOPE, viewer_scope=_NO_SCOPE) -> bool:
     """Whether someone with (viewer_level, viewer_details) on a dataset may read an
-    answer given at (level, details), under the share rule."""
+    answer given at (level, details), under the share rule; and, when the scopes are
+    given (see scope_of), whether the answer's patients and variables are within the
+    viewer's permission groups too."""
     from chiron_mcp.config import ACCESS_ORDER
 
     if viewer_level not in ACCESS_ORDER or level not in ACCESS_ORDER:
         return False
     if (rule or SHARE_RULE) == "identical":
-        return viewer_level == level and bool(viewer_details) == bool(details)
-    return ACCESS_ORDER.index(viewer_level) >= ACCESS_ORDER.index(level) and (bool(viewer_details) or not details)
+        ok = viewer_level == level and bool(viewer_details) == bool(details)
+    else:
+        ok = ACCESS_ORDER.index(viewer_level) >= ACCESS_ORDER.index(level) and (bool(viewer_details) or not details)
+    if not ok or (scope is _NO_SCOPE and viewer_scope is _NO_SCOPE):
+        return ok
+    return scope_covers(None if viewer_scope is _NO_SCOPE else viewer_scope,
+                        None if scope is _NO_SCOPE else scope, rule)
 
 
 def identical_access(dataset: str | None, a: str | None, b: str | None) -> bool:
+    """The same level, the same identifying-columns right and the same permission-group
+    scope: what continuing a colleague's conversation needs, since its context holds
+    whatever they were shown."""
     la, da = access_of(dataset, a)
     lb, db = access_of(dataset, b)
-    return la is not None and la == lb and bool(da) == bool(db)
+    if la is None or la != lb or bool(da) != bool(db):
+        return False
+    sa, sb = scope_of(dataset, a), scope_of(dataset, b)
+    return sa is not None and sb is not None and scope_covers(sa, sb, "identical")
 
 
 def gated_turns(entry: dict, tid: str, viewer: str) -> tuple[list[dict], int]:
@@ -1031,12 +1123,19 @@ def gated_turns(entry: dict, tid: str, viewer: str) -> tuple[list[dict], int]:
     dataset = entry.get("dataset")
     participants = {owner} | set(entry.get("writers") or [])
     viewer_level, viewer_details = access_of(dataset, viewer)
+    viewer_scope = scope_of(dataset, viewer)
     now: dict = {}
+    scopes: dict = {}
 
     def access_now(user):
         if user not in now:
             now[user] = access_of(dataset, user)
         return now[user]
+
+    def scope_now(user):
+        if user not in scopes:
+            scopes[user] = scope_of(dataset, user)
+        return scopes[user]
 
     turns = [dict(t, copied=True) for t in (entry.get("seed") or []) if isinstance(t, dict)]
     turns += tracing.turns(_trace_root(), tid, participants)
@@ -1051,8 +1150,11 @@ def gated_turns(entry: dict, tid: str, viewer: str) -> tuple[list[dict], int]:
         # by a colleague who could continue it then); one whose access was reduced does
         # not. The share rule is for reading a colleague's conversation.
         rule = "at_least" if (viewer == owner or (by == viewer and not t.get("copied"))) else None
-        if may_view(level, details, viewer_level, viewer_details, rule):
-            item = dict(t, access_level=level, details=bool(details))
+        # The patients and variables its asker's permission groups allowed when it was
+        # given; one given before scopes were kept is read as its asker's scope now.
+        scope = t["scope"] if isinstance(t.get("scope"), dict) else scope_now(by)
+        if may_view(level, details, viewer_level, viewer_details, rule, scope, viewer_scope):
+            item = dict(t, access_level=level, details=bool(details), scope=scope)
             if by != viewer or t.get("copied"):
                 item["by"] = by
                 item["by_name"] = t.get("by_name") or display_name(by)
@@ -1063,7 +1165,9 @@ def gated_turns(entry: dict, tid: str, viewer: str) -> tuple[list[dict], int]:
             out.append(item)
         else:
             withheld += 1
-            out.append({"id": t.get("id"), "at": t.get("at"), "withheld": WITHHELD, "copied": bool(t.get("copied"))})
+            groups_only = may_view(level, details, viewer_level, viewer_details, rule)
+            out.append({"id": t.get("id"), "at": t.get("at"), "withheld": WITHHELD_GROUPS if groups_only else WITHHELD,
+                        "copied": bool(t.get("copied"))})
     return out, withheld
 
 
@@ -2341,7 +2445,8 @@ def ask_stream(
         THREADS.claim(tid, None)
         lock.release()
         yield "error", ("Some answers in this conversation were given at a higher access level than "
-                        "you have on this dataset now, so it cannot be continued. Start a new conversation.")
+                        "you have on this dataset now (or for patients or variables your permission groups "
+                        "do not include), so it cannot be continued. Start a new conversation.")
         return
 
     # The tools this person gets: the list, plus the aggregate-safe breakdown for an
@@ -2359,7 +2464,8 @@ def ask_stream(
                 question=question, dataset=dataset, user=username, thread=tid, followup=resume,
                 prior=tracing.prior(_trace_root(), tid, participants) if resume else [],
                 inherited=THREADS.cohort(tid) if resume else None, redact=_redact,
-                groups=_groups_dict(tid) if resume else None, access_level=level, details=details)
+                groups=_groups_dict(tid) if resume else None, access_level=level, details=details,
+                scope=scope_of(dataset, username) if dataset else None)
             trace.data["source"] = source
             yield "trace_start", trace.head()
         for _attempt in range(2):
@@ -3008,6 +3114,8 @@ class Handler(BaseHTTPRequestHandler):
             if not role or not entry:
                 return self._json({"error": "No such conversation of yours."})
             turns, withheld = gated_turns(entry, tid, who)
+            for t in turns:
+                t.pop("scope", None)  # kept with each answer for the gate, of no use to the page
             out = {"thread": tid, "turns": turns, "role": role, "mine": role == "owner",
                    "read_only": role == "reader", "can_write": role in ("owner", "writer"),
                    "owner": entry.get("user"), "owner_name": display_name(entry.get("user")),
@@ -3058,6 +3166,11 @@ class Handler(BaseHTTPRequestHandler):
             la, da = access_of(entry.get("dataset"), who)
             lb, db = access_of(entry.get("dataset"), account.username)
             words = lambda lv, d: (("no access" if not lv else lv) + (" with identifying columns" if d else ""))  # noqa: E731
+            if la == lb and bool(da) == bool(db):
+                # the same level and right: it is their permission groups that differ
+                return self._json({"error": f"{display_name(account.username)} cannot continue it: continuing a conversation "
+                                            "needs identical permissions on this dataset, and their permission groups "
+                                            "(the patients and variables they may see) differ from yours."})
             return self._json({"error": f"{display_name(account.username)} can read it but not continue it: continuing a "
                                         f"conversation needs identical permissions on this dataset, and theirs are "
                                         f"{words(lb, db)} against your {words(la, da)}."})
@@ -3091,7 +3204,8 @@ class Handler(BaseHTTPRequestHandler):
             # the level each copied turn was answered at travels with it, for the gate later
             seed.append({"id": t.get("id"), "q": t.get("q"), "answer": t.get("answer"), "at": t.get("at"),
                          "by": by, "by_name": t.get("by_name") or display_name(by),
-                         "access_level": t.get("access_level"), "details": t.get("details")})
+                         "access_level": t.get("access_level"), "details": t.get("details"),
+                         "scope": t.get("scope")})
         if not seed:
             return self._json({"error": "Nothing of this conversation is visible to you now, so there is nothing to copy."})
         new_id = THREADS.clone(tid, who, seed, None)
@@ -3401,9 +3515,13 @@ class Handler(BaseHTTPRequestHandler):
                 f"No trace for this answer. Traces are kept {kept}, and only for the person "
                 "who asked.")})
         level, details = access_of(data.get("dataset"), who)
-        if data.get("access_level") and not may_view(data.get("access_level"), data.get("details"), level, details):
+        mine = scope_of(data.get("dataset"), who)
+        given = data["scope"] if isinstance(data.get("scope"), dict) else mine
+        if data.get("access_level") and not may_view(data.get("access_level"), data.get("details"), level, details,
+                                                      None, given, mine):
             return self._json({"error": "This answer was given at a higher access level than yours on this "
-                                        "dataset now, so its trace is not shown."})
+                                        "dataset now (or for patients or variables your permission groups do "
+                                        "not include), so its trace is not shown."})
         return self._json(data)
 
     def _ask(self, params):

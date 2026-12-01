@@ -1,5 +1,5 @@
-Two fixes for Chiron (is4r-chiron 6.5.4), as chiron-mcp carries them; apply to a checkout
-with `git apply chiron-fixes.patch` (or `patch -p1 <`). chiron-mcp applies the same two
+Three fixes for Chiron (is4r-chiron 6.5.4), as chiron-mcp carries them; apply to a checkout
+with `git apply chiron-fixes.patch` (or `patch -p1 <`). chiron-mcp applies the same three
 at run time in its own process when the Chiron it runs against lacks them
 (chiron_mcp/chiron_patches.py); this patch is for Chiron itself, so that its own query
 builder gets them too, and for the upstream pull request.
@@ -18,6 +18,12 @@ builder gets them too, and for the upstream pull request.
    filters' lookups) or, for a table with no subquery of its own, a correlated lookup
    of that record's value (WhereStatementBuilder.get_event_date_column);
    LongitudinalCombo.generate_sql_alchemy_clauses_for_event takes the resolver.
+
+3. AbstractQueryTool._analysis_view_aggregate_pivottable: an aggregate-only account must
+   not see a count of 1 to CHIRON_AGG_SUBJECT_COUNT_MIN_LIMIT, and the analysis view
+   replaces those cells by "<5". It handed DataFrame.isin a map object, which can be read
+   once; a pandas that tests the table column by column (3.x) found it empty from the
+   second column on, so only the first column of a pivot table was masked. Now a list.
 
 --- a/chiron/processors/abstract/cohort_def_processor.py
 +++ b/chiron/processors/abstract/cohort_def_processor.py
@@ -141,3 +147,15 @@ builder gets them too, and for the upstream pull request.
      def get_clauses_related_to_collection(self, oCollection, entry_id, aggregation_criteria_set):
          """This one is for select statement.
  
+--- a/chiron/query_engine/abstract_querytool.py
++++ b/chiron/query_engine/abstract_querytool.py
+@@ -205,6 +205,8 @@
+         """
+         df = df.astype(str)
+         min_limit = chiron_settings.CHIRON_AGG_SUBJECT_COUNT_MIN_LIMIT
+-        low_vals = map(str, range(1, min_limit + 1))  # creates array ["1", "2", ...]
++        # A list, not a map object: DataFrame.isin may test the table column by column, and a
++        # map can be read only once, so every column after the first went unmasked (pandas 3).
++        low_vals = [str(n) for n in range(1, min_limit + 1)]  # ["1", "2", ...]
+         df[df.isin(low_vals)] = "<{}".format(min_limit)
+         return df

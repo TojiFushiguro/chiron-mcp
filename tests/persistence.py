@@ -78,6 +78,23 @@ def offline() -> None:
     check("[gate] identical: the same level and right", mv("deid", True, "deid", True, "identical"))
     check("[gate] no access reads nothing", not mv("deid", False, None, False, "at_least") and not mv(None, False, "phi", True, "at_least"))
 
+    # The permission groups' part of the gate: which patients and which variables. An answer
+    # is given within its asker's scope; the level alone does not say whose patients it holds.
+    everything = {"subjects": None, "variables": None}
+    site_a = {"subjects": ["site_a"], "variables": ["category:1", "category:2"]}
+    site_ab = {"subjects": ["site_a", "site_b"], "variables": ["category:1", "category:2", "category:3"]}
+    demog = {"subjects": None, "variables": ["category:1"]}
+    sv = lambda answer, viewer, rule="at_least": mv("deid", False, "deid", False, rule, answer, viewer)  # noqa: E731
+    check("[scope] someone no group limits reads an answer given within any scope", sv(site_a, everything) and sv(everything, everything))
+    check("[scope] someone limited to one site does not read an answer over every patient", not sv(everything, site_a))
+    check("[scope] nor one given over another site's patients", not sv({"subjects": ["site_b"], "variables": ["category:1"]}, site_a))
+    check("[scope] a wider scope reads a narrower one's answer", sv(site_a, site_ab) and not sv(site_ab, site_a))
+    check("[scope] every patient but fewer variables does not read an answer that could use the others", not sv(site_a, demog) and not sv(everything, demog))
+    check("[scope] under 'identical' only the very same scope reads", sv(site_a, dict(site_a), "identical") and not sv(site_a, site_ab, "identical")
+          and not sv(site_a, everything, "identical"))
+    check("[scope] an answer of unknown scope is only for someone no group limits", sv(None, everything) and not sv(None, site_a))
+    check("[scope] no scope at all (no access) reads nothing", not sv(site_a, None) and not sv(everything, None))
+
     # gated_turns: the turns of a conversation as each person may see them now, with a
     # stand-in access table and stand-in traces.
     access = {"owner": ("phi", True), "down": ("deid", False), "peer": ("deid", False), "agg": ("agg", False), "none": (None, False)}
@@ -88,8 +105,10 @@ def offline() -> None:
     ]
     entry = {"user": "owner", "dataset": "ds", "writers": ["peer"], "shared": ["peer", "down", "agg"],
              "seed": [{"id": "s0", "q": "q0", "answer": "a0", "at": 0, "by": "someone", "by_name": "Someone", "access_level": "phi", "details": True}]}
-    saved = (W.access_of, tracing.turns, W.SHARE_RULE, W.display_name)
+    saved = (W.access_of, tracing.turns, W.SHARE_RULE, W.display_name, W.scope_of)
+    scopes: dict = {}
     W.access_of = lambda dataset, user: access.get(user, (None, False))
+    W.scope_of = lambda dataset, user: scopes.get(user, None if access.get(user, (None, False))[0] is None else everything)
     tracing.turns = lambda root, tid, users: [dict(t) for t in traces]
     W.display_name = lambda u: (u or "").title()
     try:
@@ -115,8 +134,22 @@ def offline() -> None:
               all(not t.get("q") and not t.get("answer") and t.get("withheld") for t in W.gated_turns(entry, "tid", "agg")[0]))
         check("[role] a writer whose permissions match the owner's is a writer; one whose differ is a reader",
               W.identical_access("ds", "owner", "peer") is False and W.identical_access("ds", "down", "peer") is True)
+        # the same levels as before, but the peer's permission groups now allow one site only
+        scopes["peer"] = site_a
+        check("[gated] a peer limited to one site reads none of the turns asked over every patient, only their own",
+              shown("peer") == (["t3"], 3), shown("peer"))
+        check("[role] and can no longer continue a conversation of someone at the same level who sees every patient",
+              W.identical_access("ds", "down", "peer") is False)
+        scopes["down"] = dict(site_a)
+        check("[role] two people with the same level and the same permission groups can", W.identical_access("ds", "down", "peer") is True)
+        traces[2]["scope"] = site_a   # the peer's own turn, recorded within their scope when it was given
+        scopes["peer"] = {"subjects": ["site_b"], "variables": ["category:1"]}
+        check("[gated] moved to another site, the peer no longer reads what they asked at the first one", shown("peer") == ([], 4), shown("peer"))
+        check("[gated] the owner, whom no group limits, still reads it", shown("owner") == (["s0", "t1", "t2", "t3"], 0))
+        scopes.clear()
+        traces[2].pop("scope", None)
     finally:
-        W.access_of, tracing.turns, W.SHARE_RULE, W.display_name = saved
+        W.access_of, tracing.turns, W.SHARE_RULE, W.display_name, W.scope_of = saved
 
     with tempfile.TemporaryDirectory() as tmp:
         old_state, old_ttl = W._state_dir, W.THREAD_TTL_HOURS

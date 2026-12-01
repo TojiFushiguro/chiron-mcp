@@ -461,7 +461,7 @@ class Trace:
     def __init__(self, *, question: str, dataset: str | None, user: str, thread: str,
                  followup: bool, prior: list[dict] | None = None, inherited: dict | None = None,
                  redact=None, groups: dict | None = None, access_level: str | None = None,
-                 details: bool | None = None):
+                 details: bool | None = None, scope: dict | None = None):
         prior = prior or []
         self.id = uuid.uuid4().hex
         # The conversation's groups so far (g1, g2: what was counted and how many), so a
@@ -503,6 +503,8 @@ class Trace:
             "id": self.id, "version": VERSION, "started": time.time(),
             "question": question, "dataset": dataset, "user": user, "thread": thread,
             "access_level": access_level, "details": details,
+            # the patients and variables the asker's permission groups allowed (webapp.scope_of)
+            "scope": scope,
             "followup": followup, "turn": len(prior) + 1 if followup else 1,
             "previous": [p.get("question") for p in prior],
             # A follow-up whose earlier answers were not all traced (asked before tracing
@@ -1751,6 +1753,7 @@ def turns(root: Path, thread: str, user) -> list[dict]:
             "error": data.get("error"), "at": int((data.get("started") or 0) * 1000),
             "fresh": bool(data.get("followup_lost")), "done": bool(data.get("done")),
             "access_level": data.get("access_level"), "details": data.get("details"),
+            "scope": data.get("scope"),
             "by": data.get("user"),
             "trace": {"id": data.get("id"), "ms": data.get("ended"), "model": data.get("model"),
                       "n": len(steps),

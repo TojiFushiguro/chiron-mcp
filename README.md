@@ -241,7 +241,7 @@ subject-visibility filter into the WHERE clause. A saved "report" is just a stor
 
 ## What this server does
 
-It exposes that machinery as **23 MCP tools** (19 for analysts, 4 for operators), so cohort
+It exposes that machinery as **24 MCP tools** (20 for analysts, 4 for operators), so cohort
 building can happen in conversation.
 
 It is **stateless by design**: every tool takes a `cohort_def` and returns one, so the model
@@ -487,7 +487,7 @@ Every setting is an environment variable. Defaults are the conservative end of e
 | Variable | Default | Meaning |
 |---|---|---|
 | `CHIRON_MCP_USERNAME` | **required** | Django user the server acts as |
-| `CHIRON_MCP_MAX_ACCESS_LEVEL` | `deid` | Ceiling. Clamps whatever the `ChironUser` actually has, so PHI is opt-in |
+| `CHIRON_MCP_MAX_ACCESS_LEVEL` | `deid` | Ceiling. Clamps whatever the `ChironUser` actually has, so PHI is opt-in. Chiron's own per-variable rules run at the clamped level too |
 | `CHIRON_MCP_DATASETS` | *(all with a grant)* | Comma-separated allowlist |
 | `CHIRON_MCP_OPERATOR` | off | Enables the operations tools (also requires `is_staff`) |
 | `CHIRON_MCP_ALLOW_SAVE` | off | Lets `chiron_open_in_ui` save reports and load cohorts into Chiron, which powers the Query and Report buttons |
@@ -866,6 +866,10 @@ carrying one of three levels plus `PermissionGroup` memberships.
 | `deid` | yes, with PHI variables automatically swapped for de-identified forms | yes |
 | `agg` | **refused** | yes |
 
+[docs/permissions-map.md](docs/permissions-map.md) follows one question from the Chiron login to
+Chiron's query engine: who the tools act as, each of Chiron's rules with the place the tools
+apply it, and the check that proves it against Chiron's own API.
+
 ### Gates re-implemented here
 
 Calling Chiron's Python directly skips three permission classes that exist **only** in the HTTP
@@ -881,7 +885,7 @@ layer. They are re-implemented in `chiron_mcp/identity.py`, and every tool calls
 *allows* agg users for non-PHI concepts (`data_definition_models.py:1114-1120`). The agg block is
 the DRF class, and only the DRF class.
 
-### Five hazards handled explicitly
+### Eight hazards handled explicitly
 
 1. **No silent provisioning.** `get_request_chironuser` (`chiron/authorization.py:61-72`) writes a
    `ChironUser` as a side effect of a *read*, granting at `Dataset.auto_access_level`, which is
@@ -903,8 +907,28 @@ the DRF class, and only the DRF class.
    crosstab dimension, and as a filter (how many people named X have asthma is a question about
    a person), whether the filter arrives through `chiron_edit_cohort`, in a hand-written
    `cohort_def` or inside a saved report. A report or Results tab that already holds such a
-   column runs with it withheld and says so. `tests/permissions_adversarial.py` tries each of
-   these as that account.
+   column runs with it withheld and says so, and so does every change to that tab
+   (`chiron_update_results` returns the table without the column, and leaves the person's
+   own table in Chiron as it was). `tests/permissions_adversarial.py` tries each of these as
+   that account, and `tests/permissions_identity.py` the tab that already holds one.
+6. **The ceiling reaches Chiron's own code.** Chiron decides what a variable may show from
+   `ChironUser.access_level`. `identity.resolve` therefore hands Chiron a copy of the person's
+   record carrying the clamped level (`identity._capped`; the copy refuses to be saved), so an
+   account whose row says `phi` gets, under a `deid` ceiling, exactly what a `deid` account
+   gets: PHI variables in their de-identified forms or not at all. Labelling the answer `deid`
+   while Chiron still worked at `phi` is the mistake this prevents.
+7. **Nothing kept between questions crosses people.** The Ask server builds every person's
+   prompt in one process, so anything cached there is keyed by what the person may see: the
+   variable list by level and permission groups (`query._rights_key`), value lists and ranges
+   on disk by the patients their groups allow (`query._subject_key`, Chiron's own
+   subject-permission hash), conversation groups by person. A value list filled by an account
+   that sees every patient is never read by one that sees fewer, in either order. Lists of
+   names and of PHI-flagged variables are never written to disk or put in a summary, and in
+   memory they are kept per set of rights.
+8. **Sharing compares permission groups, not only levels.** Two accounts at the same level
+   can still be allowed different patients or variables. Each answer records the scope it was
+   given at (`webapp.scope_of`), a shared answer is shown only to a reader whose scope covers
+   it, and continuing a conversation needs the same scope.
 
 ### Verifying
 
@@ -916,6 +940,7 @@ CHIRON_MCP_USERNAME=<agg-user>  .venv/bin/python tests/safety.py   # agg refusal
 .venv/bin/python tests/ask_e2e.py                                  # the Ask tab, end to end
 .venv/bin/python tests/permissions.py                              # what each kind of account cannot get
 .venv/bin/python tests/permissions_adversarial.py                  # every way past one's level: tools, questions, the server
+.venv/bin/python tests/permissions_identity.py                     # who is asking, and never more than Chiron's API gives them
 .venv/bin/python -m tests.protocol                                 # real MCP stdio handshake
 .venv/bin/python tests/usage.py; .venv/bin/python tests/header_login.py   # offline: the ledger, the header sign-on
 python3 -m http.server 8931   # then open http://localhost:8931/tests/charts_check.html: the page's charts
@@ -1050,8 +1075,16 @@ now resolves an event date through the subquery's lookup alias (joined like the 
 lookups) or, for a table without a subquery of its own, a correlated lookup
 (`WhereBuilder.get_event_date_column`).
 
-Against a Chiron that has neither fix (any deployment's own checkout, through `askpatch/`
-or `CHIRON_MCP_CHIRON_SRC`), `chiron_mcp/chiron_patches.py` applies both in this server's
+A third, found while checking permissions: for an aggregate-only account Chiron's analysis
+view replaces counts of 1 to `CHIRON_AGG_SUBJECT_COUNT_MIN_LIMIT` by "<5"
+(`AbstractQueryTool._analysis_view_aggregate_pivottable`). It handed `DataFrame.isin` a `map`
+object, which can be read once. A pandas that tests the table column by column (3.x, which
+the bundle pins) found it empty from the second column on, so **only the first column of a
+two-way table was masked** and the rest showed their small counts. Now a list. It reaches
+`chiron_crosstab` and Chiron's own Analysis page, wherever the analysis view is switched on.
+
+Against a Chiron that lacks these fixes (any deployment's own checkout, through `askpatch/`
+or `CHIRON_MCP_CHIRON_SRC`), `chiron_mcp/chiron_patches.py` applies them in this server's
 process right after Django starts, and says so on stderr. Chiron's files are not touched,
 and Chiron's own web app, in its own process, keeps its behaviour until upstream merges
 them. `askpatch/chiron-fixes.patch` is the same change as a patch for a Chiron checkout.
@@ -1164,14 +1197,17 @@ under "Shared with me". Each answer is shown only if the reader's access on that
 allows it under the share rule (`CHIRON_MCP_SHARE_RULE`): `at_least`, the default, means
 the reader's level is at least the level the answer was given at (kept in the trace, with
 whether identifying columns were allowed) and identifying columns only if the reader may see
-them; `identical` means the same level and the same right. Otherwise the turn is held back
-with a note, question and answer both. The same gate runs every time anyone opens any
+them; `identical` means the same level and the same right. On a dataset with permission
+groups the reader's groups must also cover the patients and variables the answer was given
+with (the same ones under `identical`). Otherwise the turn is held back with a note, question
+and answer both. The same gate runs every time anyone opens any
 conversation, their own included: a person whose access was reduced no longer sees the
 answers given when they had more, nor their traces, and the page drops its local copy of
 them. A sharer's questions are shown as typed, so the sharer decides who gets them.
 
 "Can continue" (`"write": true`) lets a colleague ask follow-ups in the conversation. It is
-allowed only between people with identical permissions on the dataset, checked when it is
+allowed only between people with identical permissions on the dataset (level, identifying
+columns and permission groups), checked when it is
 granted and again at every question, because the model's context holds the earlier answers.
 One person is answered at a time: a question while a colleague's answer is in flight is
 refused with their name, and the page shows who is being answered. Each turn says who asked
@@ -1319,14 +1355,14 @@ chiron_mcp/
   identity.py         identity resolution and the re-implemented permission gates
   oauth.py            OAuth login for the HTTP endpoint: sign in as a Chiron user
   filters.py          cohort filter input schemas, transcribed from validate_form()
-  server.py           the 23 tools
+  server.py           the 24 tools
   webapp.py           the Ask chat server embedded in the Chiron UI
   trace.py            the trace under each answer, and the hooks that feed the call log and the ledger
   calllog.py          the call log: one line per model call and per Chiron call
   usage.py            the usage ledger: one row per answer, kept for good, summarised for /usage
   library.py          the question library: saved and team questions, suggestions, checks
   header_login.py     sign-on by request header, for a Chiron behind a gateway (deploy bundle)
-  chiron_patches.py   the two Chiron fixes, applied at run time when the host lacks them
+  chiron_patches.py   the three Chiron fixes, applied at run time when the host lacks them
   webui/index.html    the chat page (markdown, tables, charts, buttons)
   webui/usage.html    the usage page: spend, time, errors per person, model, dataset and day
 scripts/
@@ -1345,6 +1381,7 @@ tests/
   ask_e2e.py          the Ask tab end to end, checked against raw SQL and Chiron's API
   permissions.py      what each kind of account cannot get out of Ask, as six identities
   permissions_adversarial.py  every way past one's access level: tools in-process, questions, the web server
+  permissions_identity.py     who is asking (impersonation, forged sessions), and parity with Chiron's API per account
   usage.py            the usage ledger, its summaries and the backfill from the call log (offline)
   header_login.py     sign-on by request header: created on first sight, kept in step (offline)
   chiron_patches.py   the run-time fixes land on an unfixed Chiron and leave a fixed one alone

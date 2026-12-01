@@ -38,10 +38,14 @@ class Identity:
     """One resolved (Django user, Dataset) pair and its Chiron access rights."""
 
     dataset: object  # chiron.models.Dataset
-    chironuser: object  # chiron.models.ChironUser
+    # chiron.models.ChironUser, as handed to Chiron's own code. When the ceiling is below
+    # the row's level this in-memory copy carries the ceiling (see _capped), so Chiron's
+    # per-variable rules run at the level `access_level` states.
+    chironuser: object
     access_level: str
     can_view_workspace: bool
     can_view_subject_details: bool
+    row_access_level: str = ""  # what the row in Chiron says, before the ceiling
 
     @property
     def dataset_id(self) -> str:
@@ -158,12 +162,38 @@ def _ceiling(actual: str) -> str:
 
     A ChironUser provisioned at phi on a dataset whose auto_access_level is phi
     (true of synthea-small and synthea-10k on the live instance) is treated as
-    deid unless the operator has raised the ceiling explicitly.
+    deid unless the operator has raised the ceiling explicitly. `resolve` applies it to
+    the ChironUser Chiron's code receives as well (see _capped).
     """
     ceiling = CONFIG.max_access_level
     if ACCESS_ORDER.index(actual) <= ACCESS_ORDER.index(ceiling):
         return actual
     return ceiling
+
+
+def _capped(oChironUser, level: str):
+    """This ChironUser with its level lowered to the ceiling, in memory only.
+
+    The ceiling used to stop at this server's own gates: a row at phi under a deid ceiling
+    was *reported* as deid and refused what an aggregate account is refused, but Chiron's
+    engine was still handed the row as it is, and Chiron decides per variable from
+    `chironuser.access_level` (data_definition_models.py, user_can_view_concept_stats and
+    user_can_use_concept_in_table_def; the de-identified processors; the aggregate masking).
+    So a variable flagged PHI came back in full under a deid ceiling. Every tool passes the
+    ChironUser from here on to Chiron, so lowering it here puts the ceiling in force
+    everywhere at once.
+
+    The database row is not touched, and this copy refuses to be saved: saving it would
+    write the ceiling into the person's real access."""
+    oChironUser.access_level = level
+
+    def _refuse(*_args, **_kwargs):
+        raise RuntimeError(
+            "This ChironUser carries CHIRON_MCP_MAX_ACCESS_LEVEL and must not be saved."
+        )
+
+    oChironUser.save = _refuse
+    return oChironUser
 
 
 def resolve(
@@ -213,12 +243,17 @@ def resolve(
     if oChironUser.access_level is None:
         raise AccessError(f"ChironUser {oChironUser.pk} has no access_level set.")
 
+    row_level = oChironUser.access_level
+    level = _ceiling(row_level)
+    if level != row_level:
+        oChironUser = _capped(oChironUser, level)
     return Identity(
         dataset=oDataset,
         chironuser=oChironUser,
-        access_level=_ceiling(oChironUser.access_level),
+        access_level=level,
         can_view_workspace=bool(oChironUser.can_view_workspace),
         can_view_subject_details=bool(oChironUser.can_view_subject_details),
+        row_access_level=row_level,
     )
 
 

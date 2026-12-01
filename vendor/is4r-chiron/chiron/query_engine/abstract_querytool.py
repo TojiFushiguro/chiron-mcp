@@ -205,6 +205,8 @@ class AbstractQueryTool(ABC):
         """
         df = df.astype(str)
         min_limit = chiron_settings.CHIRON_AGG_SUBJECT_COUNT_MIN_LIMIT
-        low_vals = map(str, range(1, min_limit + 1))  # creates array ["1", "2", ...]
+        # A list, not a map object: DataFrame.isin may test the table column by column, and a
+        # map can be read only once, so every column after the first went unmasked (pandas 3).
+        low_vals = [str(n) for n in range(1, min_limit + 1)]  # ["1", "2", ...]
         df[df.isin(low_vals)] = "<{}".format(min_limit)
         return df

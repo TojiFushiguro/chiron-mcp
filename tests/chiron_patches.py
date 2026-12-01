@@ -1,10 +1,12 @@
-"""chiron_mcp.chiron_patches: the two run-time fixes land on a Chiron that lacks them and
+"""chiron_mcp.chiron_patches: the run-time fixes land on a Chiron that lacks them and
 leave one that has them alone.
 
 Against the Chiron this checkout runs with (the vendored copy by default, which has both
 fixes in its source), apply() must change nothing. Then, on stand-ins shaped like Chiron
 6.5.4 before the fixes, each fix must be applied and must behave: a fresh dict per cohort
-entry, and the relative-date rule reading a multivalue date through the lookup alias.
+entry, and the relative-date rule reading a multivalue date through the lookup alias. The
+third fix (an aggregate account's small counts masked in every column of a pivot table,
+not only the first) is checked the same way at the end.
 
     .venv/bin/python tests/chiron_patches.py
 
@@ -186,6 +188,49 @@ try:
     check("idempotent", chiron_patches.apply(verbose=False) == [])
 finally:
     cdp_mod.CohortDefProcessor, lc_mod.LongitudinalCombo, wb_mod.WhereStatementBuilder = saved
+
+# --- 3. small counts masked in every column ------------------------------------------
+
+import pandas as pd  # noqa: E402
+
+import chiron.query_engine.abstract_querytool as aqt_mod  # noqa: E402
+from chiron import chiron_settings  # noqa: E402
+
+limit = chiron_settings.CHIRON_AGG_SUBJECT_COUNT_MIN_LIMIT
+table = pd.DataFrame({"no": [0, 1, limit + 3], "yes": [2, 1, limit + 4], "other": [limit, limit + 1, 3]})
+
+
+class OldQueryTool:
+    """The 6.5.4 method: a map object, which DataFrame.isin can read only once."""
+
+    def _analysis_view_aggregate_pivottable(self, df):
+        df = df.astype(str)
+        min_limit = chiron_settings.CHIRON_AGG_SUBJECT_COUNT_MIN_LIMIT
+        low_vals = map(str, range(1, min_limit + 1))
+        df[df.isin(low_vals)] = "<{}".format(min_limit)
+        return df
+
+
+def unmasked(df) -> list:
+    return [v for v in df.to_numpy().ravel() if str(v).isdigit() and 1 <= int(v) <= limit]
+
+
+leaks = bool(unmasked(OldQueryTool()._analysis_view_aggregate_pivottable(table)))  # on a pandas that tests column by column
+check("the Chiron this checkout runs with masks every column of an aggregate account's table",
+      not unmasked(aqt_mod.AbstractQueryTool._analysis_view_aggregate_pivottable(None, table)))
+saved_tool = aqt_mod.AbstractQueryTool
+aqt_mod.AbstractQueryTool = OldQueryTool
+try:
+    applied_3 = chiron_patches._fix_aggregate_masking()
+    check("the masking fix is applied to an unfixed Chiron exactly when its masking leaks on this pandas",
+          bool(applied_3) == leaks, f"applied={applied_3!r} leaks={leaks} pandas={pd.__version__}")
+    out = OldQueryTool()._analysis_view_aggregate_pivottable(table)
+    check("after it, no count of 1 to the limit is left in any column", not unmasked(out), out.to_string().replace("\n", " / "))
+    cells = [str(v) for v in out.to_numpy().ravel()]
+    check("zeros and larger counts are untouched", "0" in cells and str(limit + 4) in cells and str(limit + 1) in cells, " ".join(cells))
+    check("idempotent (masking)", chiron_patches._fix_aggregate_masking() is None)
+finally:
+    aqt_mod.AbstractQueryTool = saved_tool
 
 print(f"\n{'ALL PASS' if not fails else str(len(fails)) + ' FAILED: ' + ', '.join(fails)}")
 sys.exit(1 if fails else 0)

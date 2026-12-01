@@ -90,10 +90,46 @@ class Clause:
 
 
 # --- what the identity can see -------------------------------------------------------------
+# Everything kept between calls is keyed by what decides it, never by the dataset alone. One
+# process may serve many people: the Ask web server builds every person's dataset brief and
+# starter questions in-process, and the hosted MCP endpoint answers every signed-in person
+# from one process. Keyed by dataset alone, the first person's variables (and the values
+# listed for them) became everyone's.
+_CATALOGUE_TTL = 300.0  # seconds; a long-lived process re-reads the dictionary this often
+
+
+def _rights_key(ident) -> str:
+    """What decides the variables an identity may use: the dataset, the level Chiron's code
+    is given (the ceiling applied) and its permission groups. Two accounts alike in these
+    share a catalogue; no others do."""
+    if getattr(ident, "_rights_key", None) is None:
+        cu = identity.checked_chironuser(ident)
+        groups = ",".join(str(pk) for pk in sorted(cu.permission_groups.values_list("pk", flat=True)))
+        ident._rights_key = f"{ident.dataset_id}:{ident.access_level}:{groups}"
+    return ident._rights_key
+
+
+def _subject_key(ident) -> str:
+    """"" when the identity may see every patient of the dataset; otherwise Chiron's own hash
+    of the patients its permission groups allow (chiron/cache/hashing.py, what Chiron keys
+    its own caches by). A value list or a count computed over one person's patients is never
+    served to a person who sees other patients."""
+    if getattr(ident, "_subject_key", None) is None:
+        cu = identity.checked_chironuser(ident)
+        if cu.list_concepts_for_allowed_subjects() is None:
+            ident._subject_key = ""
+        else:
+            from chiron.cache import hashing
+
+            ident._subject_key = "p" + hashing.create_subject_permission_hash(cu)[:12]
+    return ident._subject_key
+
+
 def catalogue(ident) -> list[Var]:
-    key = f"cat:{ident.dataset_id}"
-    if key in _CACHE:
-        return _CACHE[key]
+    key = f"cat:{_rights_key(ident)}"
+    hit = _CACHE.get(key)
+    if hit and time.time() - hit[0] < _CATALOGUE_TTL:
+        return hit[1]
     from chiron import models
 
     cu = identity.checked_chironuser(ident)
@@ -111,7 +147,7 @@ def catalogue(ident) -> list[Var]:
             continue
         out.append(Var(c, c.permanent_id, parts[1], "__".join(parts[2:]),
                        KINDS.get(type(proc).__name__) if proc else None))
-    _CACHE[key] = out
+    _CACHE[key] = (time.time(), out)
     return out
 
 
@@ -208,10 +244,10 @@ def _groups(ident, var: Var) -> tuple[list[dict], dict]:
         from chiron_mcp import server as S
 
         S._require_concept_viewable(ident, var.concept, "listed")
-    key = f"vals:{ident.dataset_id}:{var.cid}"
+    key = _values_key(ident, var)
     if key in _CACHE:
         return _CACHE[key]
-    path = _value_cache_file(ident.dataset_id, var.cid)
+    path = _value_cache_file(ident.dataset_id, _values_name(ident, var.cid))
     stamp = _etl_stamp(ident.dataset_id)
     try:
         cached = json.loads(path.read_text())
@@ -242,20 +278,40 @@ def _groups(ident, var: Var) -> tuple[list[dict], dict]:
 SMALL_TABLES = 200_000  # records; listing values of a table this size takes a second or two
 
 
+def _values_name(ident, name: str) -> str:
+    """The cache file's name for this identity: the plain name for someone who sees every
+    patient (so lists made before stay good), and one of its own per set of visible patients
+    otherwise."""
+    sub = _subject_key(ident)
+    return f"{name}__{sub}" if sub else name
+
+
+def _values_key(ident, var: Var) -> str:
+    """Where a variable's value list is kept in this process. Identities that see the same
+    patients share it. A variable whose values identify people, or that is flagged PHI (its
+    values differ by level: the de-identified forms), is shared only between identities
+    with the same rights, so in a process that serves several people a list made for one
+    who may see names is never the next person's."""
+    key = f"vals:{ident.dataset_id}:{var.cid}:{_subject_key(ident)}"
+    if _identifying(var):
+        key += f":{_rights_key(ident)}:{int(bool(ident.can_view_subject_details))}"
+    return key
+
+
 def cached_groups(ident, var: Var):
     """A variable's merged values if they are cached, or cheap to list (a small table);
     None otherwise, so a caller in a hurry never triggers a full scan."""
-    key = f"vals:{ident.dataset_id}:{var.cid}"
+    if _identifying(var):
+        return None  # never from any cache, and never listed in a summary
+    key = _values_key(ident, var)
     if key in _CACHE:
         return _CACHE[key][0]
     try:
-        cached = json.loads(_value_cache_file(ident.dataset_id, var.cid).read_text())
+        cached = json.loads(_value_cache_file(ident.dataset_id, _values_name(ident, var.cid)).read_text())
         if cached.get("stamp") == _etl_stamp(ident.dataset_id):
             return cached["groups"]
     except (OSError, ValueError, KeyError):
         pass
-    if _identifying(var):
-        return None
     if _table_rows(ident, var.collection) <= SMALL_TABLES:
         return _groups(ident, var)[0]
     return None
@@ -288,6 +344,10 @@ def units_by_name(ident, collection: str, refresh: bool = False) -> dict | None:
     name_var = _var(ident, collection, D.NAME_FIELD.get(collection) or "")
     unit_var = _var(ident, collection, "units")
     if not name_var or not unit_var:
+        return None
+    if _subject_key(ident):
+        # The statement below reads the lookup tables directly, without Chiron's permission
+        # clause: it would name labs recorded only for patients this identity may not see.
         return None
     path = _value_cache_file(ident.dataset_id, f"{collection}__units_by_name")
     stamp = _etl_stamp(ident.dataset_id)
@@ -328,6 +388,8 @@ def units_by_name(ident, collection: str, refresh: bool = False) -> dict | None:
 
 
 def cached_units(ident, collection: str) -> dict | None:
+    if _subject_key(ident) or not _var(ident, collection, "units") or not _var(ident, collection, D.NAME_FIELD.get(collection) or ""):
+        return None  # as units_by_name: never for an identity limited to some patients or without both variables
     try:
         cached = json.loads(_value_cache_file(ident.dataset_id, f"{collection}__units_by_name").read_text())
         if cached.get("stamp") == _etl_stamp(ident.dataset_id):
@@ -953,7 +1015,13 @@ def _load_groups() -> dict:
                 return json.load(fh)
         except (OSError, ValueError):
             return {}
-    return _CACHE.setdefault("groups", {})
+    # No file (the hosted endpoint, a desktop client): in memory, and one process may serve
+    # several people there, so each person has their own g1, g2, ...
+    try:
+        who = identity.bound_username()
+    except Exception:  # noqa: BLE001
+        who = ""
+    return _CACHE.setdefault(f"groups:{who}", {})
 
 
 def _save_group(entry: dict) -> str:
@@ -1538,7 +1606,12 @@ def _records_named(clause: Clause) -> str:
 def _column_var(ident, phrase: str) -> Var:
     coll = TABLE_KEYS.get(D.norm(phrase))
     if coll and D.NAME_FIELD.get(coll):
-        return _var(ident, coll, D.NAME_FIELD[coll])
+        var = _var(ident, coll, D.NAME_FIELD[coll])
+        if var is None:
+            # a kind of record this identity's permission groups do not allow, or one the
+            # dataset lacks: the same words either way, as for a filter on it
+            raise AccessError(f"This dataset has no {coll} records.")
+        return var
     return resolve_field(ident, phrase)
 
 

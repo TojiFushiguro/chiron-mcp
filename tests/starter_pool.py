@@ -44,7 +44,11 @@ TOP = {
     "ds__encounter__encounterclass": ["ambulatory", "emergency", "inpatient"],
 }
 
-identity.resolve = lambda dataset_id, **kw: NS(dataset_id=dataset_id)  # type: ignore[assignment]
+# An identity as the pool's cache key reads it (webapp._rights): a level, no permission
+# groups, every patient of the dataset.
+_ACCOUNT = NS(permission_groups=NS(values_list=lambda *a, **k: []), list_concepts_for_allowed_subjects=lambda: None)
+identity.resolve = lambda dataset_id, **kw: NS(  # type: ignore[assignment]
+    dataset_id=dataset_id, access_level="deid", can_view_subject_details=False, chironuser=_ACCOUNT)
 W._top = lambda ident, concept_id, n: TOP.get(concept_id, [])[:n]  # type: ignore[assignment]
 W.dataset_brief = lambda d, u, s: ("plain words, no ids", [])  # the short list's brief
 W.usable_concept_ids = lambda d, u, s: list(IDS)

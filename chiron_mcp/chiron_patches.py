@@ -1,4 +1,4 @@
-"""Two fixes the host's Chiron needs for Ask, applied in this process when it lacks them.
+"""Three fixes the host's Chiron needs for Ask, applied in this process when it lacks them.
 
 chiron-mcp runs against whichever Chiron it is pointed at (``CHIRON_MCP_CHIRON_SRC``), and
 a deployment's own Chiron will not carry these fixes until they are merged upstream. So
@@ -6,7 +6,7 @@ right after Django starts (``chiron_mcp.bootstrap``) this module looks at the ho
 and, only where the fix is missing, replaces the method in memory. Nothing on disk is
 written, and Chiron's own web app, which runs in its own process, is not affected: a
 deployment that wants the relative-date rule fixed in its query builder too needs the
-upstream change. The vendored copy under ``vendor/is4r-chiron`` has both fixes in its
+upstream change. The vendored copy under ``vendor/is4r-chiron`` has all three fixes in its
 source, so nothing is applied there.
 
 1. ``CohortDefProcessor._generate_cd_entry_template`` (Chiron 6.5.4) has a mutable default
@@ -27,6 +27,18 @@ source, so nothing is applied there.
    the where builder has ``get_event_date_column``. The where builder's own method is
    wrapped, not replaced, so a host whose method body differs a little still gets the
    resolver.
+
+3. An aggregate-only account must never see a count of 1 to
+   ``CHIRON_AGG_SUBJECT_COUNT_MIN_LIMIT``: Chiron's analysis view replaces such cells by
+   "<5" (``AbstractQueryTool._analysis_view_aggregate_pivottable``, Chiron 6.5.4). It hands
+   ``DataFrame.isin`` a ``map`` object, which can be read once; a pandas that tests the
+   table column by column (3.0.5, the version this project and its bundle pin) finds it
+   empty from the second column on, so only the first column was masked and every other
+   column showed its small counts. Found 2026-12-01 by the permission checks
+   (tests/permissions_identity.py). Detected by behaviour, on a two-column table, so a host
+   whose pandas or whose own fix already masks every column is left alone. Chiron's own
+   Analysis page runs in Chiron's process and needs the fix in Chiron's source (the
+   vendored copy has it); here it protects chiron_crosstab.
 """
 
 from __future__ import annotations
@@ -40,7 +52,7 @@ _ATTR = "_chiron_mcp_column_for"  # the resolver the where builder lends a combo
 def apply(verbose: bool = True) -> list[str]:
     """Apply whichever fixes the host Chiron lacks. Returns what was applied."""
     applied = []
-    for fix in (_fix_entry_template, _fix_event_dates):
+    for fix in (_fix_entry_template, _fix_event_dates, _fix_aggregate_masking):
         try:
             name = fix()
         except ImportError:
@@ -194,3 +206,36 @@ def get_event_date_column(self, oConcept, table, subquery_type, subquery_id):
         .limit(1)
         .scalar_subquery()
     )
+
+
+# --- 3. small counts masked in every column -------------------------------------------
+
+
+def _fix_aggregate_masking() -> str | None:
+    import pandas as pd
+
+    from chiron import chiron_settings
+    from chiron.query_engine.abstract_querytool import AbstractQueryTool
+
+    current = AbstractQueryTool._analysis_view_aggregate_pivottable
+    limit = chiron_settings.CHIRON_AGG_SUBJECT_COUNT_MIN_LIMIT
+    low = [str(n) for n in range(1, limit + 1)]
+    try:
+        # a small count in each of two columns: both must come back masked
+        probe = current(None, pd.DataFrame({"a": [1, limit + 4], "b": [1, limit + 4]}))
+        if not probe.isin(low).to_numpy().any():
+            return None  # every column masked: fixed in the source, or a pandas that copes
+    except Exception:  # noqa: BLE001  (shaped differently: replace it, the safe side)
+        pass
+
+    def _analysis_view_aggregate_pivottable(self, df):
+        df = df.astype(str)
+        min_limit = chiron_settings.CHIRON_AGG_SUBJECT_COUNT_MIN_LIMIT
+        low_vals = [str(n) for n in range(1, min_limit + 1)]  # a list: isin may read it per column
+        df[df.isin(low_vals)] = "<{}".format(min_limit)
+        return df
+
+    _analysis_view_aggregate_pivottable.__doc__ = current.__doc__
+    AbstractQueryTool._analysis_view_aggregate_pivottable = _analysis_view_aggregate_pivottable
+    return ("small counts masked in every column of an aggregate account's pivot table "
+            "(AbstractQueryTool._analysis_view_aggregate_pivottable)")

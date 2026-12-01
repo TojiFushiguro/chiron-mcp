@@ -16,13 +16,15 @@ removing it, and what to do when something goes wrong. [Chiron-upstream-changes.
 is the write-up of the two changes above for the Chiron developers, with the diffs
 (`guide/make_upstream.py` rebuilds it from the patch files).
 
-Two fixes Chiron needs for this (a mutable default in `CohortDefProcessor`, and event
-dates kept in lookup tables for the relative-date rule) travel inside chiron-mcp and are
+Three fixes Chiron needs (a mutable default in `CohortDefProcessor`; event dates kept in
+lookup tables for the relative-date rule; and small counts masked in every column of an
+aggregate-only account's table, not only the first) travel inside chiron-mcp and are
 applied in Ask's own process when the host Chiron lacks them
-(`chiron_mcp/chiron_patches.py`); Chiron's files are never written to. Chiron's own query
-builder gets them only when they are merged upstream, or when a deployment applies
-[chiron-fixes.patch](chiron-fixes.patch) to its checkout itself (three files, the content
-of the upstream pull request).
+(`chiron_mcp/chiron_patches.py`); Chiron's files are never written to. Chiron's own pages
+get them only when they are merged upstream, or when a deployment applies
+[chiron-fixes.patch](chiron-fixes.patch) to its checkout itself (four files, the content
+of the upstream pull request). The third is a privacy fix for Chiron's own Analysis page
+on pandas 3, so a deployment with aggregate-only accounts should apply the patch.
 
 ## In five steps
 

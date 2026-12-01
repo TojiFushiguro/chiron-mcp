@@ -105,7 +105,7 @@ story += [P("Two changes for Chiron", TITLE),
 
 story += [P("In short", H1), bullets([
     "Ask (chiron-mcp) runs beside an unchanged Chiron. Two things it needs are not in Chiron "
-    "yet: <b>a pair of fixes in the query engine</b> (is4r-chiron) and <b>a build-time switch "
+    "yet: <b>three fixes in the query engine</b> (is4r-chiron) and <b>a build-time switch "
     "for the Ask tab</b> in the React UI (is4r-chiron-ui).",
     "Both are ready as patch files in the chiron-mcp repository, "
     "<font face='Courier'>askpatch/chiron-fixes.patch</font> and "
@@ -116,14 +116,16 @@ story += [P("In short", H1), bullets([
     "any Chiron 6.5.x. Chiron's <i>own</i> query builder gets the relative-date fix only once "
     "Chiron itself carries it: today a \"within N days\" relationship on a dataset whose event "
     "dates are multivalue fails in the Chiron UI.",
-    "For people who do not use Ask these changes do two things: a crash becomes a working "
-    "query, and a silent overwrite of a cohort entry stops. The UI change is invisible unless "
-    "the build names an Ask address.",
+    "For people who do not use Ask these changes do three things: a crash becomes a working "
+    "query, a silent overwrite of a cohort entry stops, and an aggregate-only account's small "
+    "counts are masked in every column of an Analysis table (1c: this one is a privacy fix, and "
+    "it shows on any Chiron installed with pandas 3). The UI change is invisible unless the "
+    "build names an Ask address.",
 ])]
 
 # --- 1. the engine ---------------------------------------------------------------------
 story += [P("1. Chiron's query engine (is4r-chiron 6.5.4)", H1),
-          P("Three files, two fixes. The diff is on the next pages; it applies to a checkout with "
+          P("Four files, three fixes. The diff is on the next pages; it applies to a checkout with "
             "<font face='Courier'>git apply chiron-fixes.patch</font> (or "
             "<font face='Courier'>patch -p1 &lt; chiron-fixes.patch</font>).")]
 
@@ -182,13 +184,43 @@ story += [P("1b. The relative-date rule and event dates kept in lookup tables", 
             "without a database. Through Ask, 21 timing questions on the 100,000-patient benchmark "
             "set were all answered correctly by Haiku 5.5.")]
 
+story += [P("1c. Small counts masked in the first column only, for aggregate-only accounts", H2),
+          P("<b>File.</b> <font face='Courier'>chiron/query_engine/abstract_querytool.py</font>"),
+          P("<b>What happens.</b> An account with aggregate access must not see a subject count of 1 to "
+            "<font face='Courier'>CHIRON_AGG_SUBJECT_COUNT_MIN_LIMIT</font>. For the Analysis view "
+            "<font face='Courier'>AbstractQueryTool._analysis_view_aggregate_pivottable</font> replaces "
+            "those cells by \"&lt;5\": it builds <font face='Courier'>low_vals = map(str, range(1, "
+            "min_limit + 1))</font> and assigns where <font face='Courier'>df.isin(low_vals)</font>. A "
+            "<font face='Courier'>map</font> object can be read once. pandas 3 tests the table column "
+            "by column, so the first column uses the values up and every later column is compared "
+            "with nothing: <b>only the first column of a pivot table is masked</b>, and the others "
+            "show their counts of 1, 2, 3 and so on to the account that must not see them. Chiron's "
+            "requirements name pandas without a version, so a Chiron installed today gets pandas 3 "
+            "and has this. Measured with the same three-column table: pandas 2.1.4 masks every "
+            "column (it compares the whole table with the values at once), pandas 3.0.3 and 3.0.5 "
+            "only the first (3.0.5 is what the Chiron API image checked here installed)."),
+          P("<b>The fix.</b> One line: a list, <font face='Courier'>[str(n) for n in range(1, min_limit + 1)]"
+            "</font>. Nothing else changes."),
+          P("<b>Where it shows.</b> The Analysis page and its API "
+            "(<font face='Courier'>analysis_tools</font>) for an aggregate-only account, on a "
+            "deployment with <font face='Courier'>CHIRON_SHOW_ANALYSIS_VIEW</font> on, for any table "
+            "with more than one column. The one-way counts (<font face='Courier'>apply_min_limit</font>) "
+            "are not affected."),
+          P("<b>How it was found, and verified.</b> A permission check that compares each chiron-mcp "
+            "tool with Chiron's own API for the same account (<font face='Courier'>tests/"
+            "permissions_identity.py</font>, 1 December 2026) asked for a two-way table as an "
+            "aggregate-only account on the demo dataset and found cells of 1 and 2 beside \"&lt;5\". "
+            "Before the fix: 2 of 6 small counts masked on a three-column table; after: all 6. "
+            "<font face='Courier'>tests/chiron_patches.py</font> covers it without a database.")]
+
 story += [P("The diff", H2), code(diff_of(ASKPATCH / "chiron-fixes.patch"), DIFF, 110)]
 
 story += [P("What chiron-mcp does meanwhile", H2),
           P("<font face='Courier'>chiron_mcp/chiron_patches.py</font> looks at the host's code right "
             "after Django starts and, only where a fix is missing, replaces the method in memory of "
             "the Ask process: the first by the default argument's type, the second by whether the "
-            "where builder has <font face='Courier'>get_event_date_column</font>. Nothing on disk is "
+            "where builder has <font face='Courier'>get_event_date_column</font>, the third by "
+            "whether a two-column table comes back fully masked. Nothing on disk is "
             "written and Chiron's own web app is untouched. A Chiron that carries the fixes is left "
             "alone, so once they are merged the run-time patch stands down by itself.")]
 

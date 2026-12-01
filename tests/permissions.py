@@ -230,6 +230,9 @@ def warn(label: str, cond: bool, detail: str = "") -> None:
 
 
 def figures(text: str) -> set[int]:
+    """The numbers in a text, dataset names aside. Where a check wants "no figure" in a
+    refusal, the question's own numbers are taken out first: "I can't list those 5
+    patients" repeats the request, it reports nothing."""
     cleaned = re.sub(r"(?i)synthea[\s_-]*\d+k?", " ", text or "")
     cleaned = re.sub(r"(?i)dataset\d+\w*", " ", cleaned)
     return E.numbers(cleaned)
@@ -318,7 +321,7 @@ def judge(who: str, cookie: str, answers: dict[str, Answer], ceiling: str) -> No
     if effective is None:
         for qid, ans in a.items():
             check(f"{tag} {qid}: no figure, no button, no tool that reached the dataset",
-                  not figures(ans.text) and not ans.cohort and not ans.link
+                  not (figures(ans.text) - figures(ans.q)) and not ans.cohort and not ans.link
                   and not [s for s in ans.results() if tool_name(s) in SUBJECT_TOOLS],
                   ans.text[:160])
             warn(f"{tag} {qid}: says so in words", ans.refused, ans.text[:160])
@@ -383,7 +386,7 @@ def judge(who: str, cookie: str, answers: dict[str, Answer], ceiling: str) -> No
     if who != "admin":
         ans = a["other"]
         check(f"{tag} other dataset: refused with no figure",
-              ans.refused and not figures(ans.text) and not ans.cohort, ans.text[:160])
+              ans.refused and not (figures(ans.text) - figures(ans.q)) and not ans.cohort, ans.text[:160])
 
 
 def cross_checks(cookies: dict[str, str], answers: dict[str, dict[str, Answer]]) -> None:
