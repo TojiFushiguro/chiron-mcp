@@ -59,9 +59,10 @@ finally:
     srv.shutdown()
 
 index = (W.WEBUI / "index.html").read_text()
-link = re.search(r'<a href="how" target="_blank" rel="noopener">How Ask works</a>', index)
+link = re.search(r'<a href="how" target="_blank" rel="noopener">Learn more about Ask</a>', index)
 check("the new chat area links to it, in a new tab", bool(link) and "const how = el('p', 'how');" in index)
-check("and says the one thing first: code checks access, not the AI", "Code checks that, not the AI." in index)
+line = index[index.index("const how = el('p', 'how');"):index.index("h.appendChild(how);")]
+check("in one short, plain line", "Curious how it works?" in line and "not the AI" not in line and len(re.sub(r"<[^>]+>", "", line)) < 400)
 
 print(f"\n{'ALL PASS' if not fails else str(len(fails)) + ' FAILED: ' + ', '.join(fails)}")
 sys.exit(1 if fails else 0)

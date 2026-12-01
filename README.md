@@ -1335,9 +1335,9 @@ asks and checks one).
 
 ## The "How Ask works" page
 
-The new chat page ends with one line, "Ask answers as you, with your own access in Chiron.
-Code checks that, not the AI.", and a link to `/how`: a page for the people who use Ask, on
-what happens to a question from the moment it is sent. It opens with the answer to the
+The new chat page ends with one quiet line, "Curious how it works? Learn more about Ask",
+whose link opens `/how`: a page for the people who use Ask, on what happens to a question
+from the moment it is sent. It opens with the answer to the
 question people ask first (permissions are checked by code, the AI checks nothing), then
 five diagrams (the whole thing in five boxes, one question step by step, where everything
 runs and is kept, the layers around the data, the AI model) and tables for every gate,
