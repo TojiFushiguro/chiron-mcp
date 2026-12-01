@@ -2776,6 +2776,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._whoami()
         if url.path == "/usage":
             return self._file(WEBUI / "usage.html", "text/html; charset=utf-8")
+        if url.path == "/how":
+            # "How Ask works": who checks what, what the model can do, where things are kept
+            # (built by scripts/how_page). A plain page; it reads the reader's own access
+            # from /whoami like the Ask page does.
+            return self._file(WEBUI / "how.html", "text/html; charset=utf-8")
         if url.path in ("/usage.json", "/usage.csv", "/usage/access.json"):
             if not self._same_site():
                 return self.send_error(403, "cross-site request refused")

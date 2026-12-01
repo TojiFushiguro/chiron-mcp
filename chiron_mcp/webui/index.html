@@ -226,6 +226,10 @@
   .hero { text-align: center; padding: 8vh 0 0; }
   .hero h2 { margin: 0 0 6px; font-size: 22px; font-weight: 500; color: var(--ink); letter-spacing: -.01em; }
   .hero p { margin: 0 auto; max-width: 520px; color: var(--muted); font-size: 14.5px; }
+  .hero p.how { margin: 26px auto 0; max-width: 640px; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 7px; }
+  .hero p.how svg { flex: none; color: var(--accent); }
+  .hero p.how a { color: var(--accent-strong); font-weight: 500; text-decoration: none; white-space: nowrap; }
+  .hero p.how a:hover { text-decoration: underline; }
   .caps { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 18px 0 22px; }
   .cap {
     height: 30px; padding: 0 13px; border-radius: 15px; border: 1px solid var(--line); background: var(--bg);
@@ -1551,6 +1555,12 @@ function hero() {
     });
     h.appendChild(cards);
   }
+  // How it works, in one line, with the full account one click away (served at ./how).
+  const how = el('p', 'how');
+  how.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>' +
+    '<span>Ask answers as you, with your own access in Chiron. Code checks that, not the AI.</span> ' +
+    '<a href="how" target="_blank" rel="noopener">How Ask works</a>';
+  h.appendChild(how);
   return h;
 }
 

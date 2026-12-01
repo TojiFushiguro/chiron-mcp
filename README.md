@@ -208,6 +208,7 @@ at your own Chiron. See [Configuration](#configuration).
 - [The call log](#the-call-log)
 - [The usage page](#the-usage-page)
 - [The question library](#the-question-library)
+- [The "How Ask works" page](#the-how-ask-works-page)
 - [Troubleshooting](#troubleshooting)
 - [Project layout](#project-layout)
 
@@ -1332,6 +1333,23 @@ count a question asked from the library. Tests: `tests/library.py` and
 `tests/library_checks.py` offline, `tests/library_http.py` against a server (`--model` also
 asks and checks one).
 
+## The "How Ask works" page
+
+The new chat page ends with one line, "Ask answers as you, with your own access in Chiron.
+Code checks that, not the AI.", and a link to `/how`: a page for the people who use Ask, on
+what happens to a question from the moment it is sent. It opens with the answer to the
+question people ask first (permissions are checked by code, the AI checks nothing), then
+five diagrams (the whole thing in five boxes, one question step by step, where everything
+runs and is kept, the layers around the data, the AI model) and tables for every gate,
+every store and every feature, what follows a person to another browser, and what uses
+tokens.
+
+The page names no site. The one thing that differs per person, who the server says they
+are and their access on each dataset, it reads from `/whoami` when it opens.
+`scripts/how_page/build.py` rebuilds `chiron_mcp/webui/how.html` (inline SVG, no libraries,
+nothing loaded from elsewhere); `tests/how_page.py` checks that the page is what the script
+builds, that it is served, and that the new chat area links to it.
+
 ## Troubleshooting
 
 | Symptom | Cause |
@@ -1364,6 +1382,7 @@ chiron_mcp/
   header_login.py     sign-on by request header, for a Chiron behind a gateway (deploy bundle)
   chiron_patches.py   the three Chiron fixes, applied at run time when the host lacks them
   webui/index.html    the chat page (markdown, tables, charts, buttons)
+  webui/how.html      "How Ask works", for the people who use it (built by scripts/how_page)
   webui/usage.html    the usage page: spend, time, errors per person, model, dataset and day
 scripts/
   harness.py          deployment check with no MCP involved
