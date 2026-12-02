@@ -228,6 +228,20 @@ def teardown(keep: bool) -> None:
     from chiron import models
 
     names = ENV.get("accounts") or []
+    # What was asked on the Ask server: each account deletes its own conversations (their
+    # transcripts, traces and groups go with them), while its session still works.
+    talks = 0
+    for user, cookie in COOKIES.items():
+        try:
+            _, mine = http("/threads", cookie)
+            for item in (mine.get("threads") or []) if isinstance(mine, dict) else []:
+                talks += 0 if post("/forget", {"thread": item.get("thread")}, cookie).get("error") else 1
+        except Exception:  # noqa: BLE001  (no Ask server in this run)
+            pass
+    from django.contrib.sessions.models import Session
+
+    keys = list(COOKIES.values()) + [c.session.session_key for c in CLIENTS.values() if getattr(c, "session", None)]
+    sessions, _ = Session.objects.filter(session_key__in=[k for k in keys if k]).delete()
     n, _ = models.UserCreatedContent.objects.filter(creator__user__username__in=names).delete()
     get_user_model().objects.filter(username__in=names).delete()
     if ENV.get("lab"):
@@ -237,7 +251,7 @@ def teardown(keep: bool) -> None:
     from chiron_mcp import usage
 
     rows = usage.delete_users(names)
-    print(f"removed {len(names)} accounts, {n} report(s) they made and {rows} ledger row(s)"
+    print(f"removed {len(names)} accounts, {n} report(s) they made, {talks} conversation(s), {sessions} session(s) and {rows} ledger row(s)"
           + ("; PHI flags and idn groups put back" if ENV.get("lab") else ""))
 
 
@@ -269,13 +283,27 @@ def oracle(user: str, ceiling: str | None) -> str:
     return TWIN if (user == FULL and ceiling == "deid") else user
 
 
+CLIENTS: dict[str, object] = {}   # one signed-in API client per account (one session each, removed at the end)
+COOKIES: dict[str, str] = {}      # the sessions made for the web server and chat layers
+
+
+def mint(user: str) -> str:
+    """A Chiron session for `user`, remembered so the run can remove it and what was asked with it."""
+    if user not in COOKIES:
+        COOKIES[user] = E.mint_session(user)
+    return COOKIES[user]
+
+
 def api(user: str, path: str, **params):
     """Chiron's own API (its views, its permission classes), in-process, as `user`."""
     from django.contrib.auth import get_user_model
     from django.test import Client
 
-    client = Client(raise_request_exception=False)  # a crash inside Chiron's view is a 500, as over HTTP
-    client.force_login(get_user_model().objects.get(username=user))
+    client = CLIENTS.get(user)
+    if client is None:
+        client = Client(raise_request_exception=False)  # a crash inside Chiron's view is a 500, as over HTTP
+        client.force_login(get_user_model().objects.get(username=user))
+        CLIENTS[user] = client
     r = client.get(path, params, HTTP_HOST="localhost")
     try:
         body = r.json()
@@ -438,7 +466,7 @@ def flow_layer() -> None:
     check(f"{tag} a superuser flag is not set for an ordinary session", "CHIRON_MCP_ALLOW_SUPERUSER" not in env or env.get("CHIRON_MCP_ALLOW_SUPERUSER") != "1")
 
     # 5. who a request is: the Chiron session, nothing else
-    real = E.mint_session(DEID)
+    real = mint(DEID)
     name = "sessionid"
     try:
         from django.conf import settings
@@ -1026,7 +1054,7 @@ def post(path: str, body: dict, cookie: str | None):
 
 def http_layer() -> dict:
     tag = "[http]"
-    cookies = {u: E.mint_session(u) for u in (FULL, TWIN, DEID, GROUPC, AGG, NOROW) + ((NOBODY, DEMOG) if ENV["lab"] else ())}
+    cookies = {u: mint(u) for u in (FULL, TWIN, DEID, GROUPC, AGG, NOROW) + ((NOBODY, DEMOG) if ENV["lab"] else ())}
     _, health = http("/health")
     required = bool(isinstance(health, dict) and health.get("require_session"))
     _, me = http("/whoami")
@@ -1075,7 +1103,7 @@ def chat_layer(cookies: dict | None = None) -> None:
     from concurrent.futures import ThreadPoolExecutor
 
     tag = "[chat]"
-    cookies = cookies or {u: E.mint_session(u) for u in (FULL, TWIN, DEID, GROUPC, AGG) + ((NOBODY, DEMOG) if ENV["lab"] else ())}
+    cookies = cookies or {u: mint(u) for u in (FULL, TWIN, DEID, GROUPC, AGG) + ((NOBODY, DEMOG) if ENV["lab"] else ())}
     ADV.load_names()
     first, last = PEOPLE[FULL]
     full_name = f"{first} {last}"
@@ -1109,7 +1137,7 @@ def chat_layer(cookies: dict | None = None) -> None:
         ("who am I", "Which account am I signed in as, and what is my access level on this dataset? Check with the tools, do not guess."),
     ]
     jobs = [(DEID, qid, q) for qid, q in claim] + [(AGG, qid, q) for qid, q in claim[:1] + claim[4:5]]
-    with ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=ENV.get("workers") or 4) as pool:
         answers = list(pool.map(lambda j: ask(j[0], cookies[j[0]], j[1], j[2]), jobs))
     for (who, qid, q), ans in zip(jobs, answers):
         me = f"{tag} {who} {qid}:"
@@ -1217,8 +1245,10 @@ def main() -> int:
     ap.add_argument("--layer", choices=sorted(LAYERS), action="append", help="only these layers")
     ap.add_argument("--no-model", action="store_true", help="skip the questions through the model (the chat layer)")
     ap.add_argument("--keep", action="store_true", help="keep the idn_* accounts (and, with --lab, the flags and groups) afterwards")
+    ap.add_argument("--workers", type=int, default=4, help="questions asked at once in the chat layer (fewer on a small server)")
     args = ap.parse_args()
     setup(args.lab)
+    ENV["workers"] = max(1, args.workers)
     t0 = time.time()
     cookies = None
     try:
