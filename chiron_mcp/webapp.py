@@ -33,6 +33,9 @@ from chiron_mcp.config import CONFIG
 HERE = Path(__file__).resolve().parent
 WEBUI = HERE / "webui"
 PORT = int(os.environ.get("CHIRON_MCP_WEB_PORT", "8900"))
+# The address the server listens on. Every address by default, which a container needs;
+# 127.0.0.1 keeps a server run on someone's own computer to that computer.
+HOST = (os.environ.get("CHIRON_MCP_WEB_HOST") or "0.0.0.0").strip()
 
 # Every answer keeps a step-by-step trace the page shows on request, for working out
 # why an answer is wrong (see trace.py). CHIRON_MCP_TRACE=0 switches it off.
@@ -79,6 +82,40 @@ def _parse_models(spec: str | None) -> list[dict]:
 
 ASK_MODELS = _parse_models(os.environ.get("CHIRON_MCP_ASK_MODELS"))
 
+# Some of the listed models may live on a second model server, beside the deployment's
+# own provider: a model on the institution's network next to Claude on Bedrock, say.
+#   CHIRON_MCP_ASK_SERVER_URL=http://litellm:4000        a server that speaks Anthropic's API
+#   CHIRON_MCP_ASK_SERVER_TOKEN=...                      its key (Ollama needs none)
+#   CHIRON_MCP_ASK_SERVER_MODELS=qwen3.8-27b,gpt-oss-120b   which of the listed ids it answers
+#   CHIRON_MCP_ASK_SERVER_MAX_OUTPUT=gpt-oss-120b=8000   a cap on the answer's tokens, for a
+#                                                        model whose window is small (id=N
+#                                                        pairs; a bare N is for all of them)
+# A question for one of these goes to that server and nowhere else: the deployment's own
+# keys and sign-ins are left out of that run. Every other model is answered as before.
+SERVER_URL = (os.environ.get("CHIRON_MCP_ASK_SERVER_URL") or "").strip().rstrip("/")
+SERVER_TOKEN = (os.environ.get("CHIRON_MCP_ASK_SERVER_TOKEN") or "").strip()
+SERVER_MODELS = {x.strip() for x in (os.environ.get("CHIRON_MCP_ASK_SERVER_MODELS") or "").split(",")
+                 if x.strip()}
+
+
+def _parse_caps(spec: str | None) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for part in (spec or "").split(","):
+        mid, eq, n = part.strip().rpartition("=")
+        if not eq:
+            mid, n = "*", part.strip()
+        if n.strip().isdigit() and int(n) > 0:
+            out[mid.strip() or "*"] = int(n)
+    return out
+
+
+SERVER_MAX_OUTPUT = _parse_caps(os.environ.get("CHIRON_MCP_ASK_SERVER_MAX_OUTPUT"))
+
+
+def on_server(model: str | None) -> bool:
+    """`model` is answered by the second model server, not by the deployment's own provider."""
+    return bool(model) and model in SERVER_MODELS
+
 
 # Models Bedrock refused since this server started (the deployment's role may not call
 # them, or the region lacks them): no longer offered, and a question that asked for one
@@ -87,7 +124,10 @@ DENIED: set[str] = set()
 
 
 def offered_models() -> list[dict]:
-    return [m for m in ASK_MODELS if m["id"] not in DENIED]
+    """The models the page may pick. One named for the second server while that server
+    has no address is left out: it must never be sent to the deployment's own provider."""
+    return [m for m in ASK_MODELS
+            if m["id"] not in DENIED and not (on_server(m["id"]) and not SERVER_URL)]
 
 
 def _first(models: list[dict], family: str) -> str | None:
@@ -96,17 +136,28 @@ def _first(models: list[dict], family: str) -> str | None:
 
 def default_model() -> str | None:
     """The model a question uses when the page names none: Haiku when it is offered,
-    else Opus, else the first offered; None when there is no list."""
+    else Opus, else the first offered; None when there is no list.
+
+    The default is one of the deployment's own models. A model on the second server
+    answers only when the page picks it, or when the list holds nothing else: refusals
+    never slide the default over to another server.
+    """
     offered = offered_models()
-    if not offered:
+    own = [m for m in offered if not on_server(m["id"])]
+    if own:
+        return _first(own, "haiku") or _first(own, "opus") or own[0]["id"]
+    if any(not on_server(m["id"]) for m in ASK_MODELS):
         return None
-    return _first(offered, "haiku") or _first(offered, "opus") or offered[0]["id"]
+    return offered[0]["id"] if offered else None
 
 
 def fallback_model(model: str) -> str | None:
     """The model that answers instead when `model` is refused: Opus when offered, else
-    the first other offered model; None when there is none."""
-    others = [m for m in offered_models() if m["id"] != model]
+    the first other offered model; None when there is none. Never across servers: a
+    question is not moved to a model on another server than the one it was asked of."""
+    if on_server(model):
+        return None
+    others = [m for m in offered_models() if m["id"] != model and not on_server(m["id"])]
     return (_first(others, "opus") or others[0]["id"]) if others else None
 
 
@@ -126,13 +177,41 @@ _MODEL_SLOTS = ("ANTHROPIC_MODEL", "ANTHROPIC_DEFAULT_OPUS_MODEL", "ANTHROPIC_DE
                 "ANTHROPIC_DEFAULT_HAIKU_MODEL", "ANTHROPIC_SMALL_FAST_MODEL")
 
 
+# What says how to reach, and sign in to, the deployment's own provider. None of it goes
+# along when a question is for the second model server.
+_OWN_PROVIDER = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_USE_BEDROCK",
+                 "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY", "ANTHROPIC_BEDROCK_BASE_URL",
+                 "ANTHROPIC_VERTEX_BASE_URL", "AWS_BEARER_TOKEN_BEDROCK", "ANTHROPIC_CUSTOM_HEADERS")
+
+
 def model_env(model: str | None) -> dict | None:
-    """The environment for Claude Code with `model` in every slot; None keeps the server's."""
+    """The environment for Claude Code with `model` in every slot; None keeps the server's.
+
+    For a model on the second server: that server's address and key instead of the
+    deployment's own, and the two Anthropic-only request features switched off.
+    """
     if not model:
         return None
     env = dict(os.environ)
     for slot in _MODEL_SLOTS:
         env[slot] = model
+    if on_server(model):
+        if not SERVER_URL:
+            # Not offered without an address (offered_models), so this is never reached
+            # from the page; refuse rather than send the question anywhere else.
+            raise RuntimeError(f"{model} is on the second model server, which has no address")
+        for name in _OWN_PROVIDER:
+            env.pop(name, None)
+        env["ANTHROPIC_BASE_URL"] = SERVER_URL
+        env["ANTHROPIC_AUTH_TOKEN"] = SERVER_TOKEN or "not-needed"
+        env["DISABLE_PROMPT_CACHING"] = "1"
+        env["CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS"] = "1"
+        # A server that is down or out of reach should say so in seconds: Claude Code's
+        # own ten tries keep a person waiting about three minutes for nothing.
+        env.setdefault("CLAUDE_CODE_MAX_RETRIES", "3")
+        cap = SERVER_MAX_OUTPUT.get(model) or SERVER_MAX_OUTPUT.get("*")
+        if cap:
+            env["CLAUDE_CODE_MAX_OUTPUT_TOKENS"] = str(cap)
     return env
 TOOLS_FULL = [
     "chiron_query",
@@ -2101,8 +2180,14 @@ _MODEL_DENIED = re.compile(
     r"could not resolve the foundation model|model identifier is invalid", re.I)
 
 
-def explain_claude_error(text: str) -> str:
+def explain_claude_error(text: str, model: str | None = None) -> str:
     """Turn the CLI's own wording for a missing or expired login into what to do."""
+    if on_server(model):
+        # Nothing about Claude accounts or AWS roles applies: the other server said no,
+        # or could not be reached (it may sit on a network this server is not on now).
+        reason = " ".join((text or "").split())[:240]
+        return ("This model runs on a separate model server, and that server did not answer"
+                + (f" ({reason})" if reason else "") + ". Pick another model, or try again later.")
     if _MODEL_DENIED.search(text or ""):
         return ("This server's AWS role may not call that model on Bedrock. Pick another "
                 "model, or have the role's Bedrock policy extended to this one.")
@@ -2164,7 +2249,7 @@ def _saving(events, trace, every: float = 5.0):
 
 def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: dict,
                  inherited: dict | None = None, tid: str = "", trace=tracing.OFF,
-                 known: set | None = None, env: dict | None = None):
+                 known: set | None = None, env: dict | None = None, model: str | None = None):
     """One headless Claude run, translated into page events.
 
     `inherited` is the cohort behind the conversation's previous Query button. A
@@ -2249,7 +2334,7 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
                             tool_numbers.update(_numbers_in(block.get("content")))
             elif kind == "result":
                 if ev.get("is_error"):
-                    message = explain_claude_error(ev.get("result") or "Claude returned an error.")
+                    message = explain_claude_error(ev.get("result") or "Claude returned an error.", model)
                     trace.error(message)
                     yield from _drain(trace)
                     yield "error", message
@@ -2467,6 +2552,10 @@ def ask_stream(
                 groups=_groups_dict(tid) if resume else None, access_level=level, details=details,
                 scope=scope_of(dataset, username) if dataset else None)
             trace.data["source"] = source
+            if on_server(model):
+                # Where this answer's model runs: the trace says so, and gives the answer
+                # no cost (Claude Code's price list only knows Claude).
+                trace.data["server"] = urlparse(SERVER_URL).netloc or SERVER_URL
             yield "trace_start", trace.head()
         for _attempt in range(2):
             if resume:
@@ -2493,7 +2582,8 @@ def ask_stream(
                 outcome = {}
                 trace.launched(cmd, prompt, SYSTEM_PROMPT, resume)
                 yield from _saving(_claude_turn(cmd, username, allow_superuser, outcome, inherited, tid, trace,
-                                                known=_numbers_in(question) | _group_counts(tid), env=env), trace)
+                                                known=_numbers_in(question) | _group_counts(tid), env=env,
+                                                model=model), trace)
                 if outcome.get("answered") or not _thinking_flag_refused(outcome):
                     break
                 # A Claude Code too old for --thinking-display: ask again without it, and
@@ -2536,7 +2626,7 @@ def ask_stream(
                     yield "thread", tid
                 continue
             if outcome.get("stderr"):
-                message = explain_claude_error(outcome["stderr"][:500])
+                message = explain_claude_error(outcome["stderr"][:500], model)
                 trace.error(message)
                 yield "error", message
             break
@@ -2556,7 +2646,7 @@ def ask_stream(
             outcome = {}
             trace.launched(cmd, note, SYSTEM_PROMPT, True)
             yield from _saving(_claude_turn(cmd, username, allow_superuser, outcome,
-                                            THREADS.cohort(tid), tid, trace, env=env), trace)
+                                            THREADS.cohort(tid), tid, trace, env=env, model=model), trace)
         THREADS.touch(tid, username, dataset, outcome.get("cohort"), question=question,
                       kind="check" if source == "check" else None)
         if TRACE:
@@ -3589,7 +3679,7 @@ def main() -> int:
     global THINKING_DISPLAY
     if THINKING_DISPLAY is None:
         THINKING_DISPLAY = "summarized"
-    srv = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    srv = ThreadingHTTPServer((HOST, PORT), Handler)
     repaired = tracing.repair_owners(_trace_root(), lambda tid: (THREADS._data.get(tid) or {}).get("user"))
     if repaired:
         print(f"traces: {repaired} record(s) given back their owner", file=sys.stderr)

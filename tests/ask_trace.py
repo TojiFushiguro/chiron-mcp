@@ -195,6 +195,42 @@ def main() -> int:
               any(f["text"] == "841" and f["status"] in ("earlier", "tool") for f in fs["figures"]), fs["figures"])
         check("a follow-up's cost is its own share", abs((fs["stats"]["cost_usd"] or 0) - 0.03) < 1e-9, fs["stats"]["cost_usd"])
 
+        # A follow-up answered by a model on the second model server: Claude Code prices
+        # it as if Claude had answered, which means nothing, so the answer has no cost.
+        # Its running total is still kept, for the share of the answer after it.
+        follow.save(Path(root))
+        other = T.Trace(question="And how many are men?", dataset=DS, user="alice", thread="thread-1",
+                        followup=True, prior=T.prior(Path(root), "thread-1", "alice"), redact=webapp._redact)
+        other.data["server"] = "models.example.org:4000"
+        run(other, [
+            {"type": "system", "subtype": "init", "model": "their-model", "mcp_servers": [{"name": "chiron", "status": "connected"}]},
+            assistant("o1", {"type": "text", "text": "**409** of the 841 are men."}),
+            {"type": "result", "is_error": False, "result": "**409** of the 841 are men.",
+             "total_cost_usd": 0.15, "usage": {}},
+        ])
+        other.answer("**409** of the 841 are men.")
+        other.finish(0, "")
+        os_ = other.snapshot()["stats"]
+        check("an answer from the second model server has no cost",
+              os_["cost_usd"] is None and os_["cost_usd_cumulative"] is None, str((os_["cost_usd"], os_["cost_usd_cumulative"])))
+        check("its running total is still kept", os_["cost_meter"] == 0.15, os_.get("cost_meter"))
+        check("the trace says where that model ran",
+              "second model server" in T._calls(other)["via"] and "models.example.org" in T._calls(other)["via"],
+              T._calls(other)["via"])
+        other.save(Path(root))
+        back = T.Trace(question="And the rest?", dataset=DS, user="alice", thread="thread-1",
+                       followup=True, prior=T.prior(Path(root), "thread-1", "alice"), redact=webapp._redact)
+        run(back, [
+            {"type": "system", "subtype": "init", "model": "test-model", "mcp_servers": [{"name": "chiron", "status": "connected"}]},
+            assistant("b1", {"type": "text", "text": "**0** are neither."}),
+            {"type": "result", "is_error": False, "result": "**0** are neither.", "total_cost_usd": 0.16, "usage": {}},
+        ])
+        back.answer("**0** are neither.")
+        back.finish(0, "")
+        bs = back.snapshot()["stats"]
+        check("the answer after it is charged its own share only, not the other server's",
+              abs((bs["cost_usd"] or 0) - 0.01) < 1e-9, bs["cost_usd"])
+
         T.delete_thread(Path(root), "thread-1")
         check("deleting the conversation deletes its traces", T.find(Path(root), tr.id, "alice") is None)
 

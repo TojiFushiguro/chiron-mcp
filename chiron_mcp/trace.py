@@ -980,7 +980,7 @@ class Trace:
                 **{"in": u.get("input_tokens")}, cache_read=u.get("cache_read_input_tokens"),
                 cache_write=u.get("cache_creation_input_tokens"), out=u.get("output_tokens"),
                 thinking=st.get("thinking_tokens"), cost_usd=st.get("cost_usd"),
-                cost_total=st.get("cost_usd_cumulative"),
+                cost_total=_first_set(st, "cost_meter", "cost_usd_cumulative"),
                 ms=int(round(self.data["ended"])), model_ms=int(round(st.get("model_ms") or 0)),
                 chiron_ms=int(round(st.get("chiron_ms") or 0)), rc=rc,
                 limited=1 if self.data.get("limited") else 0)
@@ -1142,10 +1142,21 @@ def _stats(tr: Trace) -> dict:
         "thinking_tokens": (usage.get("output_tokens_details") or {}).get("thinking_tokens"),
         # Claude Code's cost is cumulative over a resumed conversation; this answer's
         # share is worked out by the server from the previous trace when it has one.
-        "cost_usd_cumulative": res.get("total_cost_usd"),
-        "cost_usd": _share(res.get("total_cost_usd"), tr.data.get("followup"), tr._prior_cost),
+        # Claude Code prices every call as if a Claude model had made it. For a model on
+        # the second model server (tr.data["server"]) that figure means nothing, so the
+        # answer has no cost; the running total is still kept (cost_meter), because the
+        # next answer's share is the growth since this one.
+        "cost_meter": res.get("total_cost_usd"),
+        "cost_usd_cumulative": None if tr.data.get("server") else res.get("total_cost_usd"),
+        "cost_usd": None if tr.data.get("server") else
+        _share(res.get("total_cost_usd"), tr.data.get("followup"), tr._prior_cost),
         "num_turns": res.get("num_turns"),
     }
+
+
+def _first_set(d: dict, *keys):
+    """The first of `keys` that `d` holds a value for."""
+    return next((d[k] for k in keys if d.get(k) is not None), None)
 
 
 def _share(total, followup: bool, before):
@@ -1317,7 +1328,8 @@ def _calls(tr: Trace) -> dict:
     d, steps = tr.data, tr._order
     model = d.get("model") or ""
     base = os.environ.get("ANTHROPIC_BASE_URL", "").strip()
-    via = ("Bedrock" if re.match(r"^(us|eu|apac|global|jp|au)\.", model) or "anthropic." in model
+    via = (f"a second model server ({d['server']})" if d.get("server")
+           else "Bedrock" if re.match(r"^(us|eu|apac|global|jp|au)\.", model) or "anthropic." in model
            else (re.sub(r"^https?://", "", base).split("/")[0] if base else "Anthropic"))
     tools = [s for s in steps if s["kind"] == "tool"]
     figs = d.get("figures") or []
@@ -1729,7 +1741,10 @@ def prior(root: Path, thread: str, user) -> list[dict]:
         out.append({"question": data.get("question"), "cohorts": data.get("cohorts") or [],
                     "numbers": data.get("numbers") or [],
                     "started": data.get("started") or 0,
-                    "cost": (data.get("stats") or {}).get("cost_usd_cumulative")})
+                    # Claude Code's running total for the conversation, which the next
+                    # answer's share is worked out from (cost_meter; before it existed, the
+                    # same figure was kept as cost_usd_cumulative).
+                    "cost": _first_set(data.get("stats") or {}, "cost_meter", "cost_usd_cumulative")})
     return sorted(out, key=lambda p: p["started"])
 
 
