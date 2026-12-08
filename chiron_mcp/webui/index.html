@@ -790,6 +790,135 @@
     .st-b { padding: 2px 10px 10px 12px; }
     .tr-tools { width: 100%; }
   }
+
+  /* ------------------------------------------------------------ group chats */
+  /* the quiet line on the new chat page, under the starter questions */
+  .hero p.grp-line {
+    margin: 22px auto 0; max-width: 640px; font-size: 13px; color: var(--muted);
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px;
+  }
+  .hero p.grp-line svg { flex: none; color: var(--accent); width: 14px; height: 14px; }
+  .hero p.grp-line + p.how { margin-top: 8px; }
+  .gbtn {
+    height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--accent-line); background: var(--bg);
+    font: inherit; font-size: 12.5px; font-weight: 500; color: var(--accent-strong); cursor: pointer; white-space: nowrap;
+    transition: border-color .15s, background .15s;
+  }
+  .gbtn:hover { border-color: var(--accent); background: var(--accent-soft); }
+  /* the sidebar's Group chats */
+  .chat-item .gdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; }
+  .chat-item .meta .gno { color: #8a5300; }
+  /* the top bar of an open group */
+  .group-badge {
+    flex: none; font-size: 12px; font-weight: 500; color: var(--accent-strong); background: var(--accent-soft);
+    border: 1px solid var(--accent-line); border-radius: 99px; padding: 1px 10px; white-space: nowrap;
+  }
+  .group-warn { display: flex; align-items: flex-start; gap: 6px; color: #8a5300; flex-basis: 100%; }
+  .group-warn svg { flex: none; margin-top: 3px; }
+  .hero .group-warn {
+    max-width: 560px; margin: 14px auto 0; text-align: left; font-size: 13px; background: #fff8ec;
+    border: 1px solid #ecd3a4; border-radius: 10px; padding: 8px 12px;
+  }
+  .hero.group-hero .cards { margin-top: 18px; }
+  /* a member who may not read the group now */
+  .group-locked { text-align: center; padding: 9vh 12px 0; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  .group-locked .lic {
+    width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: #8a5300;
+    background: #fff8ec; border: 1px solid #ecd3a4; margin-bottom: 4px;
+  }
+  .group-locked h2 { margin: 0; font-size: 18px; font-weight: 500; color: var(--ink); }
+  .group-locked p { margin: 0; max-width: 460px; color: var(--ink-2); font-size: 14px; }
+  .mini-btn.plain {
+    height: 32px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg);
+    font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer;
+  }
+  .mini-btn.plain:hover { border-color: #cfd6db; background: var(--panel); }
+  .mini-btn.red { color: var(--danger); border-color: var(--danger-line); }
+  .mini-btn.red:hover { background: var(--danger-bg); border-color: var(--danger); }
+  .mini-btn.solid-red { background: var(--danger); border-color: var(--danger); color: #fff; }
+  /* the members panel */
+  .popover.members { width: 380px; max-height: min(82vh, 720px); overflow-y: auto; }
+  .popover.members .people li { align-items: flex-start; padding: 6px 0; border-top: 1px solid var(--line-2); }
+  .popover.members .people li:first-child { border-top: 0; }
+  .popover.members .who-col { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .popover.members .who-col b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .popover.members .who-col small { color: var(--muted); font-size: 11.5px; }
+  .popover.members .who-col .tag { color: #8a5300; font-weight: 500; }
+  .popover select, .gdlg select {
+    font: inherit; font-size: 12.5px; height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--ink-2);
+  }
+  .popover.members .people li > span.who-col { flex: 1; white-space: normal; overflow: visible; }
+  .popover.members .people li > span.role-txt { flex: none; }
+  .popover .role-txt { font-size: 12px; color: var(--ink-2); border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
+  .popover .x-btn {
+    width: 26px; height: 26px; border-radius: 7px; border: 0; background: none; cursor: pointer; color: var(--faint);
+    display: grid; place-items: center; flex: none;
+  }
+  .popover .x-btn:hover { background: var(--danger-bg); color: var(--danger); }
+  .popover .gsec { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line-2); display: flex; flex-direction: column; gap: 8px; }
+  .popover .gsec > label { font-size: 12px; color: var(--muted); }
+  .popover .gsec .tickrow { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--ink-2); }
+  .popover .gsec .tickrow input { height: auto; flex: none; margin-top: 3px; }
+  .popover .confirm-row { display: flex; flex-direction: column; gap: 8px; background: var(--danger-bg); border: 1px solid var(--danger-line); border-radius: 10px; padding: 8px 10px; color: var(--danger); font-size: 12.5px; }
+  .popover .confirm-row .row { justify-content: flex-end; }
+  /* the New group chat window */
+  .modal-scrim {
+    position: fixed; inset: 0; z-index: 50; background: rgba(16, 24, 32, .36); display: grid; place-items: center;
+    padding: 16px;
+  }
+  .gdlg {
+    width: min(520px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; background: var(--bg);
+    border-radius: 14px; box-shadow: 0 20px 48px rgba(16, 24, 32, .22); padding: 20px 22px 18px;
+    display: flex; flex-direction: column; gap: 14px; font-size: 14px;
+  }
+  .gdlg h2 { margin: 0; font-size: 18px; font-weight: 500; }
+  .gdlg .sub { margin: -6px 0 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+  .gdlg .fld > label, .gdlg .fld > .lab { display: block; font-size: 12.5px; font-weight: 500; color: var(--ink-2); margin-bottom: 5px; }
+  .gdlg input[type="text"] {
+    width: 100%; font: inherit; font-size: 14px; height: 36px; padding: 0 11px; border: 1px solid var(--line);
+    border-radius: 10px; color: var(--ink); outline: 0;
+  }
+  .gdlg input[type="text"]:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .gdlg .ro { height: 36px; display: flex; align-items: center; padding: 0 11px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); background: var(--panel); }
+  .gdlg .seg { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+  .gdlg .seg button {
+    height: 36px; border: 0; border-left: 1px solid var(--line); background: var(--bg); font: inherit; font-size: 13px;
+    color: var(--ink-2); cursor: pointer;
+  }
+  .gdlg .seg button:first-child { border-left: 0; }
+  .gdlg .seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 600; }
+  .gdlg .seg button:disabled { color: var(--faint); background: var(--panel); cursor: not-allowed; }
+  .gdlg .help { font-size: 12px; color: var(--muted); margin-top: 5px; line-height: 1.45; }
+  .gdlg .fld > label.tog { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 400; color: var(--ink); margin: 0; cursor: pointer; width: max-content; }
+  .gdlg .tog input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+  .gdlg .fld > label.tog.off { color: var(--faint); cursor: not-allowed; }
+  .gdlg .addrow { display: flex; gap: 6px; }
+  .gdlg .addrow input { flex: 1; min-width: 0; }
+  .gdlg .addrow select { height: 36px; border-radius: 10px; }
+  .gdlg .ppl { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+  .gdlg .ppl li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 7px 8px 7px 11px; }
+  .gdlg .ppl .who-col { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13.5px; }
+  .gdlg .ppl .who-col small { font-size: 12px; color: var(--muted); }
+  .gdlg .st-ok { color: var(--accent-strong); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .gdlg .st-mid { color: #8a5300; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .gdlg .st-no { color: var(--danger); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .gdlg .x-btn { width: 26px; height: 26px; border-radius: 7px; border: 0; background: none; cursor: pointer; color: var(--faint); display: grid; place-items: center; flex: none; }
+  .gdlg .x-btn:hover { background: var(--danger-bg); color: var(--danger); }
+  .gdlg .msg { font-size: 12.5px; color: var(--muted); }
+  .gdlg .msg.bad { color: var(--danger); }
+  .gdlg .acts { display: flex; justify-content: flex-end; gap: 8px; }
+  .gdlg .pri {
+    height: 36px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--accent); background: var(--accent);
+    color: #fff; font: inherit; font-size: 14px; font-weight: 500; cursor: pointer;
+  }
+  .gdlg .pri:disabled { opacity: .5; cursor: not-allowed; }
+  .gdlg .acts .mini-btn.plain { height: 36px; border-radius: 10px; font-size: 14px; }
+  @media (max-width: 760px) {
+    .group-badge { display: none; }
+    .gdlg { padding: 16px 16px 14px; }
+    .gdlg .ppl li { flex-wrap: wrap; }
+  }
 </style>
 </head>
 <body>
@@ -823,6 +952,7 @@
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
     <h1 id="chat-title">New chat</h1>
+    <span class="group-badge" id="group-badge" hidden></span>
     <div class="top-tools" id="top-tools" hidden>
       <button class="icon-btn top-more" id="top-more" type="button" aria-label="More: Questions, Share, Export PDF" aria-haspopup="true" aria-expanded="false">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
@@ -838,6 +968,11 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>
         Share
       </button>
+      <button class="top-btn" id="members-btn" type="button" hidden aria-haspopup="dialog" aria-expanded="false"
+              title="Who is in this group chat, and what each may do">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.6 14.2c2.3.3 3.8 1.9 4.4 4.8"/></svg>
+        Members
+      </button>
       <button class="top-btn" id="clone-btn" type="button" hidden title="Copy this conversation into one of your own and continue it there, at your own access level">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
         Clone
@@ -848,6 +983,7 @@
       </button>
       </div>
       <div class="popover" id="share-pop" role="dialog" aria-label="Share this conversation" hidden></div>
+      <div class="popover members" id="members-pop" role="dialog" aria-label="Members of this group chat" hidden></div>
     </div>
     <div class="who" id="who" hidden><b id="who-name"></b><small id="who-level"></small></div>
   </div>
@@ -874,6 +1010,8 @@
     </form>
   </div>
 </section>
+
+<div class="modal-scrim" id="group-dialog" hidden></div>
 
 <script>
 // ---------------------------------------------------------------------------------
@@ -945,7 +1083,8 @@ const storeKey = () => `chiron-ask:v2:${ME || 'anon'}:${DATASET}`;
 // browser (the server lists them), so they are kept apart from `chats`.
 let SHARED = [];
 let SHARE_RULE = 'at_least';   // who may read a shared answer: at least the sharer's access, or identical
-const activeChat = () => chats.find(c => c.id === activeId) || SHARED.find(c => c.id === activeId) || null;
+const activeChat = () => chats.find(c => c.id === activeId) || SHARED.find(c => c.id === activeId)
+  || (typeof GROUPS !== 'undefined' && GROUPS.find(c => c.id === activeId)) || null;
 const canWrite = c => !!c && !c.view && !c.expired && (!c.readonly || c.write);
 
 function load() {
@@ -1080,6 +1219,7 @@ let confirming = null;   // chat id showing "Delete?"
 function renderSidebar() {
   chatsEl.textContent = '';
   const term = searchBox.value.trim().toLowerCase();
+  renderGroupsSidebar(term);
   const shown = chats.filter(c => !term || c.title.toLowerCase().includes(term) ||
     c.turns.some(t => (t.q || '').toLowerCase().includes(term)));
   if (!shown.length) {
@@ -1153,7 +1293,8 @@ function selectChat(id) {
   updateComposer();
   qBox.focus();
   const c = activeChat();
-  if (c && c.thread && c.turns.length) refreshTurns(c);
+  if (c && c.group) { c.group.unread = false; closeMembers(); }
+  if (c && c.thread && (c.turns.length || (c.group && c.loaded))) refreshTurns(c);
 }
 // Share and Export PDF: for the open conversation once the server knows it. Sharing
 // is the owner's; a shared conversation can be exported but not shared on.
@@ -1164,11 +1305,20 @@ function renderTopTools() {
   const show = !!(chat && chat.thread && !chat.expired && !busy && !view);
   // Questions stays, on a new chat too, whenever the server has the library.
   const lib = !!(LIB && ME && DATASET && !view);
-  $('top-tools').hidden = !(show || lib);
+  // An open group chat: its level in the top bar, and its members a click away. It is
+  // never shared as a conversation (its members are the group's), and has nothing to copy
+  // or print until it holds an answer this person may read.
+  const grp = !!(chat && chat.group && !view);
+  const empty = grp && (!chat.turns.length || !!chat.blocked);
+  $('group-badge').hidden = !grp;
+  if (grp) $('group-badge').textContent = groupLine(chat.group);
+  $('members-btn').hidden = !grp;
+  if (!grp) closeMembers();
+  $('top-tools').hidden = !(show || lib || grp);
   $('lib-btn').hidden = !lib;
-  $('export-btn').hidden = !show;
+  $('export-btn').hidden = !show || empty;
   $('share-btn').hidden = !show || !!chat.readonly;
-  $('clone-btn').hidden = !show || !chat.readonly;
+  $('clone-btn').hidden = !show || !chat.readonly || empty;
   if (!show) { closeShare(); return; }
   const n = (chat.sharedWith || []).length;
   $('share-btn').lastChild.textContent = n ? ` Shared · ${n}` : ' Share';
@@ -1270,7 +1420,7 @@ async function shareWith(chat, who, remove, write) {
   if (r && !r.error && Array.isArray(r.shared_with)) { chat.sharedWith = r.shared_with; save(); renderTopTools(); }
   return r || { error: 'No answer from the Ask server.' };
 }
-$('share-btn').onclick = () => { SHARE_OPEN = !SHARE_OPEN; if (SHARE_OPEN) renderShare(); else closeShare(); };
+$('share-btn').onclick = () => { SHARE_OPEN = !SHARE_OPEN; if (SHARE_OPEN) { closeMembers(); renderShare(); } else closeShare(); };
 document.addEventListener('click', e => { if (SHARE_OPEN && !$('top-tools').contains(e.target)) closeShare(); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && SHARE_OPEN) closeShare(); });
 $('export-btn').onclick = () => {
@@ -1326,10 +1476,25 @@ async function syncThreads() {
   });
   if (JSON.stringify(keep.map(c => [c.id, c.title, c.updated, c.write, !!c.busy])) !== JSON.stringify(SHARED.map(c => [c.id, c.title, c.updated, c.write, !!c.busy]))) changed = true;
   SHARED = keep;
-  if (changed) {
+  // Group chats: listed by the server, never kept in this browser. The open one is only
+  // redrawn when what this person may do in it changed (a new answer comes with the
+  // conversation's own refresh), so reading is never interrupted.
+  if (d.group_chats !== undefined) GROUP_CHATS = !!d.group_chats;
+  const was = activeChat();
+  const before = was && was.group ? JSON.stringify([was.write, was.group.can_read, was.group.role, was.group.orphaned, was.title]) : null;
+  const groupsChanged = applyGroups(d.groups || []);
+  let gone = false;
+  if (activeId && String(activeId).startsWith('group:') && !GROUPS.some(c => c.id === activeId)) {
+    activeId = null; pickStarters(); gone = true;
+  }
+  if (changed || groupsChanged || gone) {
     save(); renderSidebar(); renderTopTools();
     const c = activeChat();
-    if (c && (c.expired || c.remote || c.readonly)) { renderThread(); updateComposer(); }
+    if (gone) { renderThread(); updateComposer(); }
+    else if (c && c.group) {
+      const after = JSON.stringify([c.write, c.group.can_read, c.group.role, c.group.orphaned, c.title]);
+      if (before !== after) refreshTurns(c);
+    } else if (c && (c.expired || c.remote || c.readonly)) { renderThread(); updateComposer(); }
   }
 }
 async function loadTurns(chat) {
@@ -1365,7 +1530,10 @@ async function refreshTurns(chat) {
   if (!d.turns.length && chat.turns.length && !chat.readonly) { chat.loading = false; return; }
   if (busy && busy.chatId === chat.id) return;
   const byTrace = new Map(chat.turns.filter(t => t.trace && t.trace.id).map(t => [t.trace.id, t]));
-  const before = JSON.stringify(chat.turns.map(t => [t.withheld || t.q, (t.answer || '').length, t.by || '']));
+  const before = JSON.stringify(chat.turns.map(t => [t.withheld || t.q, (t.answer || '').length, t.by || '']))
+    + JSON.stringify([chat.blocked || '', !!chat.write, chat.loaded || false]);
+  // In a group chat every question is labelled with who asked it, one's own too.
+  const mineBy = d.group ? ME : null, mineName = d.group ? ((WHO && (WHO.name || WHO.username)) || 'you') : null;
   chat.turns = d.turns.slice(-MAX_TURNS).map(t => {
     if (t.withheld) return { id: uid(), withheld: t.withheld, at: t.at || chat.updated, steps: [], pending: false, copied: !!t.copied };
     const local = t.trace && t.trace.id ? byTrace.get(t.trace.id) : null;
@@ -1373,7 +1541,7 @@ async function refreshTurns(chat) {
              link: local ? local.link : null, error: t.error || '', steps: [], pending: false, at: t.at || chat.updated,
              fresh: !!t.fresh, trace: t.trace || (local && local.trace) || null, restored: !local,
              followups: local ? local.followups : null, flagged: local ? local.flagged : null,
-             by: t.by || null, byName: t.by_name || null, copied: !!t.copied, level: t.access_level || null };
+             by: t.by || mineBy, byName: t.by_name || (t.by ? null : mineName), copied: !!t.copied, level: t.access_level || null };
   });
   if (!chat.readonly) {
     // own answers the server has no trace of (given before tracing existed) are kept;
@@ -1385,13 +1553,22 @@ async function refreshTurns(chat) {
     orphans.forEach(t => { if (!have.has(t.id)) chat.turns.push(t); });
     chat.turns.sort((a, b) => (a.at || 0) - (b.at || 0));
   }
-  const after = JSON.stringify(chat.turns.map(t => [t.withheld || t.q, (t.answer || '').length, t.by || '']));
+  if (d.group) {
+    // what this member may do now, as the server worked it out against Chiron
+    chat.group = Object.assign(chat.group || {}, d.group, { unread: false });
+    chat.people = d.people || [];
+    chat.blocked = d.blocked || '';
+    chat.loaded = true;
+  }
+  const after = JSON.stringify(chat.turns.map(t => [t.withheld || t.q, (t.answer || '').length, t.by || '']))
+    + JSON.stringify([chat.blocked || '', d.group ? !!d.can_write : !!chat.write, chat.loaded || false]);
   const first = chat.turns.find(t => !t.withheld);
-  if (first && !chat.clonedFrom && !d.cloned_from) chat.title = titleFor(first.q);
+  if (d.group) chat.title = titleFor(d.title || chat.title);
+  else if (first && !chat.clonedFrom && !d.cloned_from) chat.title = titleFor(first.q);
   else if (d.title) chat.title = titleFor(d.title);
   chat.role = d.role || (d.mine ? 'owner' : 'reader');
   chat.readonly = chat.role !== 'owner' || !!chat.view;
-  chat.write = chat.role === 'writer';
+  chat.write = d.group ? !!d.can_write : chat.role === 'writer';
   chat.owner = d.owner; chat.ownerName = d.owner_name; chat.withheld = d.withheld || 0;
   chat.busy = d.busy && d.busy.user !== ME ? d.busy : null;
   if (d.cloned_from) { chat.clonedFrom = d.cloned_from; chat.clonedByName = d.cloned_by_name || chat.clonedByName; }
@@ -1402,6 +1579,7 @@ async function refreshTurns(chat) {
   if (activeId === chat.id) {
     if (firstLoad || before !== after) renderThread();
     updateComposer();
+    if (MEMBERS_OPEN && chat.group) renderMembers();
     if (PRINT && chat.view) printWhenDrawn();
   }
 }
@@ -1441,12 +1619,524 @@ function closeSidebar() { document.body.classList.remove('side-open'); }
 $('menu').onclick = () => document.body.classList.add('side-open');
 $('scrim').onclick = closeSidebar;
 
+// --- group chats ---------------------------------------------------------------------
+// Several named people in one conversation on one dataset, every answer given at the
+// group's own fixed level, whoever asks (chiron_mcp/groups.py). The server lists them and
+// decides, every time one is opened and before every question, what each person may do
+// in it now; nothing of a group is kept in this browser.
+let GROUPS = [];
+let GROUP_CHATS = false, GROUP_MAX = 50, CEILING = 'deid', MY_NAMES = false, MODELS_ALL = [], DEFAULT_MODEL = '';
+const LEVEL_WORD = { agg: 'Aggregate', deid: 'De-identified', phi: 'Full access' };
+const LEVEL_RANK = { agg: 0, deid: 1, phi: 2 };
+const ROLE_WORD = { owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer' };
+const PEOPLE_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.6 14.2c2.3.3 3.8 1.9 4.4 4.8"/></svg>';
+const WARN_ICON = '<svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2.5l8 14.5H2z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M10 8v4M10 14.6v.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+const LOCK_ICON = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>';
+const GX_ICON = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+const TYPED_WARNING = 'Everyone in this group sees questions as typed. Do not type patient identifiers.';
+
+function levelWords(level) { return (LEVEL_WORD[level] || 'No access').toLowerCase(); }
+function groupLine(g) { return 'Group · ' + (LEVEL_WORD[g.level] || '') + ' · names ' + (g.names ? 'on' : 'off'); }
+function warnLine() {
+  const w = el('div', 'group-warn');
+  w.innerHTML = WARN_ICON;
+  w.appendChild(el('span', null, TYPED_WARNING));
+  return w;
+}
+
+// The list the server sent (/threads "groups") becomes GROUPS, keeping what each one
+// already holds. Returns whether anything shown changed.
+function applyGroups(list) {
+  const keep = [];
+  (list || []).forEach(t => {
+    const prev = GROUPS.find(c => c.thread === t.thread);
+    const c = prev || { id: 'group:' + t.thread, thread: t.thread, turns: [], remote: true };
+    Object.assign(c, {
+      title: titleFor(t.title || 'Group chat'), updated: (t.last || 0) * 1000, created: (t.first || t.last || 0) * 1000,
+      group: Object.assign({}, t, c.id === activeId ? { unread: false } : {}), readonly: true, write: !!t.can_ask,
+      owner: t.owner, ownerName: t.owner_name, busy: t.busy && t.busy.user !== ME ? t.busy : null,
+    });
+    keep.push(c);
+  });
+  const sig = xs => JSON.stringify(xs.map(c => [c.id, c.title, c.updated, c.write, !!c.busy, c.group.unread,
+    c.group.can_read, c.group.role, c.group.people, c.group.orphaned, c.group.server_models]));
+  const changed = sig(keep) !== sig(GROUPS);
+  GROUPS = keep;
+  return changed;
+}
+// A group the person is no longer in (left, removed, deleted) leaves the screen.
+function dropGroup(chat) {
+  GROUPS = GROUPS.filter(c => c !== chat);
+  if (activeId === chat.id) { activeId = null; pickStarters(); }
+  closeMembers();
+  renderSidebar(); renderThread(); updateComposer();
+}
+async function groupPost(action, body) {
+  try {
+    const r = await fetch('group/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                               body: JSON.stringify(body || {}) });
+    return (await r.json()) || { error: 'No answer from the Ask server.' };
+  } catch (_) { return { error: 'The Ask server could not be reached.' }; }
+}
+
+function renderGroupsSidebar(term) {
+  const shown = GROUPS.filter(c => !term || (c.title || '').toLowerCase().includes(term));
+  if (!shown.length) return;
+  chatsEl.appendChild(el('div', 'group-label', 'Group chats'));
+  shown.forEach(c => {
+    const g = c.group || {};
+    const item = el('div', 'chat-item' + (c.id === activeId ? ' active' : ''));
+    const open = el('button', 'open'); open.type = 'button';
+    const title = el('span', 'title');
+    const unread = g.unread && c.id !== activeId;
+    if (unread) { const dot = el('span', 'gdot'); dot.title = 'A new answer since you last opened it'; title.appendChild(dot); }
+    title.appendChild(document.createTextNode(c.title));
+    open.appendChild(title);
+    const meta = el('span', 'meta', (LEVEL_WORD[g.level] || '') + ' · ' + g.people + (g.people === 1 ? ' person' : ' people'));
+    if (!g.can_read) meta.appendChild(el('span', 'gno', ' · no access now'));
+    else if (g.orphaned) meta.appendChild(document.createTextNode(' · read-only'));
+    else if (!g.can_ask) meta.appendChild(document.createTextNode(' · read only'));
+    else if (unread) meta.appendChild(document.createTextNode(' · new answer'));
+    open.appendChild(meta);
+    open.onclick = () => selectChat(c.id);
+    if (c.id === activeId) open.setAttribute('aria-current', 'true');
+    item.appendChild(open);
+    if (c.busy || (busy && busy.chatId === c.id)) item.appendChild(el('span', 'live'));
+    chatsEl.appendChild(item);
+  });
+}
+
+// The line above an open group: its dataset, its people, its level, and the warning
+// that everyone reads the questions as they were typed.
+function groupBanner(chat) {
+  const g = chat.group || {}, wrap = el('div', 'banner'), box = el('div');
+  const add = (k, v) => { const sp = el('span'); if (k) sp.appendChild(el('b', null, k + ': ')); sp.appendChild(document.createTextNode(v)); box.appendChild(sp); };
+  add('Dataset', DATASET_NAME);
+  add('', (g.people || 0) + ((g.people === 1) ? ' person' : ' people'));
+  add('', 'every answer is ' + levelWords(g.level) + (g.names ? '' : ', with no names') + ', for everyone');
+  if (chat.withheld) add('', chat.withheld + ' answer' + (chat.withheld === 1 ? '' : 's') + ' held back (above your access level)');
+  if (!chat.view) box.appendChild(warnLine());
+  wrap.appendChild(box);
+  return wrap;
+}
+
+// A group's first page: the same starter questions as any new chat, picked at the
+// group's level (an aggregate group gets none, as an aggregate account gets none).
+function groupHero(chat) {
+  const g = chat.group || {}, h = el('div', 'hero group-hero');
+  h.appendChild(el('h2', null, g.can_ask ? 'Ask the group\'s first question' : 'No questions in this group yet'));
+  h.appendChild(el('p', null, (g.people || 0) + ' people read every answer here. Every answer is ' + levelWords(g.level)
+    + ', whoever asks' + (g.names ? '.' : ', and names are off.')));
+  h.appendChild(warnLine());
+  if (g.can_ask) {
+    if (!chat.pool) loadGroupPool(chat);
+    else if (chat.pool.length) {
+      const cards = el('div', 'cards');
+      chat.pool.forEach(s => {
+        const b = el('button', 'card'); b.type = 'button';
+        b.appendChild(el('small', null, FEATURES[s.feature] || 'Try'));
+        b.appendChild(document.createTextNode(s.q));
+        b.onclick = () => ask(s.q);
+        cards.appendChild(b);
+      });
+      h.appendChild(cards);
+    }
+  }
+  return h;
+}
+async function loadGroupPool(chat) {
+  if (chat.poolLoading) return;
+  chat.poolLoading = true;
+  let d = null;
+  try {
+    d = await fetch('datasets?dataset=' + encodeURIComponent(DATASET) + '&group=' + encodeURIComponent(chat.thread),
+                    { cache: 'no-store' }).then(r => r.json());
+  } catch (_) { d = null; }
+  chat.poolLoading = false;
+  const seen = new Set();
+  chat.pool = [];
+  ((d && d.pool) || []).forEach(p => {
+    if (chat.pool.length < 4 && !seen.has(p.feature)) { seen.add(p.feature); chat.pool.push(p); }
+  });
+  if (d && d.features) FEATURES = Object.assign({}, FEATURES, d.features);
+  if (activeId === chat.id && !chat.turns.length && !chat.blocked) renderThread();
+}
+
+// What a member who may not read the group now sees instead of it.
+function groupNotice(chat) {
+  const box = el('div', 'group-locked');
+  const ic = el('span', 'lic'); ic.innerHTML = LOCK_ICON;
+  box.appendChild(ic);
+  box.appendChild(el('h2', null, 'You can\'t read this group chat right now'));
+  box.appendChild(el('p', null, chat.blocked));
+  const leave = el('button', 'mini-btn plain', 'Leave the group'); leave.type = 'button';
+  leave.onclick = () => { MEMBERS_OPEN = true; renderMembers(); };
+  if ((chat.group || {}).role !== 'owner') box.appendChild(leave);
+  return box;
+}
+
+// --- the members panel ----------------------------------------------------------------
+let MEMBERS_OPEN = false, MEMBERS_CONFIRM = null;   // { action, text } while a change waits for a yes
+function closeMembers() {
+  MEMBERS_OPEN = false; MEMBERS_CONFIRM = null;
+  $('members-pop').hidden = true;
+  $('members-btn').setAttribute('aria-expanded', 'false');
+}
+async function membersChange(chat, action, body, done) {
+  const r = await groupPost(action, Object.assign({ thread: chat.thread }, body || {}));
+  if (r.confirm) { MEMBERS_CONFIRM = { action, body, text: r.confirm }; renderMembers(); return r; }
+  MEMBERS_CONFIRM = null;
+  if (r.error) { renderMembers(r.error, true); return r; }
+  if (Array.isArray(r.people)) { chat.people = r.people; chat.group.people = r.people.length; }
+  if (r.deleted || r.left) { dropGroup(chat); syncThreads(); return r; }
+  renderMembers(done ? done(r) : (r.note || ''));
+  syncThreads().then(() => refreshTurns(chat));
+  return r;
+}
+function renderMembers(msg, bad) {
+  const chat = activeChat(), pop = $('members-pop');
+  if (!chat || !chat.group || !MEMBERS_OPEN) { closeMembers(); return; }
+  const g = chat.group, mine = g.role, manage = mine === 'owner' || mine === 'admin';
+  const people = chat.people || [];
+  pop.textContent = '';
+  pop.hidden = false;
+  $('members-btn').setAttribute('aria-expanded', 'true');
+  pop.appendChild(el('h3', null, 'Members · ' + people.length));
+  pop.appendChild(el('p', null, 'Every answer here is ' + levelWords(g.level) + (g.names ? '' : ', with no names')
+    + ', whoever asks. Access is checked against Chiron every time someone opens the group and before every question.'));
+  const list = el('ul', 'people');
+  people.forEach(p => {
+    const li = el('li');
+    const col = el('span', 'who-col');
+    col.appendChild(el('b', null, (p.name || p.username) + (p.you ? ' (you)' : '')));
+    if (p.level !== undefined) {
+      const sm = el('small', null, p.level ? (LEVEL_WORD[p.level] || p.level) : 'No access');
+      if (!p.can_read) { sm.appendChild(document.createTextNode(' · ')); sm.appendChild(el('span', 'tag', 'no access now')); }
+      else if (!p.can_ask && p.role !== 'viewer') sm.appendChild(document.createTextNode(' · can only read'));
+      if (p.why && !p.can_ask) sm.title = p.why;
+      col.appendChild(sm);
+    }
+    li.appendChild(col);
+    if (manage && p.role !== 'owner' && !p.you) {
+      const sel = el('select'); sel.setAttribute('aria-label', 'Role of ' + (p.name || p.username));
+      ['admin', 'member', 'viewer'].forEach(r => { const o = el('option', null, ROLE_WORD[r]); o.value = r; sel.appendChild(o); });
+      sel.value = p.role;
+      sel.onchange = () => { sel.disabled = true; membersChange(chat, 'role', { username: p.username, role: sel.value },
+        () => (p.name || p.username) + ' is now ' + (ROLE_WORD[sel.value] || sel.value).toLowerCase() + '.'); };
+      const rm = el('button', 'x-btn'); rm.type = 'button'; rm.innerHTML = GX_ICON;
+      rm.setAttribute('aria-label', 'Remove ' + (p.name || p.username)); rm.title = 'Remove from the group';
+      rm.onclick = () => { rm.disabled = true; membersChange(chat, 'remove', { username: p.username },
+        () => (p.name || p.username) + ' is no longer in the group.'); };
+      li.append(sel, rm);
+    } else {
+      li.appendChild(el('span', 'role-txt', ROLE_WORD[p.role] || p.role));
+    }
+    list.appendChild(li);
+  });
+  pop.appendChild(list);
+  if (manage && people.length < GROUP_MAX) {
+    const sec = el('div', 'gsec');
+    sec.appendChild(el('label', null, 'Add someone'));
+    const row = el('div', 'row');
+    const input = el('input'); input.type = 'text'; input.placeholder = 'Chiron username or email'; input.setAttribute('aria-label', 'Chiron username or email');
+    const role = el('select'); role.setAttribute('aria-label', 'Their role');
+    ['member', 'admin', 'viewer'].forEach(r => { const o = el('option', null, ROLE_WORD[r]); o.value = r; role.appendChild(o); });
+    const add = el('button', 'mini-btn', 'Add'); add.type = 'button';
+    const go = () => { const who = input.value.trim(); if (!who) return; add.disabled = true;
+      membersChange(chat, 'add', { who, role: role.value }, r => r.note || ('Added ' + who + '.')); };
+    add.onclick = go;
+    input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
+    row.append(input, role, add);
+    sec.appendChild(row);
+    pop.appendChild(sec);
+  }
+  if (mine === 'owner') {
+    const sec = el('div', 'gsec');
+    sec.appendChild(el('label', null, 'Name'));
+    const row = el('div', 'row');
+    const name = el('input'); name.type = 'text'; name.value = chat.title; name.maxLength = 120; name.setAttribute('aria-label', 'The group\'s name');
+    const saveName = el('button', 'mini-btn', 'Rename'); saveName.type = 'button';
+    saveName.onclick = () => { const v = name.value.trim(); if (!v) return; saveName.disabled = true;
+      membersChange(chat, 'rename', { name: v }, r => { chat.title = titleFor(r.title || v); $('chat-title').textContent = chat.title; renderSidebar(); return 'Renamed.'; }); };
+    row.append(name, saveName);
+    sec.appendChild(row);
+    if (MODELS_ALL.some(m => m.server)) {
+      const tick = el('label', 'tickrow');
+      const cb = el('input'); cb.type = 'checkbox'; cb.checked = !!g.server_models;
+      cb.onchange = () => { cb.disabled = true; membersChange(chat, 'models', { allowed: cb.checked },
+        () => cb.checked ? 'The second model server\'s models may answer here.' : 'Only this server\'s own models answer here.'); };
+      tick.append(cb, document.createTextNode('Let members pick the models on the second model server. The whole conversation goes to whichever model answers.'));
+      sec.appendChild(tick);
+    }
+    const heirs = people.filter(p => !p.you && p.role !== 'viewer' && p.can_ask);
+    if (heirs.length) {
+      sec.appendChild(el('label', null, 'Hand over ownership'));
+      const hrow = el('div', 'row');
+      const who = el('select'); who.setAttribute('aria-label', 'The new owner');
+      heirs.forEach(p => { const o = el('option', null, p.name || p.username); o.value = p.username; who.appendChild(o); });
+      const hand = el('button', 'mini-btn', 'Hand over'); hand.type = 'button';
+      hand.onclick = () => { MEMBERS_CONFIRM = { action: 'handover', body: { username: who.value },
+        text: 'Make ' + who.options[who.selectedIndex].text + ' the owner? You stay in the group as an admin.' }; renderMembers(); };
+      hrow.append(who, hand);
+      sec.appendChild(hrow);
+    }
+    const del = el('button', 'mini-btn plain red', 'Delete for everyone'); del.type = 'button';
+    del.onclick = () => membersChange(chat, 'delete', {});
+    sec.appendChild(del);
+    pop.appendChild(sec);
+  } else {
+    const sec = el('div', 'gsec');
+    const leave = el('button', 'mini-btn plain red', 'Leave the group'); leave.type = 'button';
+    leave.onclick = () => membersChange(chat, 'leave', {});
+    sec.appendChild(leave);
+    pop.appendChild(sec);
+  }
+  if (MEMBERS_CONFIRM) {
+    const c = MEMBERS_CONFIRM, box = el('div', 'confirm-row');
+    box.appendChild(el('span', null, c.text));
+    const row = el('div', 'row');
+    const no = el('button', 'mini-btn plain', 'Cancel'); no.type = 'button';
+    no.onclick = () => { MEMBERS_CONFIRM = null; renderMembers(); };
+    const yes = el('button', 'mini-btn plain solid-red', c.action === 'handover' ? 'Hand over' : c.action === 'leave' ? 'Leave and delete' : 'Delete for everyone');
+    yes.type = 'button';
+    yes.onclick = () => { yes.disabled = true; membersChange(chat, c.action, Object.assign({}, c.body, { confirm: true }),
+      () => c.action === 'handover' ? 'Ownership handed over.' : ''); };
+    row.append(no, yes);
+    box.appendChild(row);
+    pop.appendChild(box);
+    setTimeout(() => yes.focus(), 0);
+  }
+  if (msg) pop.appendChild(el('div', 'msg' + (bad ? ' bad' : ''), msg));
+}
+$('members-btn').onclick = () => {
+  MEMBERS_OPEN = !MEMBERS_OPEN; MEMBERS_CONFIRM = null;
+  if (MEMBERS_OPEN) { closeShare(); renderMembers(); } else closeMembers();
+};
+// A click outside closes the panel. Where the click was is read from the event's path, as
+// it was when it happened: a button that redraws the panel is gone from the page by the
+// time the click reaches here, and must not count as a click outside.
+document.addEventListener('click', e => {
+  if (!MEMBERS_OPEN) return;
+  const path = e.composedPath();
+  if (path.includes($('top-tools')) || path.some(n => n.classList && n.classList.contains('group-locked'))) return;
+  closeMembers();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && MEMBERS_OPEN) closeMembers(); });
+
+// --- the New group chat window ----------------------------------------------------------
+const GD = { open: false, name: '', level: 'deid', names: false, people: [], msg: '', bad: false, working: false, pick: 'member' };
+function gdMaxRank() {
+  return Math.min(LEVEL_RANK[DATASET_LEVEL] ?? -1, LEVEL_RANK[CEILING] ?? 1);
+}
+function openGroupDialog() {
+  const max = gdMaxRank();
+  if (max < 0) return;
+  Object.assign(GD, { open: true, name: '', level: max >= 1 ? 'deid' : 'agg', names: false, people: [], msg: '', bad: false, working: false });
+  GD.lastFocus = document.activeElement;
+  renderGroupDialog();
+  setTimeout(() => { const n = $('gd-name'); if (n) n.focus(); }, 0);
+}
+function closeGroupDialog() {
+  GD.open = false;
+  $('group-dialog').hidden = true;
+  $('group-dialog').textContent = '';
+  if (GD.lastFocus && GD.lastFocus.focus) GD.lastFocus.focus();
+}
+function renderGroupDialog() {
+  const scrim = $('group-dialog');
+  if (!GD.open) { scrim.hidden = true; return; }
+  scrim.textContent = '';
+  scrim.hidden = false;
+  const d = el('div', 'gdlg');
+  d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'gd-title');
+  const h = el('h2', null, 'New group chat'); h.id = 'gd-title';
+  d.appendChild(h);
+  d.appendChild(el('p', 'sub', 'Several people in one conversation. Everyone in it reads every answer, members ask one '
+    + 'at a time, and every answer is given at the level you pick, whoever asks.'));
+
+  const f1 = el('div', 'fld');
+  const l1 = el('label', null, 'Name'); l1.htmlFor = 'gd-name';
+  const name = el('input'); name.type = 'text'; name.id = 'gd-name'; name.maxLength = 120; name.value = GD.name;
+  name.placeholder = 'For example: Heart failure cohort';
+  name.oninput = () => { GD.name = name.value; $('gd-create').disabled = !gdReady(); };
+  f1.append(l1, name);
+  d.appendChild(f1);
+
+  const f2 = el('div', 'fld');
+  f2.append(el('span', 'lab', 'Dataset'), el('div', 'ro', DATASET_NAME));
+  d.appendChild(f2);
+
+  const f3 = el('div', 'fld');
+  f3.appendChild(el('span', 'lab', 'Every answer in it will be'));
+  const seg = el('div', 'seg'); seg.setAttribute('role', 'group'); seg.setAttribute('aria-label', 'The group\'s level');
+  const max = gdMaxRank();
+  ['agg', 'deid', 'phi'].forEach(lv => {
+    const b = el('button', null, LEVEL_WORD[lv]); b.type = 'button';
+    b.setAttribute('aria-pressed', String(GD.level === lv));
+    b.disabled = LEVEL_RANK[lv] > max;
+    b.onclick = () => { if (GD.level !== lv) { GD.level = lv; gdRecheck(); } };
+    seg.appendChild(b);
+  });
+  f3.appendChild(seg);
+  const why = [];
+  if (LEVEL_RANK.phi > (LEVEL_RANK[CEILING] ?? 1)) why.push('Full access is above this site\'s limit for Ask.');
+  else if (LEVEL_RANK.phi > (LEVEL_RANK[DATASET_LEVEL] ?? -1)) why.push('You can pick at most your own access.');
+  if (max < 1) why.push('Your own access here is aggregate, so the group is aggregate too.');
+  why.push('Nobody can join below this level. It cannot change later.');
+  f3.appendChild(el('div', 'help', why.join(' ')));
+  d.appendChild(f3);
+
+  const f4 = el('div', 'fld');
+  const tog = el('label', 'tog' + (MY_NAMES ? '' : ' off'));
+  const cb = el('input'); cb.type = 'checkbox'; cb.checked = GD.names; cb.disabled = !MY_NAMES;
+  cb.onchange = () => { GD.names = cb.checked; gdRecheck(); };
+  tog.append(cb, document.createTextNode('Show names'));
+  f4.appendChild(tog);
+  f4.appendChild(el('div', 'help', MY_NAMES ? 'Only if everyone you add may see names on this dataset. Off, nobody in the group sees names.'
+    : 'You may not see names on this dataset, so the group shows none.'));
+  d.appendChild(f4);
+
+  const f5 = el('div', 'fld');
+  const l5 = el('label', null, 'People'); l5.htmlFor = 'gd-who';
+  const row = el('div', 'addrow');
+  const who = el('input'); who.type = 'text'; who.id = 'gd-who'; who.placeholder = 'Chiron username or email';
+  const role = el('select'); role.setAttribute('aria-label', 'Their role');
+  ['member', 'admin', 'viewer'].forEach(r => { const o = el('option', null, ROLE_WORD[r]); o.value = r; role.appendChild(o); });
+  role.value = GD.pick;
+  role.onchange = () => { GD.pick = role.value; };
+  const add = el('button', 'mini-btn plain', 'Add'); add.type = 'button';
+  const go = () => { const v = who.value.trim(); if (v) gdAdd(v, role.value); };
+  add.onclick = go;
+  who.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
+  row.append(who, role, add);
+  f5.append(l5, row);
+  const ul = el('ul', 'ppl');
+  GD.people.forEach(p => {
+    const li = el('li');
+    const col = el('span', 'who-col');
+    col.appendChild(el('span', null, p.name || p.username));
+    col.appendChild(el('small', null, (p.level ? LEVEL_WORD[p.level] : 'No access on this dataset')
+      + (p.level && p.why && !p.can_ask ? ' · ' + p.why : '')));
+    li.appendChild(col);
+    if (!p.can_read) li.appendChild(el('span', 'st-no', 'cannot join'));
+    else if (!p.can_ask) li.appendChild(el('span', 'st-mid', 'read only'));
+    else {
+      const sel = el('select'); sel.setAttribute('aria-label', 'Role of ' + (p.name || p.username));
+      ['member', 'admin', 'viewer'].forEach(r => { const o = el('option', null, ROLE_WORD[r]); o.value = r; sel.appendChild(o); });
+      sel.value = p.role;
+      sel.onchange = () => { p.role = p.chosen = sel.value; };
+      li.appendChild(sel);
+    }
+    const rm = el('button', 'x-btn'); rm.type = 'button'; rm.innerHTML = GX_ICON; rm.setAttribute('aria-label', 'Take ' + (p.name || p.username) + ' off');
+    rm.onclick = () => { GD.people = GD.people.filter(x => x !== p); GD.msg = ''; renderGroupDialog(); };
+    li.appendChild(rm);
+    ul.appendChild(li);
+  });
+  if (GD.people.length) f5.appendChild(ul);
+  f5.appendChild(el('div', 'help', 'You can add people later too. Someone who may see more patients than you can read but not ask.'));
+  d.appendChild(f5);
+
+  if (GD.msg) d.appendChild(el('div', 'msg' + (GD.bad ? ' bad' : ''), GD.msg));
+  const acts = el('div', 'acts');
+  const cancel = el('button', 'mini-btn plain', 'Cancel'); cancel.type = 'button'; cancel.onclick = closeGroupDialog;
+  const create = el('button', 'pri', GD.working ? 'Making it…' : 'Create group chat'); create.type = 'button'; create.id = 'gd-create';
+  create.disabled = !gdReady();
+  create.onclick = gdCreate;
+  acts.append(cancel, create);
+  d.appendChild(acts);
+  scrim.appendChild(d);
+}
+function gdReady() {
+  return !GD.working && !!GD.name.trim() && !GD.people.some(p => !p.can_read);
+}
+async function gdCheck(who) {
+  return groupPost('check', { dataset: DATASET, level: GD.level, names: GD.names, who });
+}
+async function gdAdd(who, role) {
+  // the owner, everyone listed, and this one
+  if (GD.people.length + 2 > GROUP_MAX) { GD.msg = 'A group chat holds at most ' + GROUP_MAX + ' people.'; GD.bad = true; renderGroupDialog(); return; }
+  const r = await gdCheck(who);
+  if (!r || r.error) { GD.msg = (r && r.error) || 'That person could not be checked.'; GD.bad = true; renderGroupDialog(); return; }
+  if (GD.people.some(p => p.username === r.username)) { GD.msg = (r.name || r.username) + ' is already on the list.'; GD.bad = true; renderGroupDialog(); return; }
+  GD.people.push(Object.assign(r, { chosen: role, role: r.can_ask ? role : 'viewer' }));
+  GD.msg = !r.can_read ? (r.name || r.username) + ' cannot join a group at this level. Take them off, or pick another level.'
+    : !r.can_ask ? (r.name || r.username) + ' can only read it: ' + r.why + '.' : '';
+  GD.bad = !r.can_read;
+  renderGroupDialog();
+  const w = $('gd-who'); if (w) { w.value = ''; w.focus(); }
+}
+// A new level or names setting: every person on the list is checked again.
+async function gdRecheck() {
+  renderGroupDialog();
+  for (const p of GD.people) {
+    const r = await gdCheck(p.username);
+    if (r && !r.error) Object.assign(p, r, { role: r.can_ask ? (p.chosen || 'member') : 'viewer' });
+  }
+  GD.msg = GD.people.some(p => !p.can_read) ? 'Someone on the list cannot join at this level.' : '';
+  GD.bad = !!GD.msg;
+  renderGroupDialog();
+}
+async function gdCreate() {
+  if (!gdReady()) return;
+  GD.working = true; GD.msg = ''; renderGroupDialog();
+  const r = await groupPost('new', {
+    dataset: DATASET, name: GD.name.trim(), level: GD.level, names: GD.names,
+    people: GD.people.map(p => ({ who: p.username, role: p.role })),
+  });
+  GD.working = false;
+  if (!r || r.error || !r.thread) { GD.msg = (r && r.error) || 'The group chat could not be made.'; GD.bad = true; renderGroupDialog(); return; }
+  closeGroupDialog();
+  applyGroups(GROUPS.map(c => c.group).concat([r.group]));
+  const c = GROUPS.find(x => x.thread === r.thread);
+  if (c) { c.loaded = false; selectChat(c.id); }
+  if (r.notes && r.notes.length) setTimeout(() => { MEMBERS_OPEN = true; renderMembers(r.notes.join(' ')); }, 300);
+}
+$('group-dialog').addEventListener('mousedown', e => { if (e.target === $('group-dialog')) closeGroupDialog(); });
+document.addEventListener('keydown', e => {
+  if (!GD.open) return;
+  if (e.key === 'Escape') { e.preventDefault(); closeGroupDialog(); return; }
+  if (e.key === 'Tab') {   // keep the focus inside the window
+    const f = Array.from($('group-dialog').querySelectorAll('button, input, select')).filter(x => !x.disabled);
+    if (!f.length) return;
+    if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+    else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+  }
+});
+
+// The model list: a group's owner decides whether the second model server's models may
+// answer in it, so they are left out of the menu where they may not.
+function applyModels(chat) {
+  if (!MODELS_ALL.length) return;
+  const allow = !(chat && chat.group && !chat.view && !chat.group.server_models);
+  const list = allow ? MODELS_ALL : MODELS_ALL.filter(m => !m.server);
+  const key = list.map(m => m.id).join(',');
+  if (applyModels.key === key) return;
+  applyModels.key = key;
+  setupModels({ models: list, model: list.some(m => m.id === DEFAULT_MODEL) ? DEFAULT_MODEL : (list[0] && list[0].id) });
+}
+// Group chats change while the page is open (someone else's answer, a new member, a role):
+// the list is read again every 20 seconds while the page is in view.
+setInterval(() => {
+  if (GROUP_CHATS && ME && !busy && !document.hidden && !PRINT && !VIEW_THREAD) syncThreads();
+}, 20000);
+
 // --- the conversation --------------------------------------------------------------
 function renderThread() {
   threadEl.textContent = '';
   const chat = activeChat();
   $('chat-title').textContent = chat ? chat.title : 'New chat';
   renderTopTools();
+  if (chat && chat.group && !chat.view) {
+    // a group chat: read from the server first, then its notice, its first page, or its answers
+    if (!chat.loaded) {
+      threadEl.appendChild(el('div', 'note', chat.loadError || 'Opening this group chat…'));
+      if (!chat.loading && !chat.loadError) refreshTurns(chat);
+      $('to-bottom').hidden = true;
+      return;
+    }
+    if (chat.blocked) { threadEl.appendChild(groupNotice(chat)); scroller.scrollTop = 0; $('to-bottom').hidden = true; return; }
+    if (!chat.turns.length) { threadEl.appendChild(groupHero(chat)); scroller.scrollTop = 0; $('to-bottom').hidden = true; return; }
+  }
   if (chat && !chat.turns.length && (chat.loading || chat.remote || chat.readonly)) {
     threadEl.appendChild(el('div', 'note', chat.loadError || 'Opening this conversation from the Ask server…'));
     if (!chat.loading && !chat.loadError) loadTurns(chat);
@@ -1480,6 +2170,7 @@ function renderThread() {
 
 // The line above a conversation opened read-only: whose it is, which dataset, when.
 function banner(chat) {
+  if (chat.group) return groupBanner(chat);
   const wrap = el('div', 'banner'), box = el('div');
   const bits = [];
   if (chat.readonly && chat.ownerName && !chat.view) bits.push(['Shared by', chat.ownerName]);
@@ -1554,6 +2245,17 @@ function hero() {
       cards.appendChild(b);
     });
     h.appendChild(cards);
+  }
+  // Group chats start here and only here: one quiet line under the starter questions, so
+  // asking alone stays the main thing on the page.
+  if (GROUP_CHATS && ME && DATASET && (LEVEL_RANK[DATASET_LEVEL] ?? -1) >= 0) {
+    const line = el('p', 'grp-line');
+    line.innerHTML = PEOPLE_ICON;
+    line.appendChild(el('span', null, 'Working on this with colleagues?'));
+    const b = el('button', 'gbtn', 'New group chat'); b.type = 'button';
+    b.onclick = openGroupDialog;
+    line.appendChild(b);
+    h.appendChild(line);
   }
   // One quiet line: the full account of how Ask works is a click away (served at ./how).
   const how = el('p', 'how');
@@ -1707,12 +2409,20 @@ function updateComposer() {
   // One answer at a time; if it is streaming in another chat, say so rather than
   // leaving the box mysteriously disabled.
   const cur = activeChat();
-  const readonly = !!(cur && (cur.view || (cur.readonly && !cur.write)));
+  const group = cur && cur.group && !cur.view ? cur.group : null;
+  const readonly = !!(cur && (cur.view || (cur.readonly && !cur.write) || (group && (!cur.loaded || cur.blocked))));
   const theirs = !!(cur && cur.busy && cur.busy.user !== ME);
   qBox.disabled = readonly || theirs;
   if (readonly || theirs) sendBtn.disabled = true;
-  qBox.placeholder = readonly ? 'Shared with you, read-only. Clone it to continue on your own, or start a new chat.'
+  applyModels(cur);
+  qBox.placeholder = group && readonly ? (!cur.loaded ? 'Opening this group chat…'
+      : cur.blocked ? 'You can\'t read this group chat right now.'
+      : group.orphaned ? 'This group chat is read-only: nobody who may still ask in it owns it.'
+      : group.role === 'viewer' ? 'You can read this group chat but not ask in it: your role is viewer.'
+      : 'You can read this group chat but not ask in it: you may see more patients than the group.')
+    : readonly ? 'Shared with you, read-only. Clone it to continue on your own, or start a new chat.'
     : theirs ? ((cur.busy.name || 'A colleague') + ' is being answered in this conversation; wait for that answer…')
+    : group && !busy ? (cur.turns.length ? 'Ask the group a follow-up…' : 'Ask the group about this dataset…')
     : !busy ? (cur ? (cur.expired ? 'This conversation expired: a new question starts a new one…'
                       : cur.write ? 'Continue the conversation ' + (cur.ownerName ? 'shared by ' + cur.ownerName : '') + '…'
                       : 'Ask a follow-up…')
@@ -4095,10 +4805,11 @@ function renderTraceSlot(slot, turn) {
     if (ui.open && (!live || live.tail)) ensureFull(turn);
     slot.appendChild(traceBar(turn, ui));
   }
-  if (!report && turn.trace && turn.trace.id && !(live && !live.tail) && chat && !chat.readonly && !chat.view) report = flagRow(turn);
+  const ownOrGroup = chat && (!chat.readonly || chat.group) && !chat.view;
+  if (!report && turn.trace && turn.trace.id && !(live && !live.tail) && ownOrGroup) report = flagRow(turn);
   if (report) slot.appendChild(report);
   if (!saveEl && LIB && turn.answer && !turn.pending && !turn.copied && !(live && !live.tail)
-      && chat && !chat.readonly && !chat.view) saveEl = saveRow(turn);
+      && ownOrGroup) saveEl = saveRow(turn);
   if (saveEl) slot.appendChild(saveEl);
   if (traced && ui.open) slot.appendChild(tracePanel(turn, ui));
   if (!atBottom() && scroller.scrollTop !== keep) {
@@ -4743,7 +5454,14 @@ function refreshMyUsage() { clearTimeout(myUsageTimer); myUsageTimer = setTimeou
 // Who is asking decides whose conversations to show, so nothing renders until then.
 function start(d) {
   ME = (d && d.identity) || null;
+  MODELS_ALL = (d && d.models) || [];
+  DEFAULT_MODEL = (d && d.model) || '';
+  GROUP_CHATS = !!(d && d.group_chats);
+  GROUP_MAX = (d && d.group_max) || GROUP_MAX;
+  CEILING = (d && d.ceiling) || CEILING;
+  MY_NAMES = !!(d && d.names);
   setupModels(d);
+  applyModels.key = MODELS_ALL.map(m => m.id).join(',');
   const match = d && (d.datasets || []).find(x => x.id === DATASET);
   DATASET_NAME = (match && match.name) || DATASET || 'this dataset';
   DATASET_LEVEL = (match && match.access_level) || '';

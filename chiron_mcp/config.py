@@ -93,6 +93,13 @@ class Config:
     max_access_level: str = field(
         default_factory=lambda: os.environ.get("CHIRON_MCP_MAX_ACCESS_LEVEL", DEID).lower()
     )
+    # Names (identifying columns) off for everything this process does, whatever the
+    # account's own switch says: set by the Ask web server for a question in a group chat
+    # whose answers show no names. It only ever takes names away.
+    names_off: bool = field(default_factory=lambda: _flag("CHIRON_MCP_NAMES_OFF"))
+    # Set by the Ask web server for a question in a group chat: the group's level, so a
+    # refusal says the group is at that level rather than the person's account.
+    group_level: str = field(default_factory=lambda: os.environ.get("CHIRON_MCP_GROUP_LEVEL", "").strip().lower())
     dataset_allowlist: list[str] = field(default_factory=lambda: _csv("CHIRON_MCP_DATASETS"))
     operator: bool = field(default_factory=lambda: _flag("CHIRON_MCP_OPERATOR"))
     # Set only by the Ask web server, and only when the identity came from a real,

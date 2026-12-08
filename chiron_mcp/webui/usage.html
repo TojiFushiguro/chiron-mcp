@@ -223,6 +223,7 @@
     <button type="button" role="tab" data-view="access" aria-selected="false" class="hide" id="tab-access">People</button>
     <button type="button" role="tab" data-view="flags" aria-selected="false" class="hide" id="tab-flags">Reported answers</button>
     <button type="button" role="tab" data-view="questions" aria-selected="false" class="hide" id="tab-questions">Team questions</button>
+    <button type="button" role="tab" data-view="groups" aria-selected="false" class="hide" id="tab-groups">Group chats</button>
   </nav>
   <div class="who" id="who" hidden><b id="who-name"></b></div>
 </header>
@@ -277,6 +278,19 @@
     <section class="card" id="flags-card">
       <h2>Reported answers <span class="sub" id="flags-sub"></span></h2>
       <div id="flags"></div>
+    </section>
+  </section>
+
+  <!-- ======================= Group chats ======================= -->
+  <section class="view hide" id="view-groups">
+    <section class="card">
+      <h2>Group chats <span class="sub" id="groups-sub"></span></h2>
+      <div class="scroll" id="groups"></div>
+      <p class="note">Every answer in a group chat is given at the group's own level, whoever asks. The cost of each answer is on its asker's line of the usage figures as well. Deleting a group deletes its questions, answers and traces for everyone; the usage rows stay, with no question text.</p>
+    </section>
+    <section class="card hide" id="glog-card">
+      <h2>Membership record</h2>
+      <div class="scroll" id="glog"></div>
     </section>
   </section>
 
@@ -419,6 +433,7 @@ function showView(v) {
   $('view-access').classList.toggle('hide', v !== 'access');
   $('view-flags').classList.toggle('hide', v !== 'flags');
   $('view-questions').classList.toggle('hide', v !== 'questions');
+  $('view-groups').classList.toggle('hide', v !== 'groups');
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === v)));
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showView(b.dataset.view));
@@ -1085,6 +1100,88 @@ $('q-check-all').onclick = () => {
   qMsg(box);
 };
 
+// ---- group chats --------------------------------------------------------------------------
+// Every group chat on this server, for those who see everyone's usage; a superuser can
+// delete one (after a second click that says how many people lose it).
+let GROUPS_DATA = null, GROUP_DELETING = null;
+const GLEVEL = { agg: 'Aggregate', deid: 'De-identified', phi: 'Full access' };
+function secsIso(t) { return t ? new Date(t * 1000).toISOString() : null; }
+async function loadGroups(superuser) {
+  try { GROUPS_DATA = await fetch('usage/groups.json', { cache: 'no-store' }).then(r => r.json()); }
+  catch (_) { GROUPS_DATA = null; }
+  renderGroups(superuser);
+}
+function renderGroups(superuser) {
+  const d = GROUPS_DATA, tab = $('tab-groups');
+  const show = !!(d && !d.error && (d.enabled || (d.groups || []).length));
+  tab.classList.toggle('hide', !show);
+  if (!show) return;
+  const rows = d.groups || [], box = $('groups');
+  tab.textContent = 'Group chats' + (rows.length ? ' · ' + rows.length : '');
+  $('groups-sub').textContent = d.enabled ? '' : 'switched off on this server';
+  box.textContent = '';
+  if (!rows.length) { box.appendChild(el('div', 'empty', 'No group chats yet.')); }
+  else {
+    const headers = [{ label: 'Name' }, { label: 'Dataset' }, { label: 'Level' }, { label: 'Owner' }, { label: 'People', n: 1 },
+                     { label: 'Questions', n: 1 }, { label: 'Cost', n: 1 }, { label: 'Last activity' }];
+    if (superuser) headers.push({ label: '' });
+    box.appendChild(table(headers, rows.map(g => {
+      const tr = el('tr');
+      const name = el('div', 'name');
+      name.appendChild(el('span', '', g.title || '–'));
+      const bits = [g.names ? 'names on' : 'names off'];
+      if (g.server_models) bits.push('second model server allowed');
+      if (g.orphaned) bits.push('read-only: no owner who may ask');
+      name.appendChild(el('small', '', bits.join(' · ')));
+      tr.appendChild(cell(name));
+      tr.appendChild(cell(dsName(g.dataset), 'dim'));
+      tr.appendChild(cell(GLEVEL[g.level] || g.level));
+      tr.appendChild(cell(g.owner_name || person(g.owner)));
+      tr.appendChild(cell(num(g.people), 'n'));
+      tr.appendChild(cell(num(g.questions), 'n'));
+      tr.appendChild(cell(g.cost_usd == null ? '–' : money(g.cost_usd), 'n'));
+      tr.appendChild(cell(when(secsIso(g.last)), 'dim'));
+      if (superuser) {
+        const td = el('td', 'n');
+        const confirming = GROUP_DELETING && GROUP_DELETING.thread === g.thread;
+        const b = el('button', 'btn small danger', confirming ? 'Delete for ' + g.people + (g.people === 1 ? ' person' : ' people') : 'Delete');
+        b.type = 'button';
+        b.title = confirming ? GROUP_DELETING.text : 'Delete this group chat for everyone in it';
+        b.onclick = async () => {
+          b.disabled = true;
+          let r = null;
+          try { r = await fetch('group/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                                body: JSON.stringify({ thread: g.thread, confirm: confirming }) }).then(x => x.json()); }
+          catch (_) { r = { error: 'The Ask server could not be reached.' }; }
+          if (r && r.confirm) { GROUP_DELETING = { thread: g.thread, text: r.confirm }; renderGroups(superuser); return; }
+          GROUP_DELETING = null;
+          if (r && r.error) { b.disabled = false; b.textContent = 'Delete'; b.title = r.error; return; }
+          loadGroups(superuser);
+        };
+        td.appendChild(b);
+        tr.appendChild(td);
+      }
+      return tr;
+    })));
+  }
+  const log = d.log || [], card = $('glog-card'), lb = $('glog');
+  lb.textContent = '';
+  card.classList.toggle('hide', !log.length);
+  if (!log.length) return;
+  const names = Object.fromEntries(rows.map(g => [g.thread, g.title]));
+  lb.appendChild(table([{ label: 'When' }, { label: 'Group chat' }, { label: 'By' }, { label: 'What' }, { label: 'Who' }, { label: '' }],
+    log.map(x => {
+      const tr = el('tr');
+      tr.appendChild(cell(when(x.at), 'dim'));
+      tr.appendChild(cell(names[x.thread] || 'a deleted group chat', names[x.thread] ? '' : 'dim'));
+      tr.appendChild(cell(x.actor === 'system' ? 'Ask' : (x.actor_name || person(x.actor))));
+      tr.appendChild(cell(x.action));
+      tr.appendChild(cell(x.username ? (x.username_name || person(x.username)) : ''));
+      tr.appendChild(cell(x.detail || '', 'dim'));
+      return tr;
+    })));
+}
+
 // ---- loading ----------------------------------------------------------------------------
 function renderError(msg) {
   const v = $('view-usage');
@@ -1129,6 +1226,7 @@ async function load() {
   }
   render(d);
   if (d && d.user && d.user.superuser) await loadQuestions();
+  if (d && d.everyone) await loadGroups(!!(d.user && d.user.superuser));
   if (d && d.everyone) { renderPersons(); renderChanges(); showView(VIEW === 'questions' && !QDATA ? 'usage' : VIEW); }
   else showView('usage');
 }

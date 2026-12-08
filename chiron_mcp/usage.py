@@ -38,6 +38,7 @@ COLUMNS = (
     "followup", "status", "model", "model_calls", "chiron_calls", "chiron_errors",
     "retries", "tokens_in", "cache_read", "cache_write", "tokens_out", "thinking",
     "cost_usd", "cost_total", "ms", "model_ms", "chiron_ms", "rc", "source", "limited",
+    "group_chat",
 )
 
 _SCHEMA = """
@@ -56,7 +57,8 @@ CREATE TABLE IF NOT EXISTS answers (
     cost_usd REAL, cost_total REAL,
     ms INTEGER, model_ms INTEGER, chiron_ms INTEGER, rc INTEGER,
     source TEXT,
-    limited INTEGER
+    limited INTEGER,
+    group_chat TEXT
 );
 CREATE INDEX IF NOT EXISTS answers_ended ON answers (ended);
 CREATE INDEX IF NOT EXISTS answers_user ON answers (user, ended);
@@ -66,10 +68,15 @@ CREATE TABLE IF NOT EXISTS flags (
     kind TEXT, note TEXT, question TEXT, answer TEXT, model TEXT, access_level TEXT,
     status TEXT DEFAULT 'open', handled_at TEXT, handled_by TEXT
 );
+CREATE TABLE IF NOT EXISTS group_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    at TEXT, thread TEXT, dataset TEXT, actor TEXT, action TEXT, username TEXT, detail TEXT
+);
+CREATE INDEX IF NOT EXISTS group_log_thread ON group_log (thread, id);
 """
 # Columns added after a ledger was first made: CREATE TABLE IF NOT EXISTS leaves an old
 # table as it was, so each is added when missing.
-_ADDED = {"answers": {"limited": "INTEGER"}}
+_ADDED = {"answers": {"limited": "INTEGER", "group_chat": "TEXT"}}
 
 # The call log's names for an answer's fields, where they differ from the columns.
 _FROM_LOG = {"answer": "id", "level": "access_level", "in": "tokens_in", "out": "tokens_out"}
@@ -232,6 +239,62 @@ def audit(actor: str, username: str, dataset: str | None, change: str) -> None:
         print(f"usage ledger: {exc}", file=sys.stderr)
 
 
+def group_event(thread: str, dataset: str | None, actor: str, action: str,
+                username: str | None = None, detail: str | None = None) -> None:
+    """One line in a group chat's membership record: who added, removed, changed or
+    handed over whom, and when. No question text."""
+    p = path()
+    if p is None:
+        return
+    try:
+        con = _connect(p)
+        try:
+            con.execute("INSERT INTO group_log (at, thread, dataset, actor, action, username, detail) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                        (iso(time.time()), thread, dataset, actor, action, username, detail))
+        finally:
+            con.close()
+    except Exception as exc:  # noqa: BLE001
+        print(f"usage ledger: {exc}", file=sys.stderr)
+
+
+def group_events(thread: str | None = None, limit: int = 200) -> list[dict]:
+    """A group chat's membership record (or every group's), newest first."""
+    p = path()
+    if p is None or not p.exists():
+        return []
+    try:
+        con = _connect(p)
+        try:
+            where, args = ("WHERE thread = ?", [thread]) if thread else ("", [])
+            return [dict(r) for r in con.execute(
+                f"SELECT at, thread, dataset, actor, action, username, detail FROM group_log {where} "
+                "ORDER BY id DESC LIMIT ?", args + [int(limit)]).fetchall()]
+        finally:
+            con.close()
+    except Exception as exc:  # noqa: BLE001
+        print(f"usage ledger: {exc}", file=sys.stderr)
+        return []
+
+
+def group_totals() -> dict:
+    """Per group chat: answers, cost and the last answer, from the ledger (the Admin page)."""
+    p = path()
+    if p is None or not p.exists():
+        return {}
+    try:
+        con = _connect(p)
+        try:
+            return {r["group_chat"]: dict(r) for r in con.execute(
+                "SELECT group_chat, COUNT(*) AS answers, SUM(cost_usd) AS cost_usd, MAX(ended) AS last "
+                "FROM answers WHERE group_chat IS NOT NULL GROUP BY group_chat").fetchall()}
+        finally:
+            con.close()
+    except Exception as exc:  # noqa: BLE001
+        print(f"usage ledger: {exc}", file=sys.stderr)
+        return {}
+
+
 def changes(limit: int = 50, username: str | None = None) -> list[dict]:
     """The latest access changes, newest first."""
     p = path()
@@ -260,6 +323,8 @@ def delete_users(users: list[str]) -> int:
         con = _connect(p)
         try:
             marks = ", ".join("?" for _ in users)
+            # their lines in group chats' membership records go too
+            con.execute(f"DELETE FROM group_log WHERE actor IN ({marks}) OR username IN ({marks})", list(users) * 2)
             return con.execute(f"DELETE FROM answers WHERE user IN ({marks})", list(users)).rowcount
         finally:
             con.close()

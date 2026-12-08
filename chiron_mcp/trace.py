@@ -983,7 +983,8 @@ class Trace:
                 cost_total=_first_set(st, "cost_meter", "cost_usd_cumulative"),
                 ms=int(round(self.data["ended"])), model_ms=int(round(st.get("model_ms") or 0)),
                 chiron_ms=int(round(st.get("chiron_ms") or 0)), rc=rc,
-                limited=1 if self.data.get("limited") else 0)
+                limited=1 if self.data.get("limited") else 0,
+                group_chat=self.data.get("group"))
             calllog.write("answer", **row)
             started = self.data.get("started")
             usage.record(row, started=started,
@@ -997,7 +998,7 @@ class Trace:
 
     # Bookkeeping a record is found and owned by. Redacting these broke every lookup
     # once sign-on gave people email-shaped usernames: the owner became "[email]".
-    _RAW = frozenset({"id", "user", "thread", "dataset", "access_level", "model", "version"})
+    _RAW = frozenset({"id", "user", "thread", "dataset", "access_level", "model", "version", "group"})
 
     def _clean(self, obj, top: bool = False):
         if isinstance(obj, str):
@@ -1714,6 +1715,24 @@ def find(root: Path, trace_id: str, user: str | None) -> dict | None:
         except (OSError, ValueError):
             return None
         return data if data.get("user") == user else None
+    return None
+
+
+def find_any(root: Path, trace_id: str) -> dict | None:
+    """A trace by id whoever asked it, from a running answer or from disk. Only for a check
+    the web server makes itself: a group chat's members may read each other's traces, each
+    against their own access now (webapp._group_trace)."""
+    if not re.fullmatch(r"[0-9a-f]{32}", trace_id or ""):
+        return None
+    with _LIVE_GUARD:
+        live = LIVE.get(trace_id)
+    if live is not None:
+        return live.snapshot()
+    for path in Path(root).glob(f"*/{trace_id}.json"):
+        try:
+            return json.loads(path.read_text())
+        except (OSError, ValueError):
+            return None
     return None
 
 

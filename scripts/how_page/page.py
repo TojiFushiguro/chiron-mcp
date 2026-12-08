@@ -85,6 +85,7 @@ GATES = [
     ("Database limits", "A time limit per query (240 seconds unless changed). Cancelled when you leave. Caps on lists and exports.", "An error the model reports.", "`django_settings.py`"),
     ("Answer checks", "Lead figure from a tool. Count in digits. Query button counted again as you. Links and paths removed.", "Held back, checked once.", "`webapp.headline_figure`, `verify_cohort`, `tidy`"),
     ("Reading it later", "The trace: only the asker. A shared answer: only when the reader's level, switch and permission groups cover it {P}.", "A note in place of the answer.", "`webapp.gated_turns`, `may_view`, `scope_covers`"),
+    ("Group chats", "Where switched on: one level per group, fixed when it is made. Every question runs as its asker, lowered to that level, names off unless the group shows names. Only people at or above the level are in it; asking needs exactly the group's permission groups {P}. Checked at every opening and every question.", "A refusal with the reason, or a notice instead of the group.", "`groups.standing`, `identity.capped`, `webapp.ask_stream`"),
     ("What the server remembers", "Variable lists, briefs and value lists are kept per set of rights, never per dataset alone {P}.", "", "`query._rights_key`, `_subject_key`"),
     ("Admin pages", "Everyone's usage and reported answers: superusers and the usage group. Changing access: superusers only, logged.", "\"Only a superuser can change access.\"", "`webapp.sees_everyone`, `_usage_access_change`"),
 ]
@@ -149,6 +150,7 @@ AFTER = [
     ("Share", "The owner names colleagues who may read a conversation.", "Each answer is shown only when the reader's level, identifying-columns switch and permission groups {P} cover what it was given at. Checked at every opening.", "`threads.json`"),
     ("Can continue", "A colleague may ask follow-ups in your conversation.", "Identical permissions, checked when granted and at every question. One person is answered at a time.", "`threads.json`"),
     ("Copy", "Your own copy of a conversation shared with you.", "Only the answers you can see are copied. Their level and scope travel with them.", "`threads.json`"),
+    ("Group chat", "Where switched on: several named people in one conversation, every answer at the group's own level, whoever asks. Members read each other's traces.", "Joining, reading and asking are checked against Chiron at every opening and every question. The owner and admins manage who is in it.", "`threads.json`; who changed what in `usage.sqlite`"),
     ("Delete", "Removes a conversation with its transcript, traces and groups, at once.", "The owner.", ""),
     ("Charts, tables, PDF, Excel, CSV, PNG", "Made in your browser from the answer, at the moment you press the button. No PDF file is kept on the server: a report's content is part of its answer, so the same PDF can be made again in any browser.", "Nothing is sent anywhere. The chart, Excel and PDF libraries are fetched from a public library host; no data goes with that request.", "Files you download"),
     ("Suggested follow-ups, starter questions", "The model suggests follow-ups. Starters are built from the dataset's own variables, as you.", "Starters are kept an hour, per person and set of rights {P}.", ""),
@@ -190,6 +192,33 @@ OUTSIDE = [
     "At the de-identified level Chiron still shows birthdate, zip code and gender per patient where the dictionary does not flag them.",
 ]
 
+
+# The AI model (section 4, and the docs site): the tools it can call.
+MODEL_TOOLS = [
+    "`chiron_query`: its main tool. It describes the patients in plain terms and what to show: a count, a split by one or two variables, the most common values, a list of patients, a range, the values of a variable, a patient's dated records, figures per patient, the time between two events, counts over time. It can also put columns in your Results tab, save a report or open the query in Chiron.",
+    "`chiron_datasets`: which datasets you may use, and at what level.",
+    "`chiron_results`, `chiron_update_results`: read and change your Results tab.",
+    "`chiron_saved_reports`, `chiron_run_saved_report`, `chiron_update_report`, `chiron_delete_report`: saved reports, under Chiron's own rules for whose report is whose.",
+    "`chiron_breakdown`: only for an aggregate-only account. Counts by one or two variables, small counts masked.",
+    "A site can offer a longer list of low-level tools instead. This short list is the default.",
+]
+
+# What the model's instructions say.
+MODEL_RULES = [
+    "Every figure must come from a tool result. No sums of its own: the tool does the arithmetic.",
+    "Lead with the count and say in plain words what was counted, including the spellings that were merged.",
+    "How to phrase conditions, dates, timing between two records, and a follow-up on an earlier group.",
+    "When something cannot be answered, say so in one sentence. Never answer from another dataset.",
+    "How to write a chart, a report and suggested follow-ups. Never write links.",
+]
+
+# The limits around the model.
+MODEL_LIMITS = [
+    "240 seconds per answer. A busy provider is retried, and the page says so.",
+    "An answer whose lead figure no tool returned is held back and checked once.",
+    "If the provider refuses a model, Ask stops offering it and the next one answers.",
+    "If the transcript of a conversation is gone, the question starts a new one instead of failing.",
+]
 
 YOU_SCRIPT = """<script>
 // Who the server says is asking, and what they may see: read from the same place every answer reads it.
@@ -297,27 +326,9 @@ def body() -> str:
     o.append(figure(fig4.build(), "The AI chooses tool calls and writes the answer. It can be wrong about a figure, which is why code checks "
                     "the answer at step 16. It cannot be talked into acting as someone else: who is asking is not something it handles.", keys=False))
     o.append('<div class="cols" style="margin-top:16px"><div class="card"><h3 style="margin-top:0">The tools it can call</h3><ul class="plain">'
-             + "".join(f"<li>{e(t)}</li>" for t in [
-                 "`chiron_query`: its main tool. It describes the patients in plain terms and what to show: a count, a split by one or two variables, the most common values, a list of patients, a range, the values of a variable, a patient's dated records, figures per patient, the time between two events, counts over time. It can also put columns in your Results tab, save a report or open the query in Chiron.",
-                 "`chiron_datasets`: which datasets you may use, and at what level.",
-                 "`chiron_results`, `chiron_update_results`: read and change your Results tab.",
-                 "`chiron_saved_reports`, `chiron_run_saved_report`, `chiron_update_report`, `chiron_delete_report`: saved reports, under Chiron's own rules for whose report is whose.",
-                 "`chiron_breakdown`: only for an aggregate-only account. Counts by one or two variables, small counts masked.",
-                 "A site can offer a longer list of low-level tools instead. This short list is the default.",
-             ]) + '</ul></div><div class="card"><h3 style="margin-top:0">What its instructions say</h3><ul class="plain">'
-             + "".join(f"<li>{e(t)}</li>" for t in [
-                 "Every figure must come from a tool result. No sums of its own: the tool does the arithmetic.",
-                 "Lead with the count and say in plain words what was counted, including the spellings that were merged.",
-                 "How to phrase conditions, dates, timing between two records, and a follow-up on an earlier group.",
-                 "When something cannot be answered, say so in one sentence. Never answer from another dataset.",
-                 "How to write a chart, a report and suggested follow-ups. Never write links.",
-             ]) + '</ul><h3>Its limits</h3><ul class="plain">'
-             + "".join(f"<li>{e(t)}</li>" for t in [
-                 "240 seconds per answer. A busy provider is retried, and the page says so.",
-                 "An answer whose lead figure no tool returned is held back and checked once.",
-                 "If the provider refuses a model, Ask stops offering it and the next one answers.",
-                 "If the transcript of a conversation is gone, the question starts a new one instead of failing.",
-             ]) + '</ul></div></div></section>')
+             + "".join(f"<li>{e(t)}</li>" for t in MODEL_TOOLS) + '</ul></div><div class="card"><h3 style="margin-top:0">What its instructions say</h3><ul class="plain">'
+             + "".join(f"<li>{e(t)}</li>" for t in MODEL_RULES) + '</ul><h3>Its limits</h3><ul class="plain">'
+             + "".join(f"<li>{e(t)}</li>" for t in MODEL_LIMITS) + '</ul></div></div></section>')
 
     # 5
     rows = [f'<tr class="gate"><td><span class="num">{i}</span></td><td class="k">{html.escape(g)}</td><td>{e(what)}</td><td>{e(fail)}</td><td>{e(code)}</td></tr>'

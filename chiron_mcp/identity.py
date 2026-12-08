@@ -24,6 +24,8 @@ class, and only the DRF class.
 
 from __future__ import annotations
 
+import contextlib
+import threading
 from dataclasses import dataclass
 
 from chiron_mcp.config import ACCESS_ORDER, AGG, CONFIG, DEID, PHI
@@ -171,6 +173,43 @@ def _ceiling(actual: str) -> str:
     return ceiling
 
 
+# A cap on everything resolved by this thread for a while: (level or None, names allowed).
+# The Ask web server sets it around a question in a group chat (see `capped`), so every
+# check it runs in-process while that answer streams (the figures it verifies, the Query
+# button's patients) is worked out at the group's level, as the question's own tools are.
+_LOCAL = threading.local()
+
+
+def _lower(a: str | None, b: str | None) -> str | None:
+    """The lower of two access levels; either may be None (no cap)."""
+    if a is None:
+        return b
+    if b is None:
+        return a
+    return a if ACCESS_ORDER.index(a) <= ACCESS_ORDER.index(b) else b
+
+
+@contextlib.contextmanager
+def capped(level: str | None, names: bool = True):
+    """Lower every identity this thread resolves to `level` (when given), and switch
+    names off unless `names`, until the block ends. Nested caps only ever lower further.
+    It never raises anyone's access."""
+    if level is not None and level not in ACCESS_ORDER:
+        raise ValueError(f"not an access level: {level!r}")
+    prev = getattr(_LOCAL, "cap", None)
+    lv, nm = prev if prev else (None, True)
+    _LOCAL.cap = (_lower(lv, level), bool(nm and names))
+    try:
+        yield
+    finally:
+        _LOCAL.cap = prev
+
+
+def current_cap() -> tuple[str | None, bool]:
+    """The cap `capped` has set on this thread: (level or None, names allowed)."""
+    return getattr(_LOCAL, "cap", None) or (None, True)
+
+
 def _capped(oChironUser, level: str):
     """This ChironUser with its level lowered to the ceiling, in memory only.
 
@@ -189,7 +228,8 @@ def _capped(oChironUser, level: str):
 
     def _refuse(*_args, **_kwargs):
         raise RuntimeError(
-            "This ChironUser carries CHIRON_MCP_MAX_ACCESS_LEVEL and must not be saved."
+            "This ChironUser carries CHIRON_MCP_MAX_ACCESS_LEVEL (or a group chat's cap) "
+            "and must not be saved."
         )
 
     oChironUser.save = _refuse
@@ -197,12 +237,19 @@ def _capped(oChironUser, level: str):
 
 
 def resolve(
-    dataset_id: str, username: str | None = None, allow_superuser: bool = False
+    dataset_id: str, username: str | None = None, allow_superuser: bool = False,
+    cap: str | None = None, names: bool = True,
 ) -> Identity:
     """Resolve the bound identity against one dataset, or raise AccessError.
 
     `username` resolves someone other than CHIRON_MCP_USERNAME.  Only the Ask web
     server passes it, to act as the browser's logged-in Chiron user; no MCP tool does.
+
+    The level is the account's own, lowered to CHIRON_MCP_MAX_ACCESS_LEVEL, to `cap` when
+    given and to the thread's cap (see `capped`). Names (Chiron's can_view_subject_details,
+    which every name gate in this package reads) are the account's own switch, turned off
+    by `names=False`, by CHIRON_MCP_NAMES_OFF or by the thread's cap. A group chat's
+    questions use these; nothing here ever raises what the account has.
 
     Deliberately does NOT reproduce the autocreate branch of
     `get_request_chironuser` (chiron/authorization.py:61-72).  That branch writes
@@ -244,15 +291,21 @@ def resolve(
         raise AccessError(f"ChironUser {oChironUser.pk} has no access_level set.")
 
     row_level = oChironUser.access_level
-    level = _ceiling(row_level)
-    if level != row_level:
+    thread_level, thread_names = current_cap()
+    level = _lower(_lower(_ceiling(row_level), cap), thread_level)
+    details = bool(oChironUser.can_view_subject_details)
+    names_off = details and (not names or CONFIG.names_off or not thread_names)
+    if level != row_level or names_off:
         oChironUser = _capped(oChironUser, level)
+        if names_off:
+            oChironUser.can_view_subject_details = False
+            details = False
     return Identity(
         dataset=oDataset,
         chironuser=oChironUser,
         access_level=level,
         can_view_workspace=bool(oChironUser.can_view_workspace),
-        can_view_subject_details=bool(oChironUser.can_view_subject_details),
+        can_view_subject_details=details,
         row_access_level=row_level,
     )
 
@@ -271,6 +324,13 @@ def require_subject_level(ident: Identity) -> None:
     or get_full_report.
     """
     if ident.access_level not in (PHI, DEID):
+        if CONFIG.group_level or current_cap()[0]:
+            raise AccessError(
+                "This question is in a group chat whose answers are all aggregate, whoever asks, so it "
+                "cannot see subject-level data: no patient counts or lists. Use chiron_breakdown, the "
+                "aggregate-safe path (small counts masked), for a breakdown, and say the group chat is "
+                "aggregate, not that the person's account is."
+            )
         raise AccessError(
             f"Access level '{ident.access_level}' cannot see subject-level data. "
             "Chiron's own API returns 403 for this identity on this kind of request. "

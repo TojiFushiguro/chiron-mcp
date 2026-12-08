@@ -25,6 +25,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from chiron_mcp import groups
 from chiron_mcp import library
 from chiron_mcp import trace as tracing
 from chiron_mcp import usage
@@ -1200,7 +1201,10 @@ def gated_turns(entry: dict, tid: str, viewer: str) -> tuple[list[dict], int]:
     trace of a turn stays with the person who asked it."""
     owner = entry.get("user")
     dataset = entry.get("dataset")
-    participants = {owner} | set(entry.get("writers") or [])
+    group = groups.is_group(entry)
+    # A group chat's folder holds only its own answers, whoever asked (a member removed
+    # since included: their questions stay, with their name).
+    participants = None if group else ({owner} | set(entry.get("writers") or []))
     viewer_level, viewer_details = access_of(dataset, viewer)
     viewer_scope = scope_of(dataset, viewer)
     now: dict = {}
@@ -1228,7 +1232,7 @@ def gated_turns(entry: dict, tid: str, viewer: str) -> tuple[list[dict], int]:
         # person whose access was raised keeps what was asked in it before (by them, or
         # by a colleague who could continue it then); one whose access was reduced does
         # not. The share rule is for reading a colleague's conversation.
-        rule = "at_least" if (viewer == owner or (by == viewer and not t.get("copied"))) else None
+        rule = "at_least" if (group or viewer == owner or (by == viewer and not t.get("copied"))) else None
         # The patients and variables its asker's permission groups allowed when it was
         # given; one given before scopes were kept is read as its asker's scope now.
         scope = t["scope"] if isinstance(t.get("scope"), dict) else scope_now(by)
@@ -1237,7 +1241,10 @@ def gated_turns(entry: dict, tid: str, viewer: str) -> tuple[list[dict], int]:
             if by != viewer or t.get("copied"):
                 item["by"] = by
                 item["by_name"] = t.get("by_name") or display_name(by)
-                item.pop("trace", None)
+                if not group:
+                    # a trace stays with its asker; in a group chat every trace is at the
+                    # group's level, and members read each other's (checked again at /trace)
+                    item.pop("trace", None)
             else:
                 item.pop("by", None)
                 item.pop("by_name", None)
@@ -1263,6 +1270,119 @@ def seed_note(entry: dict) -> str:
         lines.append(f"Q: {str(t.get('q') or '').strip()[:500]}")
         lines.append(f"A: {str(t.get('answer') or '').strip()[:1500]}")
     return "\n".join(lines)
+
+
+# --- group chats ---------------------------------------------------------------------------
+#
+# The rules are in groups.py; here is what needs Chiron: each person's access now. A
+# person's level and names right are read as every tool reads them (the deployment's
+# ceiling applied), never cached, every time a group is opened and before every question.
+
+
+def group_standing(entry: dict, username: str) -> dict:
+    """What `username` may do in a group chat now: {"read", "ask", "why", "level", "details"}."""
+    g = groups.settings(entry) or {}
+    level, details = access_of(entry.get("dataset"), username)
+    scope = scope_of(entry.get("dataset"), username)
+    out = groups.standing(g, level, bool(details), scope, scope_covers)
+    out.update(level=level, details=bool(details))
+    return out
+
+
+def _account_active(username: str) -> bool:
+    try:
+        from django.contrib.auth import get_user_model
+
+        return get_user_model().objects.filter(username=username, is_active=True).exists()
+    except Exception:  # noqa: BLE001
+        return True  # unknown: leave the group as it is
+
+
+def group_owner_check(tid: str) -> None:
+    """When a group's owner is deactivated, hand the group on (groups.succession), or make
+    it read-only when nobody may take it; recorded in its membership record."""
+    entry = THREADS.entry(tid)
+    if not groups.is_group(entry):
+        return
+    owner = entry.get("user")
+    if owner and _account_active(owner) and not (entry.get("group") or {}).get("orphaned"):
+        return
+
+    def change(e):
+        return groups.succession(e, _account_active, lambda u: group_standing(e, u)["ask"])
+
+    try:
+        new_owner, changed = THREADS.group_change(tid, change)
+    except groups.GroupError:
+        return
+    if changed:
+        usage.group_event(tid, entry.get("dataset"), "system",
+                          "ownership passed" if new_owner else "read-only, no owner",
+                          new_owner or owner,
+                          f"the owner {owner}'s account is no longer active" if new_owner else
+                          "nobody who may still ask in it could take it over")
+
+
+def group_summary(tid: str, entry: dict, viewer: str, stand: dict | None = None) -> dict:
+    """A group chat for the sidebar: name, level, the viewer's role and standing, unread."""
+    g = groups.settings(entry) or {}
+    stand = stand if stand is not None else group_standing(entry, viewer)
+    ok, _why = groups.may_ask(entry, viewer, stand)
+    return {"thread": tid, "group": True, "dataset": entry.get("dataset"), "title": entry.get("title"),
+            "level": g.get("level"), "names": bool(g.get("names")), "server_models": bool(g.get("server_models")),
+            "role": groups.role_of(entry, viewer), "people": len(groups.members(entry)),
+            "can_read": bool(stand.get("read")), "can_ask": ok, "orphaned": bool(g.get("orphaned")),
+            "unread": groups.unread(entry, viewer), "turns": int(entry.get("turns") or 0),
+            "last": entry.get("last"), "first": entry.get("first") or entry.get("last"),
+            "owner": entry.get("user"), "owner_name": display_name(entry.get("user")),
+            "busy": THREADS.busy(tid)}
+
+
+def group_people(entry: dict, viewer: str) -> list[dict]:
+    """The members, for the members panel. Everyone sees names and roles; the owner and
+    admins also see each person's access now and whether they may read and ask."""
+    manage = groups.role_of(entry, viewer) in ("owner", "admin")
+    out = []
+    for u, info in sorted(groups.members(entry).items(),
+                          key=lambda kv: (groups.ROLES.index(kv[1].get("role", "viewer")), kv[1].get("since") or 0)):
+        item = {"username": u, "name": display_name(u), "role": info.get("role"), "you": u == viewer,
+                "since": info.get("since")}
+        if manage or u == viewer:
+            st = group_standing(entry, u)
+            item.update(level=st.get("level"), details=st.get("details"), can_read=st["read"],
+                        can_ask=st["ask"], why=st.get("why"))
+        out.append(item)
+    return out
+
+
+def group_trace(trace_id: str, viewer: str) -> dict | None:
+    """Another member's trace in a group chat, for a member who may read the group now and
+    whose access covers what the answer was given at; None otherwise."""
+    if not groups.enabled():
+        return None
+    data = tracing.find_any(_trace_root(), trace_id)
+    if not data or not data.get("group") or data.get("thread") != data.get("group"):
+        return None
+    entry = THREADS.entry(data["thread"])
+    if not groups.is_group(entry) or viewer not in groups.members(entry):
+        return None
+    if not group_standing(entry, viewer)["read"]:
+        return None
+    level, details = access_of(data.get("dataset"), viewer)
+    mine = scope_of(data.get("dataset"), viewer)
+    given = data["scope"] if isinstance(data.get("scope"), dict) else (groups.settings(entry) or {}).get("scope")
+    if not may_view(data.get("access_level"), data.get("details"), level, details, "at_least", given, mine):
+        return None
+    return data
+
+
+def group_notice(entry: dict, stand: dict) -> str:
+    """What a member who may not read the group now sees instead of it."""
+    owner = display_name(entry.get("user"))
+    why = groups.you(stand.get("why"))
+    why = why[:1].upper() + why[1:] if why else "Your access does not allow it now"
+    return (f"{why}. You are still in the group, and it opens again as soon as your access allows it. "
+            f"{owner} owns this group.")
 
 
 # Who may see everyone's usage and who has what access: Django superusers, and the
@@ -1431,7 +1551,8 @@ def identity_headers(headers) -> dict:
 
 
 def _mcp_config(username: str, allow_superuser: bool, thread: str | None = None,
-                extra_tools: list[str] | None = None) -> Path:
+                extra_tools: list[str] | None = None, cap: str | None = None,
+                names_off: bool = False) -> Path:
     """A per-request MCP config, so two people asking at once never swap identities.
 
     `thread` gives chiron_query a file for the conversation's groups (g1, g2, ...), so a
@@ -1447,6 +1568,14 @@ def _mcp_config(username: str, allow_superuser: bool, thread: str | None = None,
         "CHIRON_MCP_MAX_ACCESS_LEVEL": CONFIG.max_access_level,
         "CHIRON_MCP_UI_URL": CONFIG.ui_url,
     }
+    if cap:
+        # A group chat's question: its level, or the deployment's ceiling if that is lower.
+        from chiron_mcp.identity import _lower
+
+        env["CHIRON_MCP_MAX_ACCESS_LEVEL"] = _lower(CONFIG.max_access_level, cap)
+        env["CHIRON_MCP_GROUP_LEVEL"] = cap
+    if names_off:
+        env["CHIRON_MCP_NAMES_OFF"] = "1"
     if CONFIG.metadata_db:
         env["CHIRON_MCP_METADATA_DB"] = CONFIG.metadata_db
     if CONFIG.warehouse_url:
@@ -1862,6 +1991,11 @@ class _Threads:
             if not t or (dataset is not None and t.get("dataset") != dataset):
                 return None
             t = dict(t)
+        if groups.is_group(t):
+            # A group chat's members are its readers and askers; what each may do now is
+            # worked out against Chiron when they open it and before every question.
+            r = groups.role_of(t, user)
+            return f"group-{r}" if r and groups.enabled() else None
         if t.get("user") == user:
             return "owner"
         if user in (t.get("writers") or []):
@@ -1901,15 +2035,13 @@ class _Threads:
         with self._guard:
             prev = self._data.get(tid) or {}
             title = prev.get("title") or (question or "").strip()[:160] or None
-            entry = {"user": prev.get("user") or user, "dataset": dataset, "last": time.time(),
+            entry = dict(prev)  # a group's settings and members, and anything else it holds
+            entry.update({"user": prev.get("user") or user, "dataset": dataset, "last": time.time(),
                      "cohort": cohort or prev.get("cohort"),
                      "title": title, "turns": int(prev.get("turns") or 0) + (1 if question else 0),
                      "first": prev.get("first") or time.time(),
                      "shared": list(prev.get("shared") or []), "writers": list(prev.get("writers") or []),
-                     "last_by": user}
-            for key in ("seed", "cloned_from", "cloned_by"):
-                if prev.get(key):
-                    entry[key] = prev[key]
+                     "last_by": user})
             if kind or prev.get("kind"):
                 entry["kind"] = kind or prev["kind"]
             self._data[tid] = entry
@@ -1922,7 +2054,7 @@ class _Threads:
         with self._guard:
             items = [(tid, dict(t)) for tid, t in self._data.items()
                      if t.get("user") == user and (dataset is None or t.get("dataset") == dataset)
-                     and t.get("kind") != "check"]
+                     and t.get("kind") not in ("check", "group")]
         out = []
         for tid, t in items:
             if not t.get("title"):
@@ -2003,7 +2135,7 @@ class _Threads:
         the conversation is not the owner's."""
         with self._guard:
             t = self._data.get(tid)
-            if not t or t.get("user") != owner:
+            if not t or t.get("user") != owner or groups.is_group(t):
                 return None
             readers = list(t.get("shared") or [])
             writers = list(t.get("writers") or [])
@@ -2094,12 +2226,63 @@ class _Threads:
     def forget(self, tid: str, user: str) -> bool:
         with self._guard:
             t = self._data.get(tid)
-            if not t or t["user"] != user:
+            if not t or t["user"] != user or groups.is_group(t):
                 return False
             self._data.pop(tid, None)
             self._save()
         self._delete_transcript(tid)
         return True
+
+    # -- group chats (see groups.py) ---------------------------------------------------------
+
+    def group_add(self, entry: dict) -> str:
+        """Register a new group chat; its id."""
+        import uuid
+
+        tid = str(uuid.uuid4())
+        with self._guard:
+            self._data[tid] = entry
+            self._save()
+        return tid
+
+    def group_change(self, tid: str, change):
+        """Apply `change(entry)` to a group chat under the registry's lock, and save it. The
+        entry is a copy until `change` returns without raising, so a refusal changes nothing.
+        Returns what `change` returns; raises GroupError when there is no such group."""
+        import copy
+
+        with self._guard:
+            t = self._data.get(tid)
+            if not groups.is_group(t):
+                raise groups.GroupError("No such group chat.")
+            work = copy.deepcopy(t)
+            out = change(work)
+            self._data[tid] = work
+            self._save()
+            return out
+
+    def group_delete(self, tid: str) -> bool:
+        """Delete a group chat for everyone: the registry entry, the model's transcript,
+        every member's traces in it and its patient groups. The usage ledger keeps its rows."""
+        with self._guard:
+            t = self._data.get(tid)
+            if not groups.is_group(t):
+                return False
+            self._data.pop(tid, None)
+            self._save()
+        self._delete_transcript(tid)
+        return True
+
+    def groups_of(self, user: str, dataset: str | None = None) -> list[tuple[str, dict]]:
+        """The group chats a person is in (on one dataset), as (id, a copy of the entry)."""
+        with self._guard:
+            return [(tid, json.loads(json.dumps(t))) for tid, t in self._data.items()
+                    if groups.is_group(t) and user in (t.get("members") or {})
+                    and (dataset is None or t.get("dataset") == dataset)]
+
+    def all_groups(self) -> list[tuple[str, dict]]:
+        with self._guard:
+            return [(tid, json.loads(json.dumps(t))) for tid, t in self._data.items() if groups.is_group(t)]
 
     def prune(self) -> None:
         import time
@@ -2475,7 +2658,55 @@ def ask_stream(
     model: str | None = None,
     source: str = "live",
 ):
-    """Answer one question as `username`, continuing `thread` when it is theirs.
+    """Answer one question as `username` (see _ask_stream). A question in a group chat is
+    checked first, against Chiron as it is now: the person is in the group, their role asks,
+    their access qualifies (groups.standing). Then everything it does runs at the group's
+    level, with names off unless the group shows names: the question's own tools
+    (CHIRON_MCP_MAX_ACCESS_LEVEL, CHIRON_MCP_NAMES_OFF) and every check this server makes
+    in-process while the answer streams (identity.capped)."""
+    entry = THREADS.entry(thread) if thread else None
+    if not groups.is_group(entry):
+        yield from _ask_stream(question, dataset, username, allow_superuser, thread, model, source)
+        return
+    from chiron_mcp import identity
+
+    g = groups.settings(entry)
+    if not groups.enabled():
+        yield "error", "Group chats are switched off on this Ask server."
+        return
+    if dataset != entry.get("dataset"):
+        yield "error", "This group chat is on another dataset. Open it from that dataset's Ask page."
+        return
+    group_owner_check(thread)
+    entry = THREADS.entry(thread)
+    if not groups.is_group(entry):
+        yield "error", "This group chat was deleted."
+        return
+    g = groups.settings(entry)
+    ok, why = groups.may_ask(entry, username, group_standing(entry, username))
+    if not ok:
+        yield "error", why
+        return
+    if on_server(pick_model(model)) and not g.get("server_models"):
+        yield "error", ("This group chat does not allow the models on the second model server; its owner "
+                        "decides that. Pick another model.")
+        return
+    with identity.capped(g.get("level"), bool(g.get("names"))):
+        yield from _ask_stream(question, dataset, username, allow_superuser, thread, model, source, group=g)
+
+
+def _ask_stream(
+    question: str,
+    dataset: str | None,
+    username: str,
+    allow_superuser: bool,
+    thread: str | None = None,
+    model: str | None = None,
+    source: str = "live",
+    group: dict | None = None,
+):
+    """Answer one question as `username`, continuing `thread` when it is theirs (or, with
+    `group`, the group chat's settings, a group chat ask_stream has let them ask in).
 
     `model` is the page's pick among CHIRON_MCP_ASK_MODELS (pick_model decides what it
     means); a follow-up may switch, since the transcript is resumed by id. `source`
@@ -2502,11 +2733,14 @@ def ask_stream(
     # The conversation is continued when it is this person's own, or a colleague's who let
     # them write in it (identical permissions, checked now); a copy of a colleague's
     # conversation keeps its id but starts a new transcript, seeded with what was copied.
-    known = THREADS.valid(thread, username, dataset)
+    known = bool(group) or THREADS.valid(thread, username, dataset)
     tid = thread if known else str(uuid.uuid4())
     resume = known and THREADS.answered(tid)
     entry = THREADS.entry(tid) if known else None
-    participants = ({entry.get("user")} | set(entry.get("writers") or [])) if entry else {username}
+    if group:
+        participants = None  # a group chat's answers are all its own, whoever asked
+    else:
+        participants = ({entry.get("user")} | set(entry.get("writers") or [])) if entry else {username}
     lock = THREADS.lock(tid)
     if not lock.acquire(blocking=False):
         running = THREADS.busy(tid)
@@ -2537,9 +2771,14 @@ def ask_stream(
     # The tools this person gets: the list, plus the aggregate-safe breakdown for an
     # aggregate-only account. Both the MCP server and the CLI's allow-list must agree,
     # or the CLI refuses the call ("requested permissions ... not granted").
+    # In a group chat this runs under identity.capped, so `level` is the group's level and
+    # the tools come from it: an aggregate group gets the aggregate-safe breakdown whatever
+    # the asker's own access.
     level, details = access_of(dataset, username) if dataset else (None, False)
     offered = TOOLS + [t for t in _tools_for(level) if t not in TOOLS]
-    cfg = _mcp_config(username, allow_superuser, thread=tid, extra_tools=offered)
+    cfg = _mcp_config(username, allow_superuser, thread=tid, extra_tools=offered,
+                      cap=group.get("level") if group else None,
+                      names_off=bool(group) and not group.get("names"))
     trace = tracing.OFF
     outcome: dict = {}
     try:
@@ -2550,18 +2789,30 @@ def ask_stream(
                 prior=tracing.prior(_trace_root(), tid, participants) if resume else [],
                 inherited=THREADS.cohort(tid) if resume else None, redact=_redact,
                 groups=_groups_dict(tid) if resume else None, access_level=level, details=details,
-                scope=scope_of(dataset, username) if dataset else None)
+                scope=(group.get("scope") if group else scope_of(dataset, username)) if dataset else None)
             trace.data["source"] = source
+            if group:
+                # the group's id travels with the answer: the usage ledger's group column,
+                # and the check that lets the group's members read this trace
+                trace.data["group"] = tid
             if on_server(model):
                 # Where this answer's model runs: the trace says so, and gives the answer
                 # no cost (Claude Code's price list only knows Claude).
                 trace.data["server"] = urlparse(SERVER_URL).netloc or SERVER_URL
             yield "trace_start", trace.head()
+        # In a group chat the model is told so: a refusal for the level or names is the
+        # group's, not the asker's own account's, and it should be said that way.
+        group_note = ("" if not group else
+                      "\n\n(This is a group chat: several people read every answer in it. Every answer is given "
+                      f"at the {groups.words(group.get('level'))} level"
+                      + ("" if group.get("names") else ", with no names")
+                      + ", whoever asks. When a tool refuses because of the level or names, say that this group "
+                      "chat is at that level, not that the person's account is.)")
         for _attempt in range(2):
             if resume:
                 # The dataset brief is already in the conversation. The groups chiron_query
                 # made so far are listed, so "them" and "the widowed patients" find theirs.
-                prompt = f"Follow-up question: {question}" + _groups_note(tid)
+                prompt = f"Follow-up question: {question}" + _groups_note(tid) + group_note
                 session = ["--resume", tid]
             else:
                 prompt = question
@@ -2574,6 +2825,7 @@ def ask_stream(
                         prompt = f"[dataset: {dataset}]\n\n{question}\n\n(Access check: {exc})"
                 if entry and entry.get("seed"):
                     prompt += "\n\n" + seed_note(entry)
+                prompt += group_note
                 session = ["--session-id", tid]
 
             inherited = THREADS.cohort(tid) if resume else None
@@ -2601,6 +2853,12 @@ def ask_stream(
                 break
             if outcome.get("answered"):
                 break
+            if model and _MODEL_DENIED.search(outcome.get("stderr") or "") and group:
+                DENIED.add(model)
+                message = "That model is not available on this server now. Pick another model and ask again."
+                trace.error(message)
+                yield "error", message
+                break
             if model and _MODEL_DENIED.search(outcome.get("stderr") or "") and fallback_model(model):
                 # Bedrock refused the model (the deployment's role may not call it, or the
                 # region lacks it): stop offering it, and answer with the next one as a new
@@ -2619,7 +2877,7 @@ def ask_stream(
                 # question as a fresh conversation rather than failing it. A copy of a
                 # colleague's conversation keeps its id, so its seed is not lost.
                 resume = False
-                if not (entry and entry.get("seed")):
+                if not (group or (entry and entry.get("seed"))):
                     tid = str(uuid.uuid4())
                     trace.restarted(tid)
                     yield from _drain(trace)
@@ -2647,8 +2905,13 @@ def ask_stream(
             trace.launched(cmd, note, SYSTEM_PROMPT, True)
             yield from _saving(_claude_turn(cmd, username, allow_superuser, outcome,
                                             THREADS.cohort(tid), tid, trace, env=env, model=model), trace)
-        THREADS.touch(tid, username, dataset, outcome.get("cohort"), question=question,
-                      kind="check" if source == "check" else None)
+        if group and not groups.is_group(THREADS.entry(tid)):
+            # The group chat was deleted while this answer was written: it is not brought
+            # back as anyone's conversation, and what this answer left goes too.
+            THREADS._delete_transcript(tid)
+        else:
+            THREADS.touch(tid, username, dataset, outcome.get("cohort"), question=question,
+                          kind="check" if source == "check" else None)
         if TRACE:
             trace.finish(outcome.get("rc"), outcome.get("stderr", ""))
             trace.save(_trace_root())
@@ -2663,6 +2926,9 @@ def ask_stream(
                        "finished.", status="warn")
             trace.finish(outcome.get("rc"), outcome.get("stderr", ""))
             trace.save(_trace_root())
+        if group and not groups.is_group(THREADS.entry(tid)):
+            # the group chat was deleted while this answer ran: what it saved goes too
+            THREADS._delete_transcript(tid)
         THREADS.claim(tid, None)
         lock.release()
         try:
@@ -2871,6 +3137,10 @@ class Handler(BaseHTTPRequestHandler):
             # (built by scripts/how_page). A plain page; it reads the reader's own access
             # from /whoami like the Ask page does.
             return self._file(WEBUI / "how.html", "text/html; charset=utf-8")
+        if url.path == "/usage/groups.json":
+            if not self._same_site():
+                return self.send_error(403, "cross-site request refused")
+            return self._usage_groups()
         if url.path in ("/usage.json", "/usage.csv", "/usage/access.json"):
             if not self._same_site():
                 return self.send_error(403, "cross-site request refused")
@@ -2912,6 +3182,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._share()
         if url.path == "/clone":
             return self._clone()
+        if url.path.startswith("/group/"):
+            return self._group_post(url.path[len("/group/"):])
         if url.path == "/flag":
             return self._flag()
         if url.path == "/usage/access":
@@ -2962,7 +3234,8 @@ class Handler(BaseHTTPRequestHandler):
         who, allow_su = request_identity(self.headers.get("Cookie"))
         dataset = (parse_qs(urlparse(self.path).query).get("dataset") or [None])[0]
         out: dict = {"identity": who, "user": None, "datasets": [], "suggestions": [],
-                     "models": offered_models(), "model": default_model(), "share_rule": SHARE_RULE}
+                     "models": [dict(m, server=on_server(m["id"])) for m in offered_models()],
+                     "model": default_model(), "share_rule": SHARE_RULE}
         if not who:
             out["error"] = NOT_LOGGED_IN
             return self._json(out)
@@ -2973,10 +3246,28 @@ class Handler(BaseHTTPRequestHandler):
                 out["datasets"] = [{"id": d["id"], "name": d["name"],
                                     "access_level": d["access_level"]} for d in info["datasets"]]
                 out["usage"] = {"everyone": sees_everyone(info)}
+            out["group_chats"] = groups.enabled()
+            out["group_max"] = groups.max_members()
+            out["ceiling"] = CONFIG.max_access_level
             if dataset:
                 match = next((d for d in out["datasets"] if d["id"] == dataset), None)
                 out["access_level"] = match["access_level"] if match else None
-                if match and match["access_level"] in ("phi", "deid"):
+                out["names"] = bool(access_of(dataset, who)[1]) if match else False
+                gid = (parse_qs(urlparse(self.path).query).get("group") or [None])[0]
+                gentry = THREADS.entry(gid) if gid and groups.enabled() else None
+                if groups.is_group(gentry) and who in groups.members(gentry) and gentry.get("dataset") == dataset:
+                    # A group's first page: starter questions picked at the group's level and
+                    # names setting, not the person's (an aggregate group gets none, as an
+                    # aggregate account gets none).
+                    from chiron_mcp import identity
+
+                    g = groups.settings(gentry)
+                    if group_standing(gentry, who)["read"] and g.get("level") in ("phi", "deid"):
+                        with identity.capped(g.get("level"), bool(g.get("names"))):
+                            out["pool"] = starter_pool(dataset, who, allow_su)
+                        out["features"] = FEATURES
+                    out["group_level"] = g.get("level")
+                elif match and match["access_level"] in ("phi", "deid"):
                     out["pool"] = starter_pool(dataset, who, allow_su)
                     out["features"] = FEATURES
         except Exception as exc:  # noqa: BLE001
@@ -3208,6 +3499,8 @@ class Handler(BaseHTTPRequestHandler):
                 role = "reader"
             if not role or not entry:
                 return self._json({"error": "No such conversation of yours."})
+            if groups.is_group(entry):
+                return self._json(self._group_view(tid, who))
             turns, withheld = gated_turns(entry, tid, who)
             for t in turns:
                 t.pop("scope", None)  # kept with each answer for the gate, of no use to the page
@@ -3223,8 +3516,291 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(out)
         dataset = (params.get("dataset") or [None])[0] or None
         shared = [t for t in THREADS.shared_with(who, dataset) if access_of(t["dataset"], who)[0]]
+        mine_groups = []
+        if groups.enabled():
+            for gid, _e in THREADS.groups_of(who, dataset):
+                group_owner_check(gid)
+                e = THREADS.entry(gid)
+                if groups.is_group(e) and who in groups.members(e):
+                    mine_groups.append(group_summary(gid, e, who))
+            mine_groups.sort(key=lambda x: -(x["last"] or 0))
         return self._json({"identity": who, "ttl_hours": THREAD_TTL_HOURS, "share_rule": SHARE_RULE,
-                           "threads": THREADS.mine(who, dataset), "shared": shared})
+                           "threads": THREADS.mine(who, dataset), "shared": shared, "groups": mine_groups,
+                           "group_chats": groups.enabled()})
+
+    # -- group chats --------------------------------------------------------------------------
+
+    def _group_view(self, tid: str, who: str) -> dict:
+        """One group chat for a member: its answers when they may read it now, else the notice."""
+        group_owner_check(tid)
+        entry = THREADS.entry(tid)
+        if not groups.is_group(entry) or who not in groups.members(entry):
+            return {"error": "No such conversation of yours."}
+        stand = group_standing(entry, who)
+        summary = group_summary(tid, entry, who, stand)
+        out = {"thread": tid, "group": summary, "title": entry.get("title"), "dataset": entry.get("dataset"),
+               "role": "group", "mine": False, "owner": entry.get("user"),
+               "owner_name": display_name(entry.get("user")), "busy": THREADS.busy(tid),
+               "people": group_people(entry, who), "share_rule": SHARE_RULE}
+        if not stand["read"]:
+            out.update(turns=[], withheld=0, read_only=True, can_write=False,
+                       blocked=group_notice(entry, stand))
+            return out
+        turns, withheld = gated_turns(entry, tid, who)
+        for t in turns:
+            t.pop("scope", None)
+        out.update(turns=turns, withheld=withheld, read_only=not summary["can_ask"],
+                   can_write=summary["can_ask"])
+        if groups.unread(entry, who) or not (groups.members(entry).get(who) or {}).get("seen"):
+            try:
+                THREADS.group_change(tid, lambda e: groups.mark_seen(e, who))
+            except groups.GroupError:
+                pass
+        return out
+
+    def _group_post(self, action: str):
+        """POST /group/<action>: make a group chat, or change one. Same origin and login checks
+        as Share; every change is checked again under the registry's lock (groups.py)."""
+        if not self._same_site() or not self._origin_ok():
+            return self._json({"error": "Refused: request came from an untrusted origin."})
+        body = self._body()
+        if body is None:
+            return self._json({"error": "Body must be JSON."})
+        who, allow_su = request_identity(self.headers.get("Cookie"))
+        if not who:
+            return self._json({"error": NOT_LOGGED_IN})
+        if not groups.enabled():
+            return self._json({"error": "Group chats are switched off on this Ask server."})
+        try:
+            if action == "check":
+                return self._json(self._group_check(who, body))
+            if action == "new":
+                return self._json(self._group_new(who, body))
+            tid = str(body.get("thread") or "")
+            entry = THREADS.entry(tid)
+            if not groups.is_group(entry):
+                return self._json({"error": "No such group chat."})
+            superuser = bool((user_info(who, allow_su) or {}).get("superuser")) if action == "delete" else False
+            if who not in groups.members(entry) and not (action == "delete" and superuser):
+                return self._json({"error": "No such group chat."})
+            return self._json(self._group_change(action, tid, entry, who, body, superuser))
+        except groups.GroupError as exc:
+            return self._json({"error": str(exc)})
+        except AccessError as exc:
+            return self._json({"error": str(exc)})
+
+    def _group_person(self, text: str, who: str):
+        """The account a group change names, by exact username or email (as Share)."""
+        text = str(text or "").strip()
+        if not text:
+            raise groups.GroupError("Say who, by their Chiron username or email.")
+        account = find_account(text)
+        if account is None:
+            raise groups.GroupError(f"No Chiron account is called {text!r}. Use the person's username or "
+                                    "email exactly as Chiron knows it.")
+        return account
+
+    @staticmethod
+    def _hypothetical(dataset: str, owner: str, level: str, names: bool) -> dict:
+        """A group not made yet, for checking people in the New group chat window."""
+        return {"kind": "group", "user": owner, "dataset": dataset,
+                "group": {"level": level, "names": bool(names), "scope": scope_of(dataset, owner)},
+                "members": {owner: {"role": "owner"}}}
+
+    def _group_check(self, who: str, body: dict) -> dict:
+        """{"dataset", "level", "names", "who"}: whether that person could be in such a group
+        and ask in it, for the New group chat window."""
+        from chiron_mcp.config import ACCESS_ORDER
+
+        dataset = str(body.get("dataset") or "")
+        level = str(body.get("level") or "")
+        if level not in ACCESS_ORDER:
+            raise groups.GroupError("Pick the group's level first.")
+        mine, _ = access_of(dataset, who)
+        if mine is None or ACCESS_ORDER.index(level) > ACCESS_ORDER.index(mine):
+            # only for a group this person could make: nobody looks up access elsewhere
+            raise groups.GroupError("You can check people only for a group you could make: on a dataset you may "
+                                    "open, at most at your own access.")
+        account = self._group_person(body.get("who"), who)
+        if account.username == who:
+            raise groups.GroupError("That is you: you are the group's owner.")
+        st = group_standing(self._hypothetical(dataset, who, level, bool(body.get("names"))), account.username)
+        return {"username": account.username, "name": display_name(account.username),
+                "level": st.get("level"), "can_read": st["read"], "can_ask": st["ask"], "why": st.get("why")}
+
+    def _group_new(self, who: str, body: dict) -> dict:
+        """{"dataset", "name", "level", "names", "people": [{"who", "role"}]}: a new group chat,
+        owned by the person asking. Refused whole if anyone listed may not be in it."""
+        from chiron_mcp.config import ACCESS_ORDER
+
+        dataset = str(body.get("dataset") or "")
+        level = str(body.get("level") or "")
+        names = bool(body.get("names"))
+        mine, my_details = access_of(dataset, who)
+        if not dataset or mine is None:
+            raise groups.GroupError("You have no access on this dataset, so you cannot make a group chat on it.")
+        if level not in ACCESS_ORDER:
+            raise groups.GroupError("Pick the level every answer will be given at.")
+        if ACCESS_ORDER.index(level) > ACCESS_ORDER.index(CONFIG.max_access_level):
+            raise groups.GroupError(f"{groups.words(level).capitalize()} is above this Ask server's limit "
+                                    f"({groups.words(CONFIG.max_access_level)}).")
+        if ACCESS_ORDER.index(level) > ACCESS_ORDER.index(mine):
+            raise groups.GroupError(f"You can pick at most your own access on this dataset ({groups.words(mine)}).")
+        if names and not my_details:
+            raise groups.GroupError("You may not see names on this dataset, so the group cannot show them.")
+        entry = groups.new_entry(who, dataset, body.get("name"), level, names, scope_of(dataset, who))
+        people = body.get("people") or []
+        if not isinstance(people, list):
+            raise groups.GroupError("people is a list.")
+        if len(people) + 1 > groups.max_members():
+            raise groups.GroupError(f"A group chat holds at most {groups.max_members()} people.")
+        added, refused, notes = [], [], []
+        for p in people:
+            p = p if isinstance(p, dict) else {"who": p}
+            try:
+                account = self._group_person(p.get("who"), who)
+            except (groups.GroupError, AccessError) as exc:
+                refused.append(str(exc))
+                continue
+            u = account.username
+            if u == who or u in entry["members"]:
+                continue
+            st = group_standing(entry, u)
+            if not st["read"]:
+                refused.append(f"{display_name(u)}: {st['why']}.")
+                continue
+            role = str(p.get("role") or "member")
+            if role in groups.ASKING_ROLES and not st["ask"]:
+                role = "viewer"
+                notes.append(f"{display_name(u)} is added as a viewer: {st['why']}.")
+            groups.add(entry, who, u, role)
+            added.append(u)
+        if refused:
+            raise groups.GroupError("Not made. " + " ".join(refused) + " Take them off the list, or pick another level.")
+        tid = THREADS.group_add(entry)
+        g = entry["group"]
+        usage.group_event(tid, dataset, who, "made", None,
+                          f"{groups.words(g['level'])}, names {'on' if g['names'] else 'off'}")
+        for u in added:
+            usage.group_event(tid, dataset, who, "added", u, entry["members"][u]["role"])
+        print(f"group: {tid} made by {who} on {dataset} at {level} with {len(added)} more", file=sys.stderr, flush=True)
+        return {"thread": tid, "title": entry["title"], "notes": notes,
+                "group": group_summary(tid, THREADS.entry(tid), who)}
+
+    def _group_change(self, action: str, tid: str, entry: dict, who: str, body: dict, superuser: bool) -> dict:
+        dataset = entry.get("dataset")
+        # Who may make a change is settled before anyone else's access is looked at, so a
+        # member cannot learn a colleague's access by trying to add them.
+        mine = groups.role_of(entry, who)
+        if action in ("add", "remove", "role", "rename") and mine not in ("owner", "admin"):
+            raise groups.GroupError("Only the group's owner and admins can do that.")
+        if action in ("handover", "models") and mine != "owner":
+            raise groups.GroupError("Only the owner can do that.")
+        if action == "seen":
+            THREADS.group_change(tid, lambda e: groups.mark_seen(e, who))
+            return {"ok": True}
+        if action == "add":
+            account = self._group_person(body.get("who"), who)
+            u = account.username
+            st = group_standing(entry, u)
+            if not st["read"]:
+                raise groups.GroupError(f"{display_name(u)} cannot be in this group: {st['why']}.")
+            role = str(body.get("role") or "member")
+            note = None
+            if role in groups.ASKING_ROLES and not st["ask"]:
+                role, note = "viewer", f"{display_name(u)} is added as a viewer: {st['why']}."
+            THREADS.group_change(tid, lambda e: groups.add(e, who, u, role))
+            usage.group_event(tid, dataset, who, "added", u, role)
+            return {"ok": True, "note": note, "people": group_people(THREADS.entry(tid), who)}
+        if action == "remove":
+            u = str(body.get("username") or "")
+            THREADS.group_change(tid, lambda e: groups.remove(e, who, u))
+            usage.group_event(tid, dataset, who, "removed", u)
+            return {"ok": True, "people": group_people(THREADS.entry(tid), who)}
+        if action == "role":
+            u, role = str(body.get("username") or ""), str(body.get("role") or "")
+            if role in groups.ASKING_ROLES:
+                st = group_standing(entry, u)
+                if not st["ask"]:
+                    raise groups.GroupError(f"{display_name(u)} can only read this group: {st['why'] or 'their access'}.")
+            THREADS.group_change(tid, lambda e: groups.set_role(e, who, u, role))
+            usage.group_event(tid, dataset, who, "role", u, role)
+            return {"ok": True, "people": group_people(THREADS.entry(tid), who)}
+        if action == "handover":
+            u = str(body.get("username") or "")
+            st = group_standing(entry, u)
+            if not (st["ask"] and _account_active(u)):
+                raise groups.GroupError(f"{display_name(u)} cannot own this group: the owner must be able to ask in it"
+                                        + (f" ({st['why']})." if st.get("why") else "."))
+            THREADS.group_change(tid, lambda e: groups.hand_over(e, who, u))
+            usage.group_event(tid, dataset, who, "handed over", u)
+            return {"ok": True, "people": group_people(THREADS.entry(tid), who)}
+        if action == "rename":
+            THREADS.group_change(tid, lambda e: groups.rename(e, who, body.get("name")))
+            usage.group_event(tid, dataset, who, "renamed", None, THREADS.entry(tid).get("title"))
+            return {"ok": True, "title": THREADS.entry(tid).get("title")}
+        if action == "models":
+            allowed = bool(body.get("allowed"))
+            THREADS.group_change(tid, lambda e: groups.set_server_models(e, who, allowed))
+            usage.group_event(tid, dataset, who, "models", None,
+                              "second model server allowed" if allowed else "own models only")
+            return {"ok": True, "server_models": allowed}
+        if action == "leave":
+            outcome = THREADS.group_change(tid, lambda e: groups.leave(e, who))
+            if outcome == "delete":
+                if not body.get("confirm"):
+                    return {"confirm": "You are the last person in this group chat. Leaving deletes it for good: "
+                                       "its questions, answers and traces. Leave and delete it?"}
+                THREADS.group_delete(tid)
+                usage.group_event(tid, dataset, who, "deleted", None, "the last person left")
+                return {"ok": True, "deleted": True}
+            usage.group_event(tid, dataset, who, "left", who)
+            return {"ok": True, "left": True}
+        if action == "delete":
+            if not groups.may_delete(entry, who, superuser):
+                raise groups.GroupError("Only the group's owner can delete it.")
+            n = len(groups.members(entry))
+            if not body.get("confirm"):
+                return {"confirm": f"Delete this group chat for everyone? {n} {'person loses' if n == 1 else 'people lose'} "
+                                   "it: its questions, answers and traces. This cannot be undone."}
+            THREADS.group_delete(tid)
+            usage.group_event(tid, dataset, who, "deleted", None,
+                              "by the owner" if groups.role_of(entry, who) == "owner" else "by a superuser")
+            print(f"group: {tid} deleted by {who}", file=sys.stderr, flush=True)
+            return {"ok": True, "deleted": True, "people": n}
+        raise groups.GroupError(f"Unknown change {action!r}.")
+
+    def _usage_groups(self):
+        """Every group chat, for those who see everyone's usage (the Admin page's Group chats
+        tab): name, dataset, level, owner, members, questions, cost, last activity, and the
+        membership record."""
+        who, _info, everyone = self._usage_who()
+        if not who:
+            return self._json({"error": NOT_LOGGED_IN})
+        if not everyone:
+            return self._json({"error": "Only those who see everyone's usage can see every group chat."})
+        totals = usage.group_totals()
+        out = []
+        for tid, e in THREADS.all_groups():
+            g = groups.settings(e) or {}
+            t = totals.get(tid) or {}
+            out.append({"thread": tid, "title": e.get("title"), "dataset": e.get("dataset"),
+                        "level": g.get("level"), "names": bool(g.get("names")),
+                        "server_models": bool(g.get("server_models")), "orphaned": bool(g.get("orphaned")),
+                        "owner": e.get("user"), "owner_name": display_name(e.get("user")),
+                        "people": len(groups.members(e)), "questions": int(e.get("turns") or 0),
+                        "answers": t.get("answers") or 0, "cost_usd": t.get("cost_usd"),
+                        "last": e.get("last"), "made": g.get("made")})
+        out.sort(key=lambda x: -(x["last"] or 0))
+        log = usage.group_events(None, 300)
+        names: dict = {}
+        for x in log:
+            for key in ("actor", "username"):
+                u = x.get(key)
+                if u and u != "system" and u not in names:
+                    names[u] = display_name(u)
+                x[key + "_name"] = names.get(u) if u and u != "system" else None
+        return self._json({"enabled": groups.enabled(), "groups": out, "log": log})
 
     def _share(self):
         """POST {"thread", "with": username or email, "remove"?, "write"?}: the owner lets
@@ -3322,13 +3898,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": NOT_LOGGED_IN})
         data = tracing.find(_trace_root(), str(body.get("trace") or ""), who)
         if data is None:
+            # any member of a group chat may report any answer in it; the report names both
+            data = group_trace(str(body.get("trace") or ""), who)
+        if data is None:
             return self._json({"error": "The record of this answer is no longer on the Ask server, so it "
                                         "cannot be reported."})
         kind = str(body.get("kind") or "other")
         if kind not in usage.FLAG_KINDS:
             return self._json({"error": f"kind is one of {', '.join(usage.FLAG_KINDS)}."})
+        note = str(body.get("note") or "")
+        if data.get("user") and data.get("user") != who:
+            # a group chat's member reporting another member's answer: the report names both
+            note = (note + " " if note else "") + f"(asked by {display_name(data.get('user'))} in a group chat)"
         fid = usage.flag(user=who, dataset=data.get("dataset"), thread=data.get("thread"), trace=data.get("id"),
-                         kind=kind, note=str(body.get("note") or ""), question=data.get("question"),
+                         kind=kind, note=note, question=data.get("question"),
                          answer=data.get("answer") or data.get("error"), model=data.get("model"),
                          access_level=data.get("access_level"))
         if fid is None:
@@ -3603,6 +4186,9 @@ class Handler(BaseHTTPRequestHandler):
         their access on the dataset still allows what it holds."""
         who, _ = request_identity(self.headers.get("Cookie"))
         data = tracing.find(_trace_root(), (params.get("id") or [""])[0], who)
+        if data is None and who:
+            # a group chat's members read each other's traces (each at the group's level)
+            data = group_trace((params.get("id") or [""])[0], who)
         if data is None:
             kept = ("for good, until the conversation is cleared" if THREAD_TTL_HOURS is None
                     else f"{THREAD_TTL_HOURS:g} hours after the conversation's last question")

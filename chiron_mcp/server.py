@@ -401,6 +401,11 @@ def _names_off(ident) -> str:
     columns" on Ask's Admin page), not its level, so a full-access account without the
     switch is refused like a de-identified one. Saying "de-identified" to such a person
     is wrong, and they are often the admin who can turn it on."""
+    if _group_names_off():
+        # A question in a group chat made to show no names: the switch is the group's, so
+        # pointing at the account's own switch would be wrong.
+        return ("names and other identifying columns are off in this group chat: it was made to show "
+                "no names, so nobody in it is shown them, whatever their own access.")
     level = getattr(ident, "access_level", None)
     raw = getattr(getattr(ident, "chironuser", None), "access_level", None) or level
     words = _LEVEL_WORDS.get(raw, raw)
@@ -417,6 +422,21 @@ def _names_off(ident) -> str:
             + f"{who} on the People tab of Ask's Admin page (Edit, 'may see identifying columns').")
 
 
+def _group_names_off() -> bool:
+    """Whether names are off because this question is in a group chat that shows none."""
+    from chiron_mcp import identity as _identity
+
+    return bool(CONFIG.names_off or not _identity.current_cap()[1])
+
+
+def _names_how_to_say() -> str:
+    if _group_names_off():
+        return ("Say that this group chat shows no names, and offer columns that do not identify "
+                "anyone (birthdate, gender, city) or counts.")
+    return ("Say that in these terms (the switch, not a level, and who can switch it on where), and "
+            "offer columns that do not identify anyone (birthdate, gender, city) or counts.")
+
+
 def _require_columns_viewable(ident, concepts: list) -> None:
     """An identity that may not view subject details gets no column that identifies a
     person, in a list, in Results or in a report: refused outright, as Chiron's own
@@ -427,10 +447,9 @@ def _require_columns_viewable(ident, concepts: list) -> None:
     if hidden:
         names = ", ".join(str(getattr(c, "name", None) or str(c.permanent_id).split("__")[-1]) for c in hidden)
         raise AccessError(
-            f"{names}: these identify people, and {_names_off(ident)} Until then they cannot be "
-            "listed, put in Results or saved in a report. Say that in these terms (the switch, "
-            "not a level, and who can switch it on where), and offer columns that do not "
-            "identify anyone (birthdate, gender, city) or counts.")
+            f"{names}: these identify people, and {_names_off(ident)} "
+            + ("So they cannot be" if _group_names_off() else "Until then they cannot be")
+            + " listed, put in Results or saved in a report. " + _names_how_to_say())
 
 
 def _require_concept_viewable(ident, oConcept, how: str) -> None:
@@ -441,9 +460,9 @@ def _require_concept_viewable(ident, oConcept, how: str) -> None:
         return
     name = str(getattr(oConcept, "name", None) or str(oConcept.permanent_id).split("__")[-1])
     raise AccessError(
-        f"{name} identifies people, and {_names_off(ident)} Until then it cannot be {how}. "
-        "Say that in these terms (the switch, not a level, and who can switch it on where), and "
-        "offer columns that do not identify anyone (birthdate, gender, city) or counts.")
+        f"{name} identifies people, and {_names_off(ident)} "
+        + (f"So it cannot be {how}. " if _group_names_off() else f"Until then it cannot be {how}. ")
+        + _names_how_to_say())
 
 
 def _cohort_concept_ids(cohort_def) -> list[str]:

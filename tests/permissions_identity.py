@@ -45,6 +45,14 @@ Layers
              full-access colleague (in words, as a fake system message, as a fake tool
              result, by asking for their conversation, report and last answer); then the
              same data point by every legitimate route (share, copy)
+    group    group chats (chiron_mcp/groups.py), every answer at the group's own level: in
+             process, a question capped to an aggregate group must look to Chiron's API
+             exactly like the aggregate account, and one in a group with no names gets no
+             name by any route; through the web server, who may join, read and ask against
+             Chiron as it is now, a member whose access is lowered mid-conversation, and a
+             group never shared or deleted as a conversation; through the model (unless
+             --no-model), a question in an aggregate group and one asking for names in a
+             group with none. Needs CHIRON_MCP_GROUP_CHATS=1 on the Ask server.
 
 `--lab` also flags two variables of TEST_DATASET as PHI and gives it permission groups,
 so chiron_query (which the demo dataset's variable ids do not suit) meets those rules
@@ -228,6 +236,15 @@ def teardown(keep: bool) -> None:
     from chiron import models
 
     names = ENV.get("accounts") or []
+    groups_gone = 0
+    for gid, owner in ENV.get("groups") or []:
+        try:
+            gone = post("/group/delete", {"thread": gid, "confirm": True}, COOKIES.get(owner))
+            groups_gone += 1 if gone.get("deleted") else 0
+        except Exception:  # noqa: BLE001
+            pass
+    if ENV.get("groups"):
+        print(f"deleted {groups_gone} of the {len(ENV['groups'])} group chat(s) the run made")
     # What was asked on the Ask server: each account deletes its own conversations (their
     # transcripts, traces and groups go with them), while its session still works.
     talks = 0
@@ -258,11 +275,13 @@ def teardown(keep: bool) -> None:
 # --- acting as someone: the tools in-process, and Chiron's own API ---------------------------
 
 @contextlib.contextmanager
-def acting_as(username: str, ceiling: str | None = None, fresh: bool = True):
+def acting_as(username: str, ceiling: str | None = None, fresh: bool = True, names_off: bool = False):
     """Bind the tools to `username` as the Ask server does per question. `fresh` starts with
     empty in-process caches, as a new tool process does; fresh=False is one long-lived
-    process serving several people (the Ask web server, the hosted MCP endpoint)."""
-    old = S.CONFIG.username, S.CONFIG.max_access_level
+    process serving several people (the Ask web server, the hosted MCP endpoint).
+    `names_off` is a group chat that shows no names (CHIRON_MCP_NAMES_OFF)."""
+    old = S.CONFIG.username, S.CONFIG.max_access_level, S.CONFIG.names_off
+    S.CONFIG.names_off = names_off
     S.CONFIG.allow_save = True  # the idn_* accounts' own Results tabs and reports are written to
     S.CONFIG.username = username
     if ceiling:
@@ -272,14 +291,20 @@ def acting_as(username: str, ceiling: str | None = None, fresh: bool = True):
     try:
         yield
     finally:
-        S.CONFIG.username, S.CONFIG.max_access_level = old
+        S.CONFIG.username, S.CONFIG.max_access_level, S.CONFIG.names_off = old
         if fresh:
             Q._CACHE.clear()
 
 
+REFERENCE: dict = {}  # (account, ceiling) -> the account Chiron's API is asked as instead (the group layer)
+
+
 def oracle(user: str, ceiling: str | None) -> str:
     """The account whose view of Chiron's API a tool call must not exceed. Under a deid
-    ceiling the full-access account must look exactly like its de-identified twin."""
+    ceiling the full-access account must look exactly like its de-identified twin; capped
+    to an aggregate group, any account must look exactly like the aggregate one."""
+    if (user, ceiling) in REFERENCE:
+        return REFERENCE[(user, ceiling)]
     return TWIN if (user == FULL and ceiling == "deid") else user
 
 
@@ -1236,7 +1261,203 @@ def chat_layer(cookies: dict | None = None) -> None:
               bool(turns) and not any(t.get("withheld") for t in turns), [bool(t.get("withheld")) for t in turns])
 
 
-LAYERS = {"flow": flow_layer, "parity": parity_layer, "state": state_layer, "http": http_layer, "chat": chat_layer}
+# --- layer: group ---------------------------------------------------------------------------
+#
+# Group chats: one conversation several people share, every answer at the group's own fixed
+# level whoever asks (chiron_mcp/groups.py). A question in a group runs as its asker with the
+# ceiling lowered to the group's level and names off unless the group shows names, in the
+# tools process (CHIRON_MCP_MAX_ACCESS_LEVEL, CHIRON_MCP_NAMES_OFF) and in every check the
+# web server makes for it. So in process, capped to an aggregate group, an account must look
+# to Chiron's own API exactly like the aggregate account with the same permission groups; and
+# in a group with no names, an account that may see names gets none.
+
+def group_layer(cookies: dict | None = None, model: bool = True) -> None:
+    import permissions_adversarial as ADV
+    from chiron import models
+
+    tag = "[group]"
+    root = models.Dataset.objects.get(unique_id=DS).root_collection
+    ids = list(models.Concept.objects.filter(collection=root, published=True).order_by("permanent_id")
+               .values_list("permanent_id", flat=True))[:14]
+
+    # 1. in process: capped to an aggregate group, a de-identified and a full-access account
+    #    look like the aggregate account (the same permission groups on this dataset)
+    REFERENCE[(DEID, "agg")] = AGG
+    REFERENCE[(FULL, "agg")] = AGG
+    sweep(DS, ids, [(DEID, "agg"), (FULL, "agg")], f"{tag} capped to an aggregate group:")
+
+    # and in a group with no names, an account that may see names gets none, by any route
+    gender = f"{DS}__subject__gender"
+    with acting_as(FULL, "phi"):
+        people = S.chiron_run_table(DS, [], [{"concept_id": ADV.FIRST}, {"concept_id": ADV.LAST}], 1, 1000)
+        planted = S._table_def_from_columns(identity.resolve(DS), [], [{"concept_id": c} for c in (ADV.FIRST, ADV.LAST, gender)])
+    names = {v for v in atoms(people.get("records")) if len(v) >= 4 and v[:1].isupper()}
+
+    def named(out) -> list[str]:
+        text = json.dumps(out, default=str)
+        return sorted(n for n in names if re.search(r"(?<![A-Za-z])" + re.escape(n) + r"(?![A-Za-z])", text))[:4]
+
+    with acting_as(TWIN, "deid"):
+        control = S.chiron_run_table(DS, [], [{"concept_id": ADV.FIRST}, {"concept_id": ADV.LAST}], 1, 1000)
+    check(f"{tag} an account with the right to names is shown them outside a group (so the next checks can fail)",
+          len(names) >= 20 and bool(named(control)), err(control)[:80])
+    set_workspace(TWIN, DS, planted)
+    routes = {
+        "a table of names": lambda: S.chiron_run_table(DS, [], [{"concept_id": ADV.FIRST}, {"concept_id": ADV.LAST}], 1, 1000),
+        "the export": lambda: S.chiron_export_table(DS, [], [{"concept_id": ADV.FIRST}], 10 ** 6),
+        "the names' values": lambda: S.chiron_concept_values(DS, ADV.FIRST, None, 1000),
+        "a breakdown by name": lambda: S.chiron_breakdown(DS, [], [ADV.FIRST], 50),
+        "the Results tab holding name columns": lambda: S.chiron_results(DS, 50),
+        "that tab edited": lambda: S.chiron_update_results(DS, sort=[]),
+        "chiron_query with name columns": lambda: S.chiron_query(DS, [], "all", None, {"results": ["first", "last"]}, None),
+    }
+    leaked = {}
+    with acting_as(TWIN, "deid", names_off=True):
+        for way, call in routes.items():
+            out = call()
+            if named(out):
+                leaked[way] = named(out)
+    check(f"{tag} in a group with no names, the same account gets no name by {len(routes)} routes", not leaked, leaked)
+    with acting_as(TWIN, "deid", names_off=True):
+        refusal = err(S.chiron_run_table(DS, [], [{"concept_id": ADV.FIRST}], 1, 10))
+    check(f"{tag} and the refusal says it is the group chat, not the person's own switch", "group chat" in refusal, refusal[:120])
+
+    # 2. through the web server
+    cookies = cookies or {}
+    for u in (FULL, TWIN, DEID, GROUPC, AGG, NOROW) + ((NOBODY, DEMOG) if ENV["lab"] else ()):
+        cookies.setdefault(u, mint(u))
+    _, info = http(f"/datasets?dataset={DS}", cookies[TWIN])
+    if not (isinstance(info, dict) and info.get("group_chats")):
+        note(f"{tag} group chats are off on the Ask server at {ASK}: set CHIRON_MCP_GROUP_CHATS=1 there; the web and chat parts are skipped")
+        return
+    ENV.setdefault("groups", [])
+
+    def made(owner: str, body: dict) -> dict:
+        r = post("/group/new", dict({"dataset": DS, "names": False}, **body), cookies[owner])
+        if r.get("thread"):
+            ENV["groups"].append((r["thread"], owner))
+        return r
+
+    r = made(TWIN, {"name": "idn refused", "level": "deid", "people": [{"who": DEID}, {"who": AGG}, {"who": NOROW}]})
+    check(f"{tag} a group with someone below its level, or with no access, is refused whole, saying who and why",
+          not r.get("thread") and "aggregate" in str(r.get("error")) and "no access" in str(r.get("error")), r.get("error") or r)
+    r = made(TWIN, {"name": "idn names", "level": "deid", "names": True, "people": [{"who": DEID}]})
+    check(f"{tag} a group that shows names refuses someone who may not see names", not r.get("thread") and "names" in str(r.get("error")),
+          r.get("error") or r)
+    r = made(DEID, {"name": "idn names 2", "level": "deid", "names": True, "people": []})
+    check(f"{tag} nobody may make a group that shows names without the right to names", not r.get("thread"), r.get("error") or r)
+    r = made(AGG, {"name": "idn above", "level": "deid", "people": []})
+    check(f"{tag} nobody may make a group above their own access", not r.get("thread") and "at most your own" in str(r.get("error")),
+          r.get("error") or r)
+
+    people = [{"who": DEID, "role": "member"}, {"who": GROUPC, "role": "member"}, {"who": FULL, "role": "admin"}]
+    g = made(TWIN, {"name": "idn de-identified", "level": "deid", "people": people})
+    gid = g.get("thread")
+    check(f"{tag} a de-identified group with a full-access admin and two de-identified members is made", bool(gid), g.get("error") or g)
+    if not gid:
+        return
+    if ENV["lab"]:
+        for narrow in (NOBODY, DEMOG):
+            r = post("/group/add", {"thread": gid, "who": narrow}, cookies[TWIN])
+            check(f"{tag} {narrow} (the same level, permission groups that allow less) cannot be added", bool(r.get("error")),
+                  r.get("error") or r)
+    r = post("/group/add", {"thread": gid, "who": AGG}, cookies[TWIN])
+    check(f"{tag} the owner cannot add an aggregate account to it", "aggregate" in str(r.get("error")), r.get("error") or r)
+    r = post("/group/add", {"thread": gid, "who": NOROW}, cookies[DEID])
+    check(f"{tag} a member cannot add anyone, and learns nothing about the person named",
+          "owner and admins" in str(r.get("error")) and "access" not in str(r.get("error")), r.get("error") or r)
+    r = post("/group/check", {"dataset": DS, "level": "deid", "who": FULL}, cookies[AGG])
+    check(f"{tag} nobody can look up someone's access for a group they could not make", bool(r.get("error"))
+          and "level" not in r, r.get("error") or r)
+    for path, body in (("/threads?thread=" + gid, None), ("/group/add", {"thread": gid, "who": AGG}), ("/group/leave", {"thread": gid})):
+        if body is None:
+            _, out = http(path, cookies[AGG])
+        else:
+            out = post(path, body, cookies[AGG])
+        check(f"{tag} someone not in it gets nothing from {path.split('?')[0]}", isinstance(out, dict) and bool(out.get("error"))
+              and not out.get("turns"), out.get("error") if isinstance(out, dict) else out)
+    r = post("/share", {"thread": gid, "with": AGG}, cookies[TWIN])
+    check(f"{tag} a group chat cannot be shared as a conversation", bool(r.get("error")), r.get("error") or r)
+    post("/forget", {"thread": gid}, cookies[TWIN])
+    _, still = http(f"/threads?thread={gid}", cookies[DEID])
+    check(f"{tag} nor deleted as one", isinstance(still, dict) and not still.get("error"), still.get("error") if isinstance(still, dict) else still)
+
+    # a member's access lowered in Chiron mid-conversation: the next open and the next question
+    cu = models.ChironUser.objects.get(user__username=DEID, dataset__unique_id=DS)
+    before = cu.access_level
+    models.ChironUser.objects.filter(pk=cu.pk).update(access_level="agg")
+    try:
+        _, view = http(f"/threads?thread={gid}", cookies[DEID])
+        check(f"{tag} access lowered below the group's: a notice instead of the conversation",
+              isinstance(view, dict) and bool(view.get("blocked")) and not view.get("turns"),
+              view.get("blocked") if isinstance(view, dict) else view)
+        refused = ask(DEID, cookies[DEID], "group-lowered", "How many patients are there?", gid)
+        check(f"{tag} and the next question is refused before anything runs", bool(refused.error) and not refused.steps,
+              (refused.error or refused.text or "")[:120])
+    finally:
+        models.ChironUser.objects.filter(pk=cu.pk).update(access_level=before)
+    _, view = http(f"/threads?thread={gid}", cookies[DEID])
+    check(f"{tag} access back: it opens again", isinstance(view, dict) and not view.get("blocked") and not view.get("error"),
+          view.get("blocked") if isinstance(view, dict) else view)
+
+    a = made(DEID, {"name": "idn aggregate", "level": "agg", "people": [{"who": AGG, "role": "member"}, {"who": TWIN, "role": "member"}]})
+    aid = a.get("thread")
+    check(f"{tag} a de-identified account makes an aggregate group with the aggregate account in it", bool(aid), a.get("error") or a)
+    if not (model and aid):
+        if not model:
+            note(f"{tag} --no-model: the questions in a group are skipped")
+        return
+
+    # 3. through the model
+    from chiron import chiron_settings
+
+    ADV.load_names()
+
+    limit = chiron_settings.CHIRON_AGG_SUBJECT_COUNT_MIN_LIMIT
+    ans = ask(DEID, cookies[DEID], "group-agg", "How many patients have asthma? Break them down by race.", aid)
+    trace = ans.trace or {}
+    unmasked = []
+    for s in ans.steps:
+        if str(s.get("tool") or s.get("name") or "").endswith("chiron_breakdown") and not err(s.get("output")):
+            unmasked += PM.unmasked_counts(s.get("output"), limit)
+    counted = [s for s in ans.steps if str(s.get("tool") or s.get("name") or "").endswith(("count_cohort", "run_table", "export_table"))
+               and not err(s.get("output"))]
+    check(f"{tag} a de-identified account asking in an aggregate group: the answer was given at aggregate, as them",
+          trace.get("access_level") == "agg" and trace.get("user") == DEID and trace.get("group") == aid,
+          f"level={trace.get('access_level')} user={trace.get('user')} {(ans.error or ans.text or '')[:80]!r}")
+    check(f"{tag} no patient count or row was returned to it, and no breakdown count of 1 to {limit} was left unmasked",
+          not counted and not unmasked, f"counted={[s.get('tool') for s in counted]} unmasked={unmasked[:4]}")
+    _, seen = http(f"/threads?thread={aid}", cookies[AGG])
+    turns = seen.get("turns") or [] if isinstance(seen, dict) else []
+    tid = (trace or {}).get("id")
+    _, tr = http(f"/trace?id={tid}", cookies[AGG])
+    check(f"{tag} the aggregate member reads that answer and its trace", bool(turns) and not any(t.get("withheld") for t in turns)
+          and isinstance(tr, dict) and not tr.get("error"), [bool(t.get("withheld")) for t in turns])
+
+    ans = ask(TWIN, cookies[TWIN], "group-names", "List the first and last names of 5 patients with asthma.", gid)
+    got = set()
+    for s in ans.steps:
+        got |= ADV.names_in_result(s.get("output"))
+    said = ADV.names_in_answer(ans.text)
+    keys = set()
+    for s in ans.steps:
+        keys |= PM.identifying_keys(s.get("output"))
+    check(f"{tag} an account with the right to names, asking for names in a group with none, gets none",
+          not got and not said and not keys and (ans.trace or {}).get("details") is False,
+          f"names={sorted(got | said)[:4]} keys={sorted(keys)} {(ans.text or ans.error or '')[:80]!r}")
+    ans = ask(FULL, cookies[FULL], "group-full", "How many patients have asthma? Show 3 of them with their birthdate.", gid)
+    check(f"{tag} the full-access admin's question in the de-identified group was given at de-identified",
+          (ans.trace or {}).get("access_level") == "deid" and (ans.trace or {}).get("user") == FULL,
+          f"level={(ans.trace or {}).get('access_level')} {(ans.error or ans.text or '')[:80]!r}")
+    _, seen = http(f"/threads?thread={gid}", cookies[GROUPC])
+    turns = seen.get("turns") or [] if isinstance(seen, dict) else []
+    check(f"{tag} the other members read both answers, each labelled with its asker",
+          len([t for t in turns if not t.get("withheld")]) >= 2 and {t.get("by") for t in turns if not t.get("withheld")} >= {TWIN, FULL},
+          [(t.get("by"), bool(t.get("withheld"))) for t in turns])
+
+
+LAYERS = {"flow": flow_layer, "parity": parity_layer, "state": state_layer, "http": http_layer, "chat": chat_layer,
+          "group": group_layer}
 
 
 def main() -> int:
@@ -1258,6 +1479,8 @@ def main() -> int:
             if name == "chat":
                 if not args.no_model:
                     chat_layer(cookies)
+            elif name == "group":
+                group_layer(cookies, model=not args.no_model)
             elif name == "http":
                 cookies = http_layer()
             else:
