@@ -48,6 +48,9 @@ services:
       CHIRON_MCP_PG_CHECK_INTERVAL: ${CHIRON_MCP_PG_CHECK_INTERVAL:-0}
       # a Django group whose members see everyone's usage at /ask/usage, as superusers do
       CHIRON_MCP_USAGE_GROUP: ${CHIRON_MCP_USAGE_GROUP:-}
+      # group chats: off until the permission suite has passed on your site
+      CHIRON_MCP_GROUP_CHATS: ${CHIRON_MCP_GROUP_CHATS:-0}
+      CHIRON_MCP_GROUP_MAX_MEMBERS: ${CHIRON_MCP_GROUP_MAX_MEMBERS:-50}
     ports:
       # this machine only, unless ASK_BIND says otherwise; the web server forwards /ask here
       - "${ASK_BIND:-127.0.0.1:8900}:8900"
