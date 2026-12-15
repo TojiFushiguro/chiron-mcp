@@ -35,7 +35,7 @@ def build() -> str:
     s3 = N(2, "Same site?", ["Only Ask's own page may call: the browser's Sec-Fetch-Site and Origin say where a request comes from."], kind="gate", num=3, tag="gate", no="403 for any other site")
     s4 = N(2, "Who is asking?", ["Only the session cookie says. No header, no address field, nothing typed in the chat."], kind="gate", num=4, tag="gate", no="\"Log in to Chiron first\"")
     k4 = N(5, "Sessions", ["A live session of an active account? Password unchanged since?"], kind="data")
-    s5 = N(2, "Whose conversation?", ["Yours, or one you may continue (identical permissions). One answer at a time. Earlier answers are checked against your access now."], kind="gate", num=5, tag="gate", no="a new conversation starts, or \"cannot be continued\"")
+    s5 = N(2, "Whose conversation?", ["Yours, or one you may continue (at its owner's access). One answer at a time. Earlier answers are checked against your access now."], kind="gate", num=5, tag="gate", no="a new conversation starts, or \"cannot be continued\"")
     s6 = N(2, "Your access here", ["Level: phi, deid or agg, never above the ceiling this site sets. Identifying-columns switch. Permission groups."], kind="gate", num=6, tag="gate", no="no row: every tool refuses")
     k6 = N(5, "Your row on this dataset", ["Level, switches and permission groups. Set by an admin, never by asking."], kind="data")
     s7 = N(2, "Brief and tool list", ["First question: a short description of the dataset, built as you. A short list of tools, with one more for an aggregate-only account."], num=7)

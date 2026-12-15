@@ -1207,9 +1207,14 @@ answers given when they had more, nor their traces, and the page drops its local
 them. A sharer's questions are shown as typed, so the sharer decides who gets them.
 
 "Can continue" (`"write": true`) lets a colleague ask follow-ups in the conversation. It is
-allowed only between people with identical permissions on the dataset (level, identifying
-columns and permission groups), checked when it is
-granted and again at every question, because the model's context holds the earlier answers.
+allowed when their access on the dataset covers the owner's (at least the same level, the
+identifying-columns right if the owner has it, and the same permission groups), checked when
+it is granted and again at every question, because the model's context holds the earlier
+answers. A colleague with more access than the owner asks there at the owner's access, in
+the question's tools and in every check the server makes (`continue_cap`, the same cap a
+group chat uses), so the owner and everyone it is shared with can read every answer; the
+page says so in the conversation's header, and the owner's share box says why someone it
+is shared with cannot be let to continue it.
 One person is answered at a time: a question while a colleague's answer is in flight is
 refused with their name, and the page shows who is being answered. Each turn says who asked
 it; its trace, its cost and its "Report a problem" stay with that person; the conversation's

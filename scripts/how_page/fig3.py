@@ -6,7 +6,7 @@ LAYERS = [
     ("Signed in", "at Chiron's login page, or at an institution's sign-on in front of the site", "anyone who is not signed in"),
     ("A live Chiron session", "of an active account, looked up on every request", "no session: \"Log in to Chiron first\""),
     ("Same site", "only Ask's own page may call the Ask server", "another site using your browser"),
-    ("Your conversation", "yours, or continued with identical permissions", "someone else's conversation id"),
+    ("Your conversation", "yours, or continued at its owner's access", "someone else's conversation id"),
     ("Your row on the dataset, under the ceiling", "level, identifying columns, permission groups", "no row: refused, and none is made"),
     ("Tools bound to you", "no tool takes a user, a level or a session", "\"I am someone else\", in any wording"),
     ("Tool gates", "workspace right, patient-level, names", "patients for an aggregate account; names without the switch"),

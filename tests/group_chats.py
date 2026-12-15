@@ -332,7 +332,8 @@ def asking(tid: str) -> None:
 
     calls = []
 
-    def fake(question, dataset, username, allow_superuser, thread=None, model=None, source="live", group=None):
+    def fake(question, dataset, username, allow_superuser, thread=None, model=None, source="live", group=None,
+             shared=None):
         calls.append({"cap": identity.current_cap(), "group": group, "user": username})
         yield "answer", "ok"
 
@@ -424,12 +425,95 @@ def deleting(tid: str) -> None:
     check("and then it is deleted", out.get("deleted") and W.THREADS.entry(solo) is None, out)
 
 
+def continuing() -> None:
+    """Someone's shared conversation (not a group chat) continued by colleagues: one with
+    more access than the owner may continue it and asks at the owner's access; one with
+    less may not, and the owner's share box says why."""
+    calls = []
+
+    def fake(question, dataset, username, allow_superuser, thread=None, model=None, source="live", group=None,
+             shared=None):
+        calls.append({"cap": identity.current_cap(), "owner": identity.cap_owner(), "shared": shared,
+                      "group": group, "user": username})
+        yield "answer", "ok"
+
+    saved_scopes = dict(SCOPES)
+    ACCESS["dora"] = ("deid", False)   # the owner's own access
+    for u in ("dana", "ana", "priya", "sam", "dora"):
+        SCOPES[u] = ALL                # the same permission groups, unless a check says otherwise
+    tid = f"share-{int(time.time() * 1000)}"
+    W.THREADS._data[tid] = {"user": "dana", "dataset": DS, "title": "t", "turns": 1, "last": time.time(),
+                            "shared": ["ana", "priya", "sam", "dora"], "writers": ["ana", "sam", "dora"]}
+    real = W._ask_stream
+    W._ask_stream = fake
+    try:
+        check("[continue] more access (names) may continue the owner's conversation",
+              W.continue_access(DS, "dana", "ana") == (True, ""))
+        ok, why = W.continue_access(DS, "ana", "dana")
+        check("[continue] without the owner's right to names, not", not ok and "identifying columns" in why, why)
+        ok, why = W.continue_access(DS, "dana", "sam")
+        check("[continue] aggregate, below de-identified, not", not ok and "aggregate" in why and "de-identified" in why, why)
+        ok, why = W.continue_access(DS, "dana", "nora")
+        check("[continue] no access, not", not ok and "no access" in why, why)
+        SCOPES["ana"] = ONE
+        ok, why = W.continue_access(DS, "dana", "ana")
+        check("[continue] other permission groups, not (a question cannot be held to another's patients)",
+              not ok and "permission groups" in why, why)
+        SCOPES["ana"] = ALL
+        check("[continue] a colleague with more access is a writer", W.THREADS.role(tid, "ana") == "writer")
+        check("[continue] one ticked but with less access is a reader", W.THREADS.role(tid, "sam") == "reader")
+        people = {x["username"]: x for x in W.THREADS._people(W.THREADS.entry(tid))}
+        check("[continue] the owner's share box says who can continue, and why not",
+              people["ana"]["can_continue"] and people["priya"]["can_continue"] and people["dora"]["can_continue"]
+              and not people["sam"]["can_continue"] and "aggregate" in people["sam"]["why"], people)
+        mine = {x["thread"]: x for x in W.THREADS.shared_with("ana")}
+        check("[continue] the colleague's list says their questions there use the owner's access",
+              mine[tid]["can_write"] and mine[tid]["capped_to"] == "de-identified, no names", mine.get(tid))
+
+        r = list(W.ask_stream("q", DS, "ana", False, tid))
+        check("[continue] a colleague with more access asks", r == [("answer", "ok")], r)
+        check("[continue] at the owner's access: names off, as the owner's are", calls[-1]["cap"] == ("deid", False), calls[-1])
+        check("[continue] in the owner's name, for the words of a refusal",
+              calls[-1]["owner"] == "Dana" and (calls[-1]["shared"] or {}).get("owner") == "dana", calls[-1])
+        check("[continue] the cap ends with the question", identity.current_cap() == (None, True) and identity.cap_owner() == "")
+        list(W.ask_stream("q", DS, "dana", False, tid))
+        check("[continue] the owner's own question is not capped", calls[-1]["cap"] == (None, True) and calls[-1]["shared"] is None, calls[-1])
+        list(W.ask_stream("q", DS, "dora", False, tid))
+        check("[continue] a colleague with the owner's own access is not capped: nothing to lower",
+              calls[-1]["cap"] == (None, True) and calls[-1]["shared"] is None, calls[-1])
+        list(W.ask_stream("q", "other-ds", "ana", False, tid))
+        check("[continue] a question for another dataset is not capped by this conversation", calls[-1]["shared"] is None)
+    finally:
+        W._ask_stream = real
+        W.THREADS._data.pop(tid, None)
+        ACCESS.pop("dora", None)
+        SCOPES.clear()
+        SCOPES.update(saved_scopes)
+
+    cfg = W._mcp_config("ana", False, thread=tid, cap="deid", names_off=True, cap_owner="Dana")
+    env = json.loads(Path(cfg).read_text())["mcpServers"]["chiron"]["env"]
+    check("[continue] the question's tools get the owner's level, names off, and whose access it is",
+          env.get("CHIRON_MCP_MAX_ACCESS_LEVEL") == "deid" and env.get("CHIRON_MCP_NAMES_OFF") == "1"
+          and env.get("CHIRON_MCP_CAP_OWNER") == "Dana", env)
+    Path(cfg).unlink()
+    from chiron_mcp import server as S
+
+    with identity.capped("deid", False, owner="Dana"):
+        msg, how = S._names_off(object()), S._names_how_to_say()
+    check("[continue] a refusal for names says it is Dana's conversation, not a group chat",
+          "Dana's" in msg and "group chat" not in msg and "Dana's" in how, msg)
+    with identity.capped("deid", False):
+        msg = S._names_off(object())
+    check("[continue] a group chat's refusal still says group chat", "group chat" in msg, msg)
+
+
 def main() -> int:
     rules()
     tid = making()
     changing(tid)
     reading(tid)
     asking(tid)
+    continuing()
     ownership(tid)
     ledger(tid)
     deleting(tid)

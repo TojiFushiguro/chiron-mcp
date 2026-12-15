@@ -1191,6 +1191,59 @@ def identical_access(dataset: str | None, a: str | None, b: str | None) -> bool:
     return sa is not None and sb is not None and scope_covers(sa, sb, "identical")
 
 
+def continue_access(dataset: str | None, owner: str | None, other: str | None) -> tuple[bool, str]:
+    """Whether `other` may continue `owner`'s conversation, and if not, why (in words for
+    the owner: "their access ... yours"). Their access must cover the owner's: at least the
+    same level, the identifying-columns right when the owner has it, and the very same
+    permission groups (a question cannot be held to another person's patients and
+    variables, so those must match). Whatever more they have is not used there: every
+    question they ask in it runs at the owner's access (continue_cap), so the owner and
+    everyone else it is shared with can read every answer, and the model's context never
+    holds anything above the owner's access."""
+    from chiron_mcp.config import ACCESS_ORDER
+
+    lo, do = access_of(dataset, owner)
+    lt, dt = access_of(dataset, other)
+    if lt not in ACCESS_ORDER:
+        return False, "they have no access to this dataset"
+    if lo not in ACCESS_ORDER:
+        return False, "the conversation's owner has no access to this dataset now"
+    if ACCESS_ORDER.index(lt) < ACCESS_ORDER.index(lo):
+        return False, f"their access on this dataset is {groups.words(lt)}, below yours ({groups.words(lo)})"
+    if do and not dt:
+        return False, "you may see identifying columns on this dataset and they may not"
+    so, st = scope_of(dataset, owner), scope_of(dataset, other)
+    if so is None or st is None or not scope_covers(st, so, "identical"):
+        return False, "their permission groups (the patients and variables they may see) differ from yours"
+    return True, ""
+
+
+def continue_cap(entry: dict | None, username: str | None) -> dict | None:
+    """For a colleague asking in someone else's conversation with more access than its
+    owner: the owner's access, which that question runs at (identity.capped, and the
+    question's own tools), with the owner's name for the words a refusal uses. None when
+    it would lower nothing: the owner, a group chat, someone who may not continue it, or
+    a colleague whose access is the owner's."""
+    if (not entry or groups.is_group(entry) or not username or entry.get("user") == username
+            or username not in (entry.get("writers") or [])):
+        return None
+    dataset, owner = entry.get("dataset"), entry.get("user")
+    if not continue_access(dataset, owner, username)[0]:
+        return None
+    lo, do = access_of(dataset, owner)
+    lt, dt = access_of(dataset, username)
+    if lt == lo and bool(dt) == bool(do):
+        return None
+    return {"level": lo, "names": bool(do), "owner": owner, "owner_name": display_name(owner)}
+
+
+def cap_words(cap: dict | None) -> str | None:
+    """The access a capped colleague's questions use, in words: "de-identified, no names"."""
+    if not cap:
+        return None
+    return groups.words(cap.get("level")) + ("" if cap.get("names") else ", no names")
+
+
 def gated_turns(entry: dict, tid: str, viewer: str) -> tuple[list[dict], int]:
     """A conversation's turns for a viewer (its owner, a colleague who may continue it,
     or a reader), each only if the viewer's access on the dataset allows it now: the
@@ -1552,7 +1605,7 @@ def identity_headers(headers) -> dict:
 
 def _mcp_config(username: str, allow_superuser: bool, thread: str | None = None,
                 extra_tools: list[str] | None = None, cap: str | None = None,
-                names_off: bool = False) -> Path:
+                names_off: bool = False, cap_owner: str | None = None) -> Path:
     """A per-request MCP config, so two people asking at once never swap identities.
 
     `thread` gives chiron_query a file for the conversation's groups (g1, g2, ...), so a
@@ -1569,11 +1622,15 @@ def _mcp_config(username: str, allow_superuser: bool, thread: str | None = None,
         "CHIRON_MCP_UI_URL": CONFIG.ui_url,
     }
     if cap:
-        # A group chat's question: its level, or the deployment's ceiling if that is lower.
+        # A group chat's question, or a colleague's in someone's shared conversation: the
+        # group's level (the owner's), or the deployment's ceiling if that is lower.
         from chiron_mcp.identity import _lower
 
         env["CHIRON_MCP_MAX_ACCESS_LEVEL"] = _lower(CONFIG.max_access_level, cap)
         env["CHIRON_MCP_GROUP_LEVEL"] = cap
+        if cap_owner:
+            # whose access it is, so a refusal names their conversation, not a group chat
+            env["CHIRON_MCP_CAP_OWNER"] = cap_owner
     if names_off:
         env["CHIRON_MCP_NAMES_OFF"] = "1"
     if CONFIG.metadata_db:
@@ -1982,8 +2039,9 @@ class _Threads:
 
     def role(self, tid: str | None, user: str, dataset: str | None = None) -> str | None:
         """What `user` is to a conversation: "owner", "writer" (a colleague who may continue
-        it: named by the owner, and with identical permissions on its dataset now),
-        "reader", or None. With `dataset`, the conversation must be on that dataset."""
+        it: named by the owner, and with access that covers the owner's on its dataset now,
+        see continue_access), "reader", or None. With `dataset`, the conversation must be
+        on that dataset."""
         if not tid:
             return None
         with self._guard:
@@ -1999,7 +2057,7 @@ class _Threads:
         if t.get("user") == user:
             return "owner"
         if user in (t.get("writers") or []):
-            return "writer" if identical_access(t.get("dataset"), t.get("user"), user) else "reader"
+            return "writer" if continue_access(t.get("dataset"), t.get("user"), user)[0] else "reader"
         if user in (t.get("shared") or []):
             return "reader"
         return None
@@ -2076,11 +2134,15 @@ class _Threads:
 
     @staticmethod
     def _people(t: dict) -> list[dict]:
-        """Who a conversation is shared with, and whether each may continue it."""
+        """Who a conversation is shared with, whether each may continue it and, when not,
+        why. ("identical" stays for a page loaded before can_continue existed.)"""
         writers = set(t.get("writers") or [])
-        return [{"username": u, "name": display_name(u), "write": u in writers,
-                 "identical": identical_access(t.get("dataset"), t.get("user"), u)}
-                for u in (t.get("shared") or [])]
+        out = []
+        for u in (t.get("shared") or []):
+            ok, why = continue_access(t.get("dataset"), t.get("user"), u)
+            out.append({"username": u, "name": display_name(u), "write": u in writers,
+                        "can_continue": ok, "why": why, "identical": ok})
+        return out
 
     def claim(self, tid: str, user: str | None) -> None:
         """Note who holds a conversation's lock (from before the model starts until the
@@ -2165,7 +2227,8 @@ class _Threads:
                 "turns": int(t.get("turns") or 0), "last": t.get("last"), "first": t.get("first") or t.get("last"),
                 "owner": t.get("user"), "owner_name": display_name(t.get("user")),
                 "write": user in (t.get("writers") or []),
-                "can_write": user in (t.get("writers") or []) and identical_access(t.get("dataset"), t.get("user"), user),
+                "can_write": user in (t.get("writers") or []) and continue_access(t.get("dataset"), t.get("user"), user)[0],
+                "capped_to": cap_words(continue_cap(t, user)),
                 "busy": self.busy(tid),
                 "expired": bool(THREAD_TTL_HOURS is not None
                                 and time.time() - (t.get("last") or 0) >= THREAD_TTL_HOURS * 3600)}
@@ -2663,10 +2726,23 @@ def ask_stream(
     their access qualifies (groups.standing). Then everything it does runs at the group's
     level, with names off unless the group shows names: the question's own tools
     (CHIRON_MCP_MAX_ACCESS_LEVEL, CHIRON_MCP_NAMES_OFF) and every check this server makes
-    in-process while the answer streams (identity.capped)."""
+    in-process while the answer streams (identity.capped). A colleague continuing someone's
+    shared conversation with more access than its owner is capped the same way, at the
+    owner's access (continue_cap)."""
     entry = THREADS.entry(thread) if thread else None
     if not groups.is_group(entry):
-        yield from _ask_stream(question, dataset, username, allow_superuser, thread, model, source)
+        # A colleague continuing someone's conversation with more access than its owner asks
+        # at the owner's access, in their tools and in every check made here: the owner, and
+        # everyone else it is shared with, can then read every answer in it.
+        cap = continue_cap(entry, username) if entry and entry.get("dataset") == dataset else None
+        if cap is None:
+            yield from _ask_stream(question, dataset, username, allow_superuser, thread, model, source)
+            return
+        from chiron_mcp import identity
+
+        with identity.capped(cap["level"], cap["names"], owner=cap["owner_name"]):
+            yield from _ask_stream(question, dataset, username, allow_superuser, thread, model, source,
+                                   shared=cap)
         return
     from chiron_mcp import identity
 
@@ -2704,9 +2780,11 @@ def _ask_stream(
     model: str | None = None,
     source: str = "live",
     group: dict | None = None,
+    shared: dict | None = None,
 ):
     """Answer one question as `username`, continuing `thread` when it is theirs (or, with
-    `group`, the group chat's settings, a group chat ask_stream has let them ask in).
+    `group`, the group chat's settings, a group chat ask_stream has let them ask in; with
+    `shared`, the owner's access a colleague continuing their conversation is capped at).
 
     `model` is the page's pick among CHIRON_MCP_ASK_MODELS (pick_model decides what it
     means); a follow-up may switch, since the transcript is resumed by id. `source`
@@ -2731,7 +2809,7 @@ def _ask_stream(
 
     THREADS.prune()
     # The conversation is continued when it is this person's own, or a colleague's who let
-    # them write in it (identical permissions, checked now); a copy of a colleague's
+    # them write in it (access covering theirs, checked now); a copy of a colleague's
     # conversation keeps its id but starts a new transcript, seeded with what was copied.
     known = bool(group) or THREADS.valid(thread, username, dataset)
     tid = thread if known else str(uuid.uuid4())
@@ -2777,8 +2855,10 @@ def _ask_stream(
     level, details = access_of(dataset, username) if dataset else (None, False)
     offered = TOOLS + [t for t in _tools_for(level) if t not in TOOLS]
     cfg = _mcp_config(username, allow_superuser, thread=tid, extra_tools=offered,
-                      cap=group.get("level") if group else None,
-                      names_off=bool(group) and not group.get("names"))
+                      cap=group.get("level") if group else (shared or {}).get("level"),
+                      names_off=(bool(group) and not group.get("names"))
+                      or (bool(shared) and not shared.get("names")),
+                      cap_owner=(shared or {}).get("owner_name"))
     trace = tracing.OFF
     outcome: dict = {}
     try:
@@ -2808,6 +2888,14 @@ def _ask_stream(
                       + ("" if group.get("names") else ", with no names")
                       + ", whoever asks. When a tool refuses because of the level or names, say that this group "
                       "chat is at that level, not that the person's account is.)")
+        if shared:
+            # Someone's conversation continued by a colleague with more access: the same,
+            # in the owner's name.
+            group_note += (f"\n\n(This conversation is {shared['owner_name']}'s, shared with the person asking, who "
+                           f"may continue it. Every answer in it is given at {shared['owner_name']}'s access ("
+                           f"{cap_words(shared)}), so everyone it is shared with can read it. When a tool refuses "
+                           "because of the level or names, say that this conversation is at its owner's access, not "
+                           "that the person's account is.)")
         for _attempt in range(2):
             if resume:
                 # The dataset brief is already in the conversation. The groups chiron_query
@@ -3510,7 +3598,9 @@ class Handler(BaseHTTPRequestHandler):
                    "title": entry.get("title"), "dataset": entry.get("dataset"), "withheld": withheld,
                    "busy": THREADS.busy(tid), "cloned_from": entry.get("cloned_from"),
                    "cloned_by_name": display_name(entry.get("cloned_by")) if entry.get("cloned_from") else None,
-                   "share_rule": SHARE_RULE}
+                   "share_rule": SHARE_RULE,
+                   # a colleague with more access than the owner asks here at the owner's access
+                   "capped_to": cap_words(continue_cap(entry, who)) if role == "writer" else None}
             if role == "owner":
                 out["shared_with"] = THREADS._people(entry)
             return self._json(out)
@@ -3804,8 +3894,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def _share(self):
         """POST {"thread", "with": username or email, "remove"?, "write"?}: the owner lets
-        one more person read a conversation, lets them continue it too ("write", only
-        with identical permissions on the dataset), or takes them off again."""
+        one more person read a conversation, lets them continue it too ("write", only when
+        their access covers the owner's, see continue_access), or takes them off again."""
         if not self._same_site() or not self._origin_ok():
             return self._json({"error": "Refused: request came from an untrusted origin."})
         body = self._body()
@@ -3833,18 +3923,14 @@ class Handler(BaseHTTPRequestHandler):
         write = body.get("write")
         if write is not None:
             write = bool(write)
-        if write and not identical_access(entry.get("dataset"), who, account.username):
-            la, da = access_of(entry.get("dataset"), who)
-            lb, db = access_of(entry.get("dataset"), account.username)
-            words = lambda lv, d: (("no access" if not lv else lv) + (" with identifying columns" if d else ""))  # noqa: E731
-            if la == lb and bool(da) == bool(db):
-                # the same level and right: it is their permission groups that differ
-                return self._json({"error": f"{display_name(account.username)} cannot continue it: continuing a conversation "
-                                            "needs identical permissions on this dataset, and their permission groups "
-                                            "(the patients and variables they may see) differ from yours."})
-            return self._json({"error": f"{display_name(account.username)} can read it but not continue it: continuing a "
-                                        f"conversation needs identical permissions on this dataset, and theirs are "
-                                        f"{words(lb, db)} against your {words(la, da)}."})
+        if write:
+            ok, why = continue_access(entry.get("dataset"), who, account.username)
+            if not ok:
+                return self._json({"error": f"{display_name(account.username)} cannot continue it: {why}. Someone "
+                                            "can continue your conversation when their access covers yours: at "
+                                            "least your level, identifying columns if you have them, and the same "
+                                            "permission groups. Their questions in it then use your access. They "
+                                            "can still read it."})
         shared = THREADS.share(tid, who, account.username, remove=bool(body.get("remove")), write=write)
         if shared is None:
             return self._json({"error": "No such conversation of yours."})

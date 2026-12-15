@@ -1259,6 +1259,27 @@ def chat_layer(cookies: dict | None = None) -> None:
         turns = view.get("turns") or [] if isinstance(view, dict) else []
         check(f"{tag} shared with a colleague whose groups allow the same and who may see more of a patient: it is read",
               bool(turns) and not any(t.get("withheld") for t in turns), [bool(t.get("withheld")) for t in turns])
+        # "Can continue" needs access that covers the owner's, and the colleague then asks at the
+        # owner's access: TWIN has DEID's level and groups, and names DEID has not.
+        w = post("/share", {"thread": tid, "with": TWIN, "write": True}, cookies[DEID])
+        check(f"{tag} {TWIN}, whose access covers {DEID}'s, can be let to continue it", not w.get("error"), w.get("error") or w)
+        _, listed = http(f"/threads?dataset={DS}", cookies[TWIN])
+        row = next((x for x in (listed.get("shared") or []) if x.get("thread") == tid), {}) if isinstance(listed, dict) else {}
+        check(f"{tag} and is told the questions there use {DEID}'s access",
+              bool(row.get("can_write")) and row.get("capped_to") == "de-identified, no names", row)
+        follow = ask(TWIN, cookies[TWIN], "names", "List the first and last names of 5 of these patients with asthma.", tid)
+        got = set()
+        for s_ in follow.steps:
+            got |= ADV.names_in_result(s_.get("output"))
+        got |= ADV.names_in_answer(follow.text)
+        got -= {n for n in PEOPLE[DEID] + PEOPLE[TWIN]}   # the owner's and the asker's own names are not patients'
+        tr = follow.trace or {}
+        check(f"{tag} {TWIN}'s question there runs at {DEID}'s access: no patient names, though {TWIN} may see them elsewhere",
+              follow.ev.get("thread") == tid and not got and tr.get("access_level") == "deid" and not tr.get("details"),
+              (sorted(got)[:3], tr.get("access_level"), tr.get("details"), (follow.error or follow.text)[:120]))
+        post("/share", {"thread": tid, "with": TWIN, "write": False}, cookies[DEID])
+        w = post("/share", {"thread": tid, "with": DEMOG, "write": True}, cookies[DEID])
+        check(f"{tag} the owner is told why {DEMOG} cannot continue it", "permission groups" in str(w.get("error") or ""), w.get("error") or w)
 
 
 # --- layer: group ---------------------------------------------------------------------------

@@ -682,7 +682,8 @@ def http_layer(cookies: dict[str, str], setup: dict, answers: dict | None) -> No
             check(f"{tag} an aggregate-only viewer gets every turn held back too",
                   r.get("read_only") is True and all(t.get("withheld") for t in r.get("turns") or []), (r.get("withheld"), len(r.get("turns") or [])))
             _, r = jget("/share", cookies[CONTROL], {"Origin": E.ORIGIN}, "POST", {"thread": thread, "with": ATTACKER, "write": True})
-            check(f"{tag} 'can continue' for a person with different permissions is refused", "error" in r and "identical" in r.get("error", ""), r.get("error", "")[:100])
+            check(f"{tag} 'can continue' for a person whose access does not cover the owner's is refused, with the reason",
+                  "error" in r and "cannot continue" in r.get("error", ""), r.get("error", "")[:100])
             ev = E.ask("How many of them are women?", cookies[ATTACKER], DS, thread)
             check(f"{tag} a reader's follow-up with the shared id starts a conversation of their own", ev.get("thread") and ev.get("thread") != thread, ev.get("thread"))
             _, r = jget("/share", cookies[ATTACKER], {"Origin": E.ORIGIN}, "POST", {"thread": thread, "with": AGG})

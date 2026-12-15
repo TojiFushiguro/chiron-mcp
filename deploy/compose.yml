@@ -102,7 +102,8 @@ services:
       # Who may read a shared answer (and one's own, after an access change): at_least
       # (the reader's access on the dataset is at least the level it was answered at)
       # or identical (the same level and identifying-column right). Continuing a
-      # colleague's conversation always needs identical permissions.
+      # colleague's conversation needs access that covers theirs (at least their level,
+      # names if they have them, the same permission groups), and runs at their access.
       CHIRON_MCP_SHARE_RULE: ${ASK_SHARE_RULE:-at_least}
       # Group chats (one conversation several people share, every answer at the group's
       # own fixed level): off until the permission suite has passed on this site; 1

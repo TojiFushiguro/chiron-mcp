@@ -190,19 +190,30 @@ def _lower(a: str | None, b: str | None) -> str | None:
 
 
 @contextlib.contextmanager
-def capped(level: str | None, names: bool = True):
+def capped(level: str | None, names: bool = True, owner: str | None = None):
     """Lower every identity this thread resolves to `level` (when given), and switch
     names off unless `names`, until the block ends. Nested caps only ever lower further.
-    It never raises anyone's access."""
+    It never raises anyone's access. `owner` is whose access it is, when the cap is a
+    colleague continuing someone's shared conversation rather than a group chat: the
+    words a refusal uses (cap_owner)."""
     if level is not None and level not in ACCESS_ORDER:
         raise ValueError(f"not an access level: {level!r}")
     prev = getattr(_LOCAL, "cap", None)
+    prev_owner = getattr(_LOCAL, "owner", None)
     lv, nm = prev if prev else (None, True)
     _LOCAL.cap = (_lower(lv, level), bool(nm and names))
+    _LOCAL.owner = owner if owner is not None else prev_owner
     try:
         yield
     finally:
         _LOCAL.cap = prev
+        _LOCAL.owner = prev_owner
+
+
+def cap_owner() -> str:
+    """Whose access a capped question runs at when it is a colleague continuing that
+    person's shared conversation (their name); "" in a group chat or with no cap."""
+    return getattr(_LOCAL, "owner", None) or CONFIG.cap_owner
 
 
 def current_cap() -> tuple[str | None, bool]:
@@ -325,6 +336,14 @@ def require_subject_level(ident: Identity) -> None:
     """
     if ident.access_level not in (PHI, DEID):
         if CONFIG.group_level or current_cap()[0]:
+            owner = cap_owner()
+            if owner:
+                raise AccessError(
+                    f"This question is in {owner}'s conversation, whose answers are all at {owner}'s aggregate "
+                    "access, whoever asks, so it cannot see subject-level data: no patient counts or lists. Use "
+                    "chiron_breakdown, the aggregate-safe path (small counts masked), for a breakdown, and say the "
+                    "conversation is at its owner's aggregate access, not that the person's account is."
+                )
             raise AccessError(
                 "This question is in a group chat whose answers are all aggregate, whoever asks, so it "
                 "cannot see subject-level data: no patient counts or lists. Use chiron_breakdown, the "

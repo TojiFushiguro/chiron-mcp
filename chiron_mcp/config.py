@@ -100,6 +100,9 @@ class Config:
     # Set by the Ask web server for a question in a group chat: the group's level, so a
     # refusal says the group is at that level rather than the person's account.
     group_level: str = field(default_factory=lambda: os.environ.get("CHIRON_MCP_GROUP_LEVEL", "").strip().lower())
+    # Set with it for a colleague continuing someone's shared conversation, capped at that
+    # person's access: their name, so a refusal names their conversation, not a group chat.
+    cap_owner: str = field(default_factory=lambda: os.environ.get("CHIRON_MCP_CAP_OWNER", "").strip())
     dataset_allowlist: list[str] = field(default_factory=lambda: _csv("CHIRON_MCP_DATASETS"))
     operator: bool = field(default_factory=lambda: _flag("CHIRON_MCP_OPERATOR"))
     # Set only by the Ask web server, and only when the identity came from a real,

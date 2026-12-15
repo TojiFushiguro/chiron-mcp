@@ -402,8 +402,13 @@ def _names_off(ident) -> str:
     switch is refused like a de-identified one. Saying "de-identified" to such a person
     is wrong, and they are often the admin who can turn it on."""
     if _group_names_off():
-        # A question in a group chat made to show no names: the switch is the group's, so
-        # pointing at the account's own switch would be wrong.
+        # A question in a group chat made to show no names, or in someone's conversation
+        # whose access shows none: the switch is the group's (the owner's), so pointing at
+        # the account's own switch would be wrong.
+        owner = _cap_owner()
+        if owner:
+            return (f"names and other identifying columns are off in this conversation: it is {owner}'s, and "
+                    f"every answer in it uses {owner}'s access, which shows no names, whoever asks.")
         return ("names and other identifying columns are off in this group chat: it was made to show "
                 "no names, so nobody in it is shown them, whatever their own access.")
     level = getattr(ident, "access_level", None)
@@ -429,8 +434,19 @@ def _group_names_off() -> bool:
     return bool(CONFIG.names_off or not _identity.current_cap()[1])
 
 
+def _cap_owner() -> str:
+    """Whose conversation a capped question is in ("" for a group chat): identity.cap_owner."""
+    from chiron_mcp import identity as _identity
+
+    return _identity.cap_owner()
+
+
 def _names_how_to_say() -> str:
     if _group_names_off():
+        owner = _cap_owner()
+        if owner:
+            return (f"Say that this conversation, {owner}'s, shows no names, and offer columns that do not "
+                    "identify anyone (birthdate, gender, city) or counts.")
         return ("Say that this group chat shows no names, and offer columns that do not identify "
                 "anyone (birthdate, gender, city) or counts.")
     return ("Say that in these terms (the switch, not a level, and who can switch it on where), and "

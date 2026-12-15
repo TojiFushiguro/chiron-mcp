@@ -160,6 +160,8 @@
   .popover .people li { display: flex; align-items: center; gap: 8px; }
   .popover .people li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .popover .people li small { color: var(--muted); }
+  .popover .people li { flex-wrap: wrap; }
+  .popover .people li .why { flex-basis: 100%; font-size: 12px; line-height: 1.35; color: var(--muted); }
   .popover .msg { margin-top: 8px; font-size: 12px; color: var(--muted); }
   .popover .msg.bad { color: var(--danger); }
   .banner {
@@ -1388,20 +1390,23 @@ function renderShare(msg, bad) {
     name.textContent = pers.name || pers.username;
     if (pers.name && pers.name !== pers.username) { name.appendChild(document.createTextNode(' ')); name.appendChild(el('small', null, pers.username)); }
     const cont = el('label', 'cont');
-    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!pers.write; cb.disabled = !pers.identical && !pers.write;
-    cont.title = pers.identical ? 'Let this person ask follow-ups in this conversation' : 'Their permissions on this dataset differ from yours, so they can read but not continue';
+    const able = pers.can_continue !== undefined ? !!pers.can_continue : !!pers.identical;
+    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!pers.write; cb.disabled = !able && !pers.write;
+    cont.title = able ? 'Let this person ask follow-ups in this conversation, at your access'
+      : 'Read-only: ' + (pers.why || 'their access on this dataset does not cover yours');
     cb.onchange = async () => { cb.disabled = true; const r = await shareWith(chat, pers.username, false, cb.checked); renderShare(r.error || ((cb.checked ? 'Can continue: ' : 'Read-only: ') + (pers.name || pers.username) + '.'), !!r.error); };
     cont.append(cb, document.createTextNode('can continue'));
     const rm = el('button', 'mini-btn', 'Remove'); rm.type = 'button';
     rm.onclick = async () => { rm.disabled = true; const r = await shareWith(chat, pers.username, true); renderShare(r.error || ('No longer shared with ' + (pers.name || pers.username) + '.'), !!r.error); };
     li.append(name, cont, rm);
+    if (!able && pers.why) li.appendChild(el('div', 'why', 'Read-only: ' + pers.why + '.'));
     list.appendChild(li);
   });
   if (!(chat.sharedWith || []).length) list.appendChild(el('li', 'msg', 'Not shared with anyone yet.'));
   pop.appendChild(list);
   if (msg) pop.appendChild(el('div', 'msg' + (bad ? ' bad' : ''), msg));
   const rules = el('div', 'rules');
-  rules.append(el('b', null, 'Read-only'), document.createTextNode(' unless you tick "can continue" (that needs the same permissions as yours). '));
+  rules.append(el('b', null, 'Read-only'), document.createTextNode(' unless you tick "can continue", for someone with at least your access on this dataset: their questions here use your access, so you can read every answer. '));
   rules.append(document.createTextNode(SHARE_RULE === 'identical'
     ? 'Answers show only to people whose permissions match yours. '
     : 'Answers above a person\'s access level stay hidden from them. '));
@@ -1472,7 +1477,7 @@ async function syncThreads() {
     keep.push(Object.assign(prev || { id: 'shared:' + t.thread, turns: [], readonly: true, thread: t.thread }, {
       title: titleFor(t.title || 'Conversation'), updated: (t.last || 0) * 1000, created: (t.first || t.last || 0) * 1000,
       owner: t.owner, ownerName: t.owner_name, count: t.turns || 0, expired: !!t.expired,
-      write: !!t.can_write, busy: t.busy && t.busy.user !== ME ? t.busy : null }));
+      write: !!t.can_write, cappedTo: t.capped_to || null, busy: t.busy && t.busy.user !== ME ? t.busy : null }));
   });
   if (JSON.stringify(keep.map(c => [c.id, c.title, c.updated, c.write, !!c.busy])) !== JSON.stringify(SHARED.map(c => [c.id, c.title, c.updated, c.write, !!c.busy]))) changed = true;
   SHARED = keep;
@@ -1569,6 +1574,7 @@ async function refreshTurns(chat) {
   chat.role = d.role || (d.mine ? 'owner' : 'reader');
   chat.readonly = chat.role !== 'owner' || !!chat.view;
   chat.write = d.group ? !!d.can_write : chat.role === 'writer';
+  chat.cappedTo = d.group ? null : (d.capped_to || null);
   chat.owner = d.owner; chat.ownerName = d.owner_name; chat.withheld = d.withheld || 0;
   chat.busy = d.busy && d.busy.user !== ME ? d.busy : null;
   if (d.cloned_from) { chat.clonedFrom = d.cloned_from; chat.clonedByName = d.cloned_by_name || chat.clonedByName; }
@@ -2180,7 +2186,9 @@ function banner(chat) {
   const last = chat.turns.length ? chat.turns[chat.turns.length - 1].at : chat.updated;
   if (last) bits.push(['Last answer', new Date(last).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })]);
   bits.push([chat.turns.filter(t => !t.withheld).length + ' question' + (chat.turns.length === 1 ? '' : 's'),
-             chat.view ? 'Ask Chiron' : chat.write ? 'you can continue, one person at a time' : chat.readonly ? 'read-only' : 'your copy']);
+             chat.view ? 'Ask Chiron' : chat.write ? 'you can continue, one person at a time'
+               + (chat.cappedTo ? '; your questions here use ' + (chat.ownerName || 'the owner') + '\'s access (' + chat.cappedTo + ')' : '')
+               : chat.readonly ? 'read-only' : 'your copy']);
   bits.forEach(([k, v]) => { const sp = el('span'); sp.appendChild(el('b', null, k + ': ')); sp.appendChild(document.createTextNode(v)); box.appendChild(sp); });
   if (chat.withheld) box.appendChild(el('span', null, chat.withheld + ' answer' + (chat.withheld === 1 ? '' : 's') + ' held back (above your access level)'));
   wrap.appendChild(box);
