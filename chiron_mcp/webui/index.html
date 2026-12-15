@@ -1542,7 +1542,9 @@ async function refreshTurns(chat) {
   chat.turns = d.turns.slice(-MAX_TURNS).map(t => {
     if (t.withheld) return { id: uid(), withheld: t.withheld, at: t.at || chat.updated, steps: [], pending: false, copied: !!t.copied };
     const local = t.trace && t.trace.id ? byTrace.get(t.trace.id) : null;
-    return { id: local ? local.id : uid(), q: t.q || '', answer: t.answer || '', cohort: local ? local.cohort : null,
+    // the Query button comes back from the server, which keeps it with the answer
+    return { id: local ? local.id : uid(), q: t.q || '', answer: t.answer || '',
+             cohort: (local && local.cohort) || t.cohort || null, buttonLost: !local && !!t.button_lost,
              link: local ? local.link : null, error: t.error || '', steps: [], pending: false, at: t.at || chat.updated,
              fresh: !!t.fresh, trace: t.trace || (local && local.trace) || null, restored: !local,
              followups: local ? local.followups : null, flagged: local ? local.flagged : null,
@@ -2157,12 +2159,13 @@ function renderThread() {
   }
   if (!chat || !chat.turns.length) { threadEl.appendChild(hero()); scroller.scrollTop = 0; $('to-bottom').hidden = true; return; }
   if (chat.readonly || chat.view || chat.clonedFrom) threadEl.appendChild(banner(chat));
-  // Answers reopened from the server keep their trace, not their Query button: said once.
-  if (chat.turns.some(x => x.restored && !x.pending && !x.withheld)) {
+  // Answers reopened from the server keep their Query button, except answers given before
+  // the server kept buttons with answers: said once, only when there is one.
+  if (chat.turns.some(x => x.restored && x.buttonLost && !x.pending && !x.withheld)) {
     const n = el('div', 'reopened');
-    n.title = 'Opened from the Ask server: earlier answers keep their trace, but not their Query button.';
+    n.title = 'Answers given before Query buttons were kept with them keep their trace when reopened, but not their Query button.';
     n.innerHTML = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5"/><path d="M12 16h.01"/></svg>';
-    n.appendChild(el('span', null, 'Reopened conversation: earlier Query buttons are not kept'));
+    n.appendChild(el('span', null, 'Some earlier answers lost their Query button (given before buttons were kept)'));
     threadEl.appendChild(n);
   }
   chat.turns.forEach(t => threadEl.appendChild(turnNode(t)));

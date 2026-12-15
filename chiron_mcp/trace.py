@@ -1769,9 +1769,10 @@ def prior(root: Path, thread: str, user) -> list[dict]:
 
 def turns(root: Path, thread: str, user) -> list[dict]:
     """A conversation's answers in brief, oldest first, in the shape the page keeps a
-    turn: the question, the answer, the error if any, when, who asked, and the trace's
-    summary. `user` as in _owned_by. The cohort and report buttons are not kept here, so
-    a turn rebuilt from this has none."""
+    turn: the question, the answer, the error if any, when, who asked, the trace's summary
+    and the answer's Query button (`cohort`, what the page sends to /load, which checks it
+    again). `button_lost`: the answer had a Query button, given before buttons were kept.
+    `user` as in _owned_by."""
     out = []
     for path in (Path(root) / _safe(thread)).glob("*.json"):
         try:
@@ -1782,7 +1783,12 @@ def turns(root: Path, thread: str, user) -> list[dict]:
             continue
         checks = data.get("checks") or []
         steps = data.get("steps") or []
+        post = data.get("post") or {}
+        load = post.get("load") if isinstance(post.get("load"), dict) else None
+        offered = isinstance(post.get("cohort"), dict) and post["cohort"].get("offered") is not None
         out.append({
+            "cohort": load if load and load.get("cohort_def") else None,
+            "button_lost": bool(offered and not load),
             "id": data.get("id"), "q": data.get("question"), "answer": data.get("answer"),
             "error": data.get("error"), "at": int((data.get("started") or 0) * 1000),
             "fresh": bool(data.get("followup_lost")), "done": bool(data.get("done")),

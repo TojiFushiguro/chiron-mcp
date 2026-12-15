@@ -19,10 +19,10 @@ settings, like tests/ask_e2e.py):
     the same conversation, since the registry and the transcript live on disk.
 
     Sharing (with the permission suite's perm_* accounts, made and removed here): a read
-    share, a "can continue" share refused for different permissions and granted for
-    identical ones, the colleague's follow-up in the owner's conversation, the lock while
-    it is answered, who sees whose trace, a clone with the copied turns as context, and
-    the re-check on open after the owner's access is reduced.
+    share, a "can continue" share refused for less access and granted for the same or more
+    (held to the owner's), the colleague's follow-up in the owner's conversation, the lock
+    while it is answered, who sees whose trace, a clone with the copied turns as context,
+    and the re-check on open after the owner's access is reduced (nobody continues it then).
 
     ASK_URL=http://localhost:8900 .venv/bin/python tests/persistence.py   # --live-only, --offline-only
 """
@@ -364,11 +364,14 @@ def collaboration(me: str, tid: str, trace_id: str) -> None:
     PM.ensure_accounts()
     try:
         twin, det, agg = E.mint_session("perm_deid"), E.mint_session("perm_details"), E.mint_session("perm_agg")
+        r = E.post_json(f"{E.ASK}/share", {"thread": tid, "with": "perm_agg", "write": True}, me)
+        check(f"{tag} 'can continue' is refused for less access, with the reason",
+              "error" in r and "cannot continue it" in r["error"] and "below yours" in r["error"], r.get("error", "")[:160])
         r = E.post_json(f"{E.ASK}/share", {"thread": tid, "with": "perm_details", "write": True}, me)
-        check(f"{tag} 'can continue' is refused for different permissions, with the reason",
-              "error" in r and "identical" in r["error"], r.get("error", "")[:140])
-        r = E.post_json(f"{E.ASK}/share", {"thread": tid, "with": "perm_details"}, me)
-        check(f"{tag} the same person can be given a read share", any(x["username"] == "perm_details" and not x["write"] and not x["identical"] for x in r.get("shared_with") or []), r)
+        check(f"{tag} 'can continue' is granted for more access (names on): they would ask at the owner's",
+              any(x["username"] == "perm_details" and x["write"] and x["can_continue"] for x in r.get("shared_with") or []), r)
+        r = E.post_json(f"{E.ASK}/share", {"thread": tid, "with": "perm_details", "write": False}, me)
+        check(f"{tag} the same person can be made a reader again", any(x["username"] == "perm_details" and not x["write"] for x in r.get("shared_with") or []), r)
         r = E.post_json(f"{E.ASK}/share", {"thread": tid, "with": "perm_deid", "write": True}, me)
         check(f"{tag} 'can continue' is granted for identical permissions", any(x["username"] == "perm_deid" and x["write"] and x["identical"] for x in r.get("shared_with") or []), r)
         item = next((t for t in E.get_json(f"{E.ASK}/threads?dataset={E.DS}", twin).get("shared") or [] if t["thread"] == tid), None)
@@ -379,8 +382,13 @@ def collaboration(me: str, tid: str, trace_id: str) -> None:
         results: dict = {}
         th = threading.Thread(target=lambda: results.update(w=E.ask("How many of them live in Hamilton county?", twin, E.DS, tid)))
         th.start()
-        time.sleep(4)
-        b = E.get_json(f"{E.ASK}/threads?thread={tid}", me).get("busy")
+        # looked for while it is in flight (a fast model answers in about 3 s): every 0.2 s
+        b = None
+        for _ in range(300):
+            b = E.get_json(f"{E.ASK}/threads?thread={tid}", me).get("busy")
+            if b or not th.is_alive():
+                break
+            time.sleep(0.2)
         check(f"{tag} while they are being answered, the owner's view names who", bool(b and b.get("user") == "perm_deid"), b)
         ev_o = E.ask("How many of them are men?", me, E.DS, tid)
         check(f"{tag} the owner's question meanwhile is refused with their name, and nothing is stopped",
@@ -420,7 +428,11 @@ def collaboration(me: str, tid: str, trace_id: str) -> None:
             r = E.get_json(f"{E.ASK}/trace?id={trace_id}", me)
             check(f"{tag} nor their traces", "error" in r and "higher access level" in r["error"], r.get("error", "")[:80])
             item = next((t for t in E.get_json(f"{E.ASK}/threads?dataset={E.DS}", twin).get("shared") or [] if t["thread"] == tid), None)
-            check(f"{tag} the colleague, no longer identical, may no longer continue", bool(item) and item.get("can_write") is False, item and item.get("can_write"))
+            check(f"{tag} the colleague (more access than the owner now) may not continue it: it holds answers above the owner's access",
+                  bool(item) and item.get("can_write") is False, item and item.get("can_write"))
+            v = E.get_json(f"{E.ASK}/threads?thread={tid}", twin)
+            check(f"{tag} their view of it is read-only", v.get("role") == "reader" and not v.get("can_write"),
+                  {k: v.get(k) for k in ("role", "can_write")})
             ev_d = E.ask("And how many are men?", me, E.DS, tid)
             check(f"{tag} the reduced owner cannot continue it either: refused, not answered, not restarted",
                   "error" in ev_d and "higher access level" in str(ev_d.get("error")) and not ev_d.get("answer") and not ev_d.get("thread"), (ev_d.get("error") or "")[:100])

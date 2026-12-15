@@ -199,22 +199,116 @@ def resolve_dataset(name: str) -> str:
 
 
 # --- variables -------------------------------------------------------------------------------
+def require_variables(ident) -> None:
+    """Refuse, with the reason, when this person may use no variable of the dataset at all.
+    Every question then failed with "No variables." (or "This dataset has no condition
+    records."), which said neither which dataset nor why (genoquery, synthea-small)."""
+    if catalogue(ident):
+        return
+    from chiron import models
+
+    cu = identity.checked_chironuser(ident)
+    shown = getattr(ident.dataset, "display_name", None) or ident.dataset_id
+    name = shown if shown == ident.dataset_id else f"{shown} ({ident.dataset_id})"
+    published = list(models.Concept.objects.filter(collection__dataset=ident.dataset, published=True))
+    if not published:
+        raise AccessError(f"{name} has no published variables yet (its data dictionary "
+                          "is not published in Chiron), so no question can be answered from it. Say so plainly.")
+    reasons: dict[str, int] = {}
+    for c in published:
+        try:
+            ok, why = c.user_can_use_concept_in_cohort_def(cu)
+        except Exception as exc:  # noqa: BLE001
+            ok, why = False, str(exc)
+        if not ok:
+            reasons[str(why or "")] = reasons.get(str(why or ""), 0) + 1
+    why = max(reasons, key=reasons.get) if reasons else ""
+    if "permission to view" in why:
+        because = ("Chiron's permission groups decide who may use which variables, and this account is in none "
+                   "that gives access to them. An admin of Chiron can add the account to one.")
+    elif "PHI" in why:
+        because = "they hold identifying data, and this account's access is de-identified."
+    elif "aggregated" in why:
+        because = "they hold data that can't be shown as aggregate figures, and this account sees aggregates only."
+    else:
+        because = f"Chiron says: {why or 'they cannot be used in a query by this account'}"
+    raise AccessError(f"This account may use none of the {len(published)} variables of {name}: "
+                      f"{because} So no question can be answered from it; say so plainly "
+                      "and do not answer from another dataset unless the user asks for that one.")
+
+
+def _flat(text) -> str:
+    """norm() without spaces: "medication total cost" and "medication totalcost" agree."""
+    return D.norm(text).replace(" ", "")
+
+
+def _table_of(ident, words: str) -> str | None:
+    """The collection a word for a kind of record names ("visit", "lab", "patient"), or a
+    collection by its own id or name."""
+    if words in TABLE_KEYS:
+        return TABLE_KEYS[words]
+    if words in {D.norm(w) for w in D.TABLES.get("subject", ())}:
+        return "subject"
+    return _collection_named(ident, words)
+
+
+def _names_of(v: Var) -> set[str]:
+    """Every exact name a variable answers to, normalised: its id, short name, display name
+    and both with its table in front. The last one is how Ask names it back (Var.label), so
+    a name Ask suggests is always accepted."""
+    return {D.norm(v.cid), D.norm(v.short), D.norm(v.name), D.norm(f"{v.collection} {v.short}"), D.norm(v.label())}
+
+
+def _suggest(pool: list[Var], n: str, k: int = 12) -> list[Var]:
+    """The variables closest to a phrase, best first: shared words, then spelling."""
+    words = set(n.split())
+
+    def score(v: Var):
+        names = [D.norm(v.name), D.norm(v.short), D.norm(v.label())]
+        shared = max(len(words & set(x.split())) for x in names)
+        close = max(difflib.SequenceMatcher(None, n, x).ratio() for x in names)
+        return (-shared, -close)
+
+    return sorted(pool, key=score)[:k]
+
+
+def _say(vs: list[Var]) -> str:
+    """Variables by the names Ask accepts back (the id when two share a name)."""
+    labels = [v.label() for v in vs]
+    return ", ".join(v.cid if labels.count(v.label()) > 1 else v.label() for v in vs)
+
+
 def resolve_field(ident, phrase: str, collection: str | None = None) -> Var:
     n = D.norm(phrase)
     pool = _vars(ident, collection)
     if not pool:
-        raise AccessError(f"This dataset has no {collection} records." if collection else "No variables.")
-    # 1) its own id or short name
-    hits = [v for v in pool if n in (D.norm(v.cid), D.norm(v.short), D.norm(f"{v.collection} {v.short}"))]
+        if collection is None or not catalogue(ident):
+            require_variables(ident)
+        raise AccessError(f"This dataset has no {collection} records.")
+    # 1) its own id or short name, or the name Ask gives it ("encounter total claim cost")
+    hits = [v for v in pool if n in (D.norm(v.cid), D.norm(v.short), D.norm(f"{v.collection} {v.short}"),
+                                     D.norm(v.label()))]
     # 2) the dictionary's words for it
     if not hits:
         hits = [v for v in pool if n in {D.norm(w) for w in D.FIELDS.get(v.collection, {}).get(v.short, ())}]
     # 3) its display name
     if not hits:
         hits = [v for v in pool if n == D.norm(v.name)]
-    # 4) close spelling
+    # 4) the same, spaced differently ("medication total cost" for "medication totalcost")
     if not hits:
-        names = {D.norm(v.name): v for v in pool} | {D.norm(v.short): v for v in pool}
+        hits = [v for v in pool if _flat(n) in {x.replace(" ", "") for x in _names_of(v)}]
+    # 5) a kind of record, then the variable ("procedure cost", "visit payer"): found among
+    #    that table's variables only (and when it is not there, the closest of that table)
+    if not hits and collection is None:
+        words = n.split()
+        for k in (2, 1):
+            coll = _table_of(ident, " ".join(words[:k])) if len(words) > k else None
+            if coll and _vars(ident, coll):
+                return resolve_field(ident, " ".join(words[k:]), coll)
+    # 6) close spelling ("proceedure base cost")
+    if not hits:
+        names = ({D.norm(v.name): v for v in pool} | {D.norm(v.short): v for v in pool}
+                 | {D.norm(v.label()): v for v in pool})
         close = difflib.get_close_matches(n, list(names), n=2, cutoff=0.86)
         hits = [names[c] for c in close][:1]
     hits = list({v.cid: v for v in hits}.values())
@@ -224,11 +318,12 @@ def resolve_field(ident, phrase: str, collection: str | None = None) -> Var:
         if len(subj) == 1:
             hits = subj
     if len(hits) != 1:
-        opts = ", ".join(v.label() for v in (hits or pool)[:30])
-        raise AccessError(
-            (f"{phrase!r} could mean {opts}. Say which (or give the table)." if hits else
-             f"No variable called {phrase!r}" + (f" on {collection} records" if collection else "")
-             + f". Variables: {opts}."))
+        if hits:
+            raise AccessError(f"{phrase!r} could mean {_say(hits[:30])}. Say which, with one of these names "
+                              "exactly as written here.")
+        raise AccessError(f"No variable called {phrase!r}" + (f" on {collection} records" if collection else "")
+                          + f". The closest: {_say(_suggest(pool, n))}. Use one of these names exactly as "
+                          "written here, or say plainly that the dataset does not hold it.")
     return hits[0]
 
 
@@ -473,6 +568,40 @@ def _etl_stamp(dataset_id: str):
         return last.id if last else 0
     except Exception:  # noqa: BLE001
         return None
+
+
+def last_load(dataset_id: str) -> dict | None:
+    """When the dataset's data was last loaded into Chiron: the date Chiron's dataset home
+    shows as "Date of last import" (the start of its latest finished load) or, when no load
+    was ever marked finished, the latest load that loaded data all the same. None when
+    Chiron has no record of a load."""
+    try:
+        from chiron import models
+
+        done = (models.EtlLog.objects.filter(dataset=dataset_id, status=models.EtlLog.Status.ETL_COMPLETED)
+                .order_by("-start_date").first())
+        if done:
+            return {"date": done.start_date.date().isoformat(), "finished": True}
+        for log in models.EtlLog.objects.filter(dataset=dataset_id).order_by("-start_date")[:5]:
+            loaded = [d for pair in log.sourceetllog_set.values_list("load_end_date", "load_start_date")
+                      for d in pair if d]
+            if loaded:
+                return {"date": max(loaded).date().isoformat(), "finished": False}
+    except Exception:  # noqa: BLE001
+        return None
+    return None
+
+
+def last_load_words(dataset_id: str) -> str:
+    """The dataset's last load, for the model: what it says when asked how recent the data is."""
+    load = last_load(dataset_id)
+    if not load:
+        return ("Chiron has no record of when this dataset was loaded; if asked how recent the data is, say so "
+                "(the newest date in the data itself comes from a range of a date, such as visit start).")
+    return (f"Data last loaded into Chiron: {load['date']}"
+            + ("" if load["finished"] else " (Chiron's log shows that load as started but never marked finished)")
+            + ". This is the answer to when the data was last updated or loaded; it is the load date, not the "
+            "date of the newest record in the data (that comes from a range of a date, such as visit start).")
 
 
 def _contains(label: str, cand: str) -> bool:
@@ -1056,6 +1185,8 @@ def run(dataset: str, where: list | None = None, match: str = "all", start_from:
     ident = identity.resolve(dataset_id)
     identity.require_workspace(ident)
     identity.require_subject_level(ident)
+    require_variables(ident)
+    check_show(show)
     base, base_text = [], None
     report_note = None
     if start_from and _is_report_ref(start_from):
@@ -1185,7 +1316,7 @@ def _either(ident, S, clauses, base, out, matched, show) -> dict:
     so the count is exact inclusion-exclusion over Chiron's own counts of every overlap."""
     if len(clauses) > 4:
         raise AccessError("'any' across different variables works for up to 4 conditions.")
-    shown = set(show or {}) - {"count", "limit"}
+    shown = set(show or {}) - {"count", "limit", "which_records"}
     if shown - EITHER_SHOWS:
         raise AccessError("For 'either' patients across different variables Ask gives the count, a breakdown "
                           "by one or two variables, their records, a ranking or figure per patient "
@@ -1256,7 +1387,9 @@ def _either_breakdown(ident, S, combos: list, show: dict, total: int) -> dict:
     two = len(ids) == 2
     parts = []
     for sign, cd in combos:
-        bd = S.chiron_breakdown(ds, cd, ids, EITHER_GROUPS)
+        # every record of the patients in each overlap: only then is "has a record with this
+        # value" the same fact about a patient in every overlap, which inclusion-exclusion needs
+        bd = S.chiron_breakdown(ds, cd, ids, EITHER_GROUPS, "all")
         if bd.get("error"):
             raise AccessError(bd["error"])
         if bd.get("omitted_rows") or bd.get("omitted_cols"):
@@ -1313,8 +1446,9 @@ def _either_breakdown(ident, S, combos: list, show: dict, total: int) -> dict:
            "rows": [labels[k] for k in rows], "row_totals": [totals[k] for k in rows],
            "no_value": no_value,
            "note": ("Distinct patients meeting at least one of the conditions, exact: Chiron's breakdown of each "
-                    "condition and of each overlap, combined group by group (inclusion-exclusion). With a "
-                    "multi-value variable a patient can be in several groups.")}
+                    "condition and of each overlap, combined group by group (inclusion-exclusion). Every record "
+                    "of these patients is counted, not only the ones the conditions pick. With a multi-value "
+                    "variable a patient can be in several groups.")}
     if two:
         cols = sorted((c for c in col_totals if col_totals[c] > 0), key=lambda c: -col_totals[c])
         out.update(cols=[col_labels[c] for c in cols], col_totals=[col_totals[c] for c in cols],
@@ -1322,18 +1456,75 @@ def _either_breakdown(ident, S, combos: list, show: dict, total: int) -> dict:
     return out
 
 
+# The kinds of answer `show` asks for, in the order _show tries them, and what each may come
+# with. Anything else is refused with the list, never dropped: an unknown key, or a second
+# kind beside the first, used to be ignored, so a slip by the model silently answered
+# another question (seen with the CCHMC models, q40-q43).
+SHOW_KINDS = {
+    "breakdown": {"top", "which_records"},
+    "top": {"of", "which_records"},
+    "list": {"limit"},
+    "values": {"limit"},
+    "range": {"of", "stats"},
+    "stats": {"of", "range"},
+    "records": {"limit"},
+    "per_patient": set(),
+    "time_between": set(),
+    "over_time": set(),
+    "results": set(),
+    "report": set(),
+    "query_builder": {"name", "load_query"},
+    "load_query": {"name", "query_builder"},
+}
+SHOW_SPECS = {"results": {"columns", "sort"},
+              "report": {"name", "columns", "sort", "public", "description", "update", "new_name"}}
+
+
+def check_show(show) -> None:
+    """Refuse a `show` that names no kind of answer Ask knows, two at once, or a key the
+    kind it names does not take."""
+    if show in (None, {}):
+        return
+    if not isinstance(show, dict):
+        raise AccessError("show is an object, such as {'breakdown': ['gender']} or {'top': 5, 'of': 'condition'}.")
+    asked = [k for k in SHOW_KINDS if k in show and show[k] is not None and show[k] is not False]
+    kind = asked[0] if asked else None
+    allowed = {"count"} | ({kind} | SHOW_KINDS[kind] if kind else set())
+    other = [k for k in asked if k not in allowed]
+    if other:
+        raise AccessError(f"show asks for one kind of answer at a time; it has {kind!r} and "
+                          f"{', '.join(repr(k) for k in other)}. Make one call for each.")
+    unknown = sorted(str(k) for k in set(show) - allowed)
+    if unknown:
+        raise AccessError(f"show does not take {', '.join(repr(k) for k in unknown)}"
+                          + (f" with {kind!r} (it takes {', '.join(repr(k) for k in sorted(SHOW_KINDS[kind])) or 'nothing more'})"
+                             if kind else "")
+                          + ". " + SHOW_HELP)
+    spec = show.get(kind) if kind in SHOW_SPECS else None
+    if isinstance(spec, dict):
+        bad = sorted(str(k) for k in set(spec) - SHOW_SPECS[kind])
+        if bad:
+            raise AccessError(f"{kind} does not take {', '.join(repr(k) for k in bad)}; it takes "
+                              f"{', '.join(repr(k) for k in sorted(SHOW_SPECS[kind]))}.")
+    if show.get("which_records") is not None and D.norm(show["which_records"]) not in ("all", "matching", "auto"):
+        raise AccessError("which_records is 'all' (every record of these patients of that kind) or 'matching' (only "
+                          "the records the conditions in where pick).")
+
+
 def _show(ident, S, cd, show: dict, out: dict, notes: list) -> dict:
     ds = ident.dataset_id
+    check_show(show)
     if not show or show.get("count") and len(show) == 1:
         return out
+    which = D.norm(show.get("which_records") or "auto")
     if show.get("breakdown"):
         by = show["breakdown"] if isinstance(show["breakdown"], list) else [show["breakdown"]]
         ids = [_by_var(ident, b).cid for b in by]
-        out["breakdown"] = S.chiron_breakdown(ds, cd, ids, int(show.get("top") or 0))
+        out["breakdown"] = S.chiron_breakdown(ds, cd, ids, int(show.get("top") or 0), which)
     elif show.get("top"):
         of = show.get("of") or "condition"
         var = _by_var(ident, of)
-        out["top"] = S.chiron_breakdown(ds, cd, [var.cid], int(show["top"]))
+        out["top"] = S.chiron_breakdown(ds, cd, [var.cid], int(show["top"]), which)
     elif show.get("list") is not None:
         cols = show["list"] if isinstance(show["list"], list) else [show["list"]]
         columns = []
@@ -1431,16 +1622,19 @@ def _show(ident, S, cd, show: dict, out: dict, notes: list) -> dict:
             raise AccessError(f"Query builder not loaded: {r['error']}")
         out["query_builder"] = _written(S, ds, r)
     else:
-        raise AccessError("show is {'count': true}, {'breakdown': [...]}, {'top': N, 'of': 'condition'}, "
-                          "{'list': [fields], 'limit': N}, {'range': {'lab': 'HbA1c'}}, {'values': 'lab'}, "
-                          "{'records': {'of': {'lab': 'HbA1c'}}} (one row per record, dated), "
-                          "{'per_patient': {'of': {'lab': 'HbA1c'}, 'stat': 'count', 'n': 5}} (patients ranked "
-                          "by how many such records, or a sum/average per patient), "
-                          "{'time_between': {'from': ..., 'to': ...}} (per patient, days or years), "
-                          "{'over_time': {'of': {'condition': 'asthma'}}} (patients per year), "
-                          "{'results': {'columns': [...], 'sort': [...]}}, "
-                          "{'report': {'name': ..., 'columns': [...], 'public': false}} or {'query_builder': true}.")
+        raise AccessError(SHOW_HELP)
     return out
+
+
+SHOW_HELP = ("show is {'count': true}, {'breakdown': [...]}, {'top': N, 'of': 'condition'}, "
+             "{'list': [fields], 'limit': N}, {'range': {'lab': 'HbA1c'}}, {'values': 'lab'}, "
+             "{'records': {'of': {'lab': 'HbA1c'}}} (one row per record, dated), "
+             "{'per_patient': {'of': {'lab': 'HbA1c'}, 'stat': 'count', 'n': 5}} (patients ranked "
+             "by how many such records, or a sum/average per patient), "
+             "{'time_between': {'from': ..., 'to': ...}} (per patient, days or years), "
+             "{'over_time': {'of': {'condition': 'asthma'}}} (patients per year), "
+             "{'results': {'columns': [...], 'sort': [...]}}, "
+             "{'report': {'name': ..., 'columns': [...], 'public': false}} or {'query_builder': true}.")
 
 
 def _say_columns(written: dict, words: list[str], notes: list) -> None:
@@ -1641,7 +1835,10 @@ def _by_var(ident, phrase) -> Var:
 def _stats(ident, S, cd, show: dict) -> dict:
     """Smallest and largest recorded value: of a lab or vital (only its own results), or of a
     patient-level number, within the cohort."""
-    of = show.get("range") if show.get("range") is not None else show.get("of")
+    # what the range is of: {'range': 'income'}, {'stats': 'income'} or {'range': true, 'of': 'income'}
+    of = next((show[k] for k in ("range", "stats", "of") if isinstance(show.get(k), (str, dict))), None)
+    if of is None:
+        raise AccessError("Say what the range is of: {'range': 'income'} or {'range': {'lab': 'HbA1c'}}.")
     cu = identity.checked_chironuser(ident)
     prefilter = None
     if isinstance(of, dict):
@@ -1660,7 +1857,8 @@ def _stats(ident, S, cd, show: dict) -> dict:
     raw = _statistics(cu, var.concept, proc, copy.deepcopy(scope), prefilter) or {}
     st = raw.get("stats") or {}
     return {"variable": var.label(), "within": describe(ident, full),
-            "min": st.get("min"), "max": st.get("max"), "average": st.get("avg"),
+            "min": _plain_value(st.get("min")), "max": _plain_value(st.get("max")),
+            "average": _plain_value(st.get("avg")),
             "results": st.get("count_non_null"), "patients": st.get("unique_patients"),
             "results_without_a_value": raw.get("count_missing_values")}
 
@@ -2759,7 +2957,7 @@ def _statistics_statement(cu, concept, proc, cohort, prefilter: tuple | None = N
     own lab statistics do: a plain predicate on the name (Chiron's "prefilter"), with the
     cohort left as it is. A criteria set for the lab in the cohort gives the same rows but
     costs a second pass over every result, and a third when the cohort already names the lab."""
-    from sqlalchemy import distinct, func, select, tuple_
+    from sqlalchemy import Date, cast, distinct, func, select, tuple_
 
     from chiron.query_engine.postgres.sql_alchemy_queries.query_builder import SqlAlchemyQueryBuilder
 
@@ -2775,9 +2973,17 @@ def _statistics_statement(cu, concept, proc, cohort, prefilter: tuple | None = N
     col_table = info.get_sql_alchemy_table_for_concept(concept)
     coll_table = info.get_sql_alchemy_table_for_collection(concept.collection)
     subject = info.get_sql_alchemy_table_for_subject()
-    column = concept.get_display_processor(cu).sql_alchemy_map_in_query(getattr(col_table.c, concept.permanent_id))
+    stored = getattr(col_table.c, concept.permanent_id)
+    column = concept.get_display_processor(cu).sql_alchemy_map_in_query(stored)
     has, missing = column != None, column == None  # noqa: E711  (SQL "is not null" / "is null")
-    stmt = select(func.min(column), func.max(column), func.avg(column),
+    # A date shown as a date (not mapped to a year) has no SQL average: Postgres refuses
+    # avg(date), and the whole range failed with it ("function avg(date) does not exist").
+    # Its average is the middle date: the average of the dates as moments, as a date again.
+    if column is stored and KINDS.get(type(proc).__name__) == "date":
+        average = cast(func.to_timestamp(func.avg(func.extract("epoch", column))), Date)
+    else:
+        average = func.avg(column)
+    stmt = select(func.min(column), func.max(column), average,
                   func.count(distinct(tuple_(coll_table.c._id, column))).filter(has),
                   func.count(distinct(subject.c._id)).filter(has),
                   func.count(distinct(coll_table.c._id)).filter(missing),
@@ -2800,9 +3006,13 @@ def _aggregate_statistics(cu, concept, proc, cohort, prefilter: tuple | None = N
     stmt = _statistics_statement(cu, concept, proc, cohort, prefilter)
     with get_sql_alchemy_db_engine(cu.dataset).connect() as conn:
         lo, hi, avg, n, patients, missing, subjects_missing = conn.execute(stmt).one()
+    if isinstance(avg, (date, datetime)):
+        avg = avg.isoformat()  # a date's average is a date (see _statistics_statement)
+    elif avg is not None:
+        avg = helpers.round_sig_3(float(avg), round_whole_number=False)
     stats = {
         "stats": {"min": lo, "max": hi,
-                  "avg": helpers.round_sig_3(float(avg), round_whole_number=False) if avg is not None else None,
+                  "avg": avg,
                   "count_non_null": n, "unique_patients": patients},
         "count_missing_values": missing,
         "count_subjects_with_missing_values": subjects_missing,

@@ -483,6 +483,25 @@ def continuing() -> None:
               calls[-1]["cap"] == (None, True) and calls[-1]["shared"] is None, calls[-1])
         list(W.ask_stream("q", "other-ds", "ana", False, tid))
         check("[continue] a question for another dataset is not capped by this conversation", calls[-1]["shared"] is None)
+
+        # The owner's access was lowered since: an answer in it is above what they may read now.
+        real_gated = W.gated_turns
+        W.gated_turns = lambda entry, t, viewer: ([], 1 if viewer == "dana" else 0)
+        try:
+            check("[continue] while it holds an answer above the owner's access now, more access no longer continues it",
+                  W.THREADS.role(tid, "ana") == "reader")
+            people = {x["username"]: x for x in W.THREADS._people(W.THREADS.entry(tid), tid)}
+            check("[continue] and the owner's share box says why",
+                  not people["ana"]["can_continue"] and "higher access level" in people["ana"]["why"], people.get("ana"))
+            mine = {x["thread"]: x for x in W.THREADS.shared_with("ana")}
+            check("[continue] nor does the colleague's own list offer it", not mine[tid]["can_write"], mine.get(tid))
+            list(W.ask_stream("q", DS, "ana", False, tid))
+            check("[continue] their question is not capped to the owner's: it is not asked in the owner's conversation",
+                  calls[-1]["shared"] is None and calls[-1]["cap"] == (None, True), calls[-1])
+            check("[continue] someone with the owner's own access is left to the check before every question",
+                  W.THREADS.role(tid, "dora") == "writer")
+        finally:
+            W.gated_turns = real_gated
     finally:
         W._ask_stream = real
         W.THREADS._data.pop(tid, None)

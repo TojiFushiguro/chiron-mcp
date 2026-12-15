@@ -705,7 +705,7 @@ the model was still working, and suggests a narrower question rather than asking
 |---|---|
 | How many patients (any conditions, counts of records, timing between records) | `chiron_query` count |
 | Split by a category, the most common conditions or medications | `show={"breakdown"}`, `{"top"}` |
-| Lowest, highest, average of a lab or a number | `{"range"}` |
+| Lowest, highest, average of a lab, a number or a date (a date's average is a date) | `{"range"}` |
 | Which values exist (labs, units, visit types, payers) | `{"values"}` |
 | A list of patients with a few fields | `{"list"}` |
 | A patient's readings over time, visits, diagnoses, prescriptions, procedures, the latest or first result, a timeline, the age at each | `{"records"}` |
@@ -714,6 +714,19 @@ the model was still working, and suggests a narrower question rather than asking
 | Patients per year or month, new cases per year | `{"over_time"}` |
 | Patients with either of two things across different variables: the count, a breakdown, any of the three above | `match="any"` |
 | The Results tab, saved reports, the query builder | `{"results"}`, `{"report"}`, `{"query_builder"}` |
+
+`{"top"}` and `{"breakdown"}` count every record of the patients ("the most common conditions
+of women with obesity" ranks all their conditions, not obesity alone, which is what Chiron's own
+breakdown inside the group's filter gave). For another field of the very records `where` picks
+("the reasons of those emergency visits") they count those records only. `"which_records": "all"`
+or `"matching"` says which, and the reply's `records_counted` tells the model which was used.
+`show` asks for one kind of answer per call: a key it does not know, or a second kind beside
+the first, is refused with the list rather than ignored. A name Ask suggests for a variable
+("medication totalcost") is always accepted back, and a kind of record in front narrows the
+search ("procedure cost"). A dataset this account may use no variable of says so, with Chiron's
+reason, instead of "No variables.". The dataset brief the model gets says when the data was last
+loaded into Chiron (the dataset home's "Date of last import"), for "how recent is the data".
+`tests/genoquery_scan_fixes.py` checks these against SQL.
 
 Not available yet, and the model is told to say so in one sentence rather than improvise: a
 patient's second or third record of a kind (the time from the first visit to the second),
@@ -1191,6 +1204,13 @@ something, or gave only part of it (a phrase check on the answer at finish, no t
 `limited` in the row, the "Said it could not" tile on the page). A rising count is the early
 warning; the reports say what.
 
+**Query buttons on a reopened conversation.** An answer's Query button (its verified cohort and
+count) is kept in its trace (`post.load`), so a conversation opened again, on another browser
+too, gives its asker their buttons back; a click goes through `/load`, which checks the cohort
+again as the person clicking. Buttons stay with the person who asked: a colleague reading or
+continuing the conversation gets none for others' answers, as when the answer came. Answers
+given before buttons were kept say so once at the top of the conversation.
+
 **Sharing a conversation, continuing it, copying it, and a PDF of it.** The owner of a
 conversation can let colleagues read it ("Share" in the Ask top bar, by Chiron username or
 email; `POST /share {"thread", "with", "remove"?, "write"?}`). It appears in their sidebar
@@ -1214,7 +1234,11 @@ answers. A colleague with more access than the owner asks there at the owner's a
 the question's tools and in every check the server makes (`continue_cap`, the same cap a
 group chat uses), so the owner and everyone it is shared with can read every answer; the
 page says so in the conversation's header, and the owner's share box says why someone it
-is shared with cannot be let to continue it.
+is shared with cannot be let to continue it. While the conversation holds an answer its owner
+may no longer read (their access was lowered since), a colleague with other access than the
+owner's does not continue it (`may_continue`): their questions there would run at the owner's
+lowered access with those answers in the model's context. Their question starts a new
+conversation of their own instead.
 One person is answered at a time: a question while a colleague's answer is in flight is
 refused with their name, and the page shows who is being answered. Each turn says who asked
 it; its trace, its cost and its "Report a problem" stay with that person; the conversation's

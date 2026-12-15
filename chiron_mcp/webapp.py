@@ -484,7 +484,13 @@ row_totals, no_value); never add cells up yourself.
 What to show. These answer in the chat and change nothing in Chiron:
 - how many: the count (the default, no show needed)
 - split by, broken down by: show={"breakdown": ["gender", "ethnicity"]} (one or two)
-- most common: show={"top": 5, "of": "condition"} (or "medication", "procedure", "visit")
+- most common: show={"top": 5, "of": "condition"} (or "medication", "procedure", "visit"):
+  all these patients' records of that kind ("the conditions of women with obesity" are all
+  their conditions); for another field of the very records where picks ("the reasons of
+  those emergency visits") those records only. "which_records": "all" or "matching" says
+  which; records_counted in the reply says which was used
+- when the data was last updated or loaded: the date the dataset brief gives ("Data last
+  loaded into Chiron"); the newest record's date is a range of a date ("visit start")
 - a list of patients: show={"list": ["birthdate", "death date", "city"], "limit": 10}
 - lowest, highest or average of a lab or number: show={"range": {"lab": "HbA1c"}} or
   show={"range": "income"}
@@ -695,6 +701,7 @@ def dataset_brief(dataset_id: str, username: str, allow_superuser: bool) -> tupl
 
     from chiron import models
     from chiron_mcp import identity
+    from chiron_mcp import query as Q
 
     ident = identity.resolve(dataset_id, username=username, allow_superuser=allow_superuser)
     cu = identity.checked_chironuser(ident)
@@ -717,7 +724,7 @@ def dataset_brief(dataset_id: str, username: str, allow_superuser: bool) -> tupl
         by_coll.setdefault(coll, []).append(f"{oConcept.permanent_id} ({kind})")
         ids.append(oConcept.permanent_id)
 
-    lines = [f"Dataset {dataset_id}. Variables you may use, by collection:"]
+    lines = [f"Dataset {dataset_id}. {Q.last_load_words(dataset_id)}", "Variables you may use, by collection:"]
     for coll, items in by_coll.items():
         tag = "  [one row per patient]" if coll == root else ""
         lines.append(f"  {coll}{tag}: " + ", ".join(items))
@@ -740,8 +747,8 @@ def plain_brief(dataset_id: str, username: str, allow_superuser: bool) -> str:
     words = {"subject": "patients", "condition": "conditions", "medication": "medications",
              "procedure": "procedures", "encounter": "visits", "observation": "labs and vitals"}
     colls = sorted({v.collection for v in Q.catalogue(ident)}, key=lambda c: (c != "subject", c))
-    lines = [f"Dataset {ident.dataset.display_name or dataset_id} ({dataset_id}). What it records, in the "
-             "words to use with chiron_query:"]
+    lines = [f"Dataset {ident.dataset.display_name or dataset_id} ({dataset_id}). {Q.last_load_words(dataset_id)}",
+             "What it records, in the words to use with chiron_query:"]
     for coll in colls:
         vs = Q._vars(ident, coll)
         names = []
@@ -1218,6 +1225,27 @@ def continue_access(dataset: str | None, owner: str | None, other: str | None) -
     return True, ""
 
 
+def may_continue(entry: dict, tid: str | None, user: str, owner_held=None) -> tuple[bool, str]:
+    """continue_access for one conversation: also refused while the conversation holds an
+    answer its owner may not read now (their access was lowered since). A colleague with
+    more access would ask there at the owner's lowered access with those answers in the
+    model's context, and the owner could read what comes back. Checked only when the
+    colleague's access differs from the owner's: with the same access, the asker's own
+    check before every question (gated_turns) is the same check. `owner_held`: a function
+    giving how many answers the owner may not read, when the caller keeps it for several
+    people (reading them means reading every trace of the conversation)."""
+    dataset, owner = entry.get("dataset"), entry.get("user")
+    ok, why = continue_access(dataset, owner, user)
+    if not ok or not tid:
+        return ok, why
+    lo, do = access_of(dataset, owner)
+    lt, dt = access_of(dataset, user)
+    if (lt != lo or bool(dt) != bool(do)) and (owner_held() if owner_held else gated_turns(entry, tid, owner)[1]):
+        return False, ("some answers in it were given at a higher access level than yours now, and every question "
+                       "asked there would run at your access with those answers in the model's context")
+    return True, ""
+
+
 def continue_cap(entry: dict | None, username: str | None) -> dict | None:
     """For a colleague asking in someone else's conversation with more access than its
     owner: the owner's access, which that question runs at (identity.capped, and the
@@ -1292,6 +1320,9 @@ def gated_turns(entry: dict, tid: str, viewer: str) -> tuple[list[dict], int]:
         if may_view(level, details, viewer_level, viewer_details, rule, scope, viewer_scope):
             item = dict(t, access_level=level, details=bool(details), scope=scope)
             if by != viewer or t.get("copied"):
+                # a Query button stays its asker's, as it was when the answer came
+                item.pop("cohort", None)
+                item.pop("button_lost", None)
                 item["by"] = by
                 item["by_name"] = t.get("by_name") or display_name(by)
                 if not group:
@@ -1716,6 +1747,7 @@ class _CohortTracker:
                     "dataset_id": ds, "cohort_def": data["cohort_def"],
                     "concept_id": bd["by"][0].get("concept_id"), "rows": bd.get("rows") or [],
                     "totals": bd.get("row_totals") or [], "variants": bd.get("merged_variants") or {},
+                    "every": bool((bd.get("every_record") or [False])[0]),
                 }
             if data["cohort_def"]:
                 self.cohort = {"dataset_id": ds, "cohort_def": data["cohort_def"], "columns": []}
@@ -1755,6 +1787,7 @@ class _CohortTracker:
                     "concept_id": by[0], "rows": data.get("rows") or [],
                     "totals": data.get("row_totals") or [],
                     "variants": data.get("merged_variants") or {},
+                    "every": bool((data.get("every_record") or [False])[0]),
                 }
 
         if name not in self._COUNTED or not args.get("cohort_def"):
@@ -1875,7 +1908,10 @@ def subgroup_cohort(bd: dict, figure: int, username: str, allow_superuser: bool)
             if not field:
                 return None
             values = bd["variants"].get(label) or [label]
-            cohort_def = S._add_filter(ident, bd["cohort_def"], oConcept, values, field)
+            # a group counted over every record of the patients ("hypertension among women
+            # with obesity") is a record of its own, not the record the base filters pick
+            add = S._add_set if bd.get("every") else S._add_filter
+            cohort_def = add(ident, bd["cohort_def"], oConcept, values, field)
         except Exception:  # noqa: BLE001  no button is better than a wrong one
             return None
         return {"dataset_id": bd["dataset_id"], "cohort_def": cohort_def, "columns": []}
@@ -2057,7 +2093,7 @@ class _Threads:
         if t.get("user") == user:
             return "owner"
         if user in (t.get("writers") or []):
-            return "writer" if continue_access(t.get("dataset"), t.get("user"), user)[0] else "reader"
+            return "writer" if may_continue(t, tid, user)[0] else "reader"
         if user in (t.get("shared") or []):
             return "reader"
         return None
@@ -2126,20 +2162,27 @@ class _Threads:
                             self._save()
             out.append({"thread": tid, "dataset": t.get("dataset"), "title": t.get("title"),
                         "turns": int(t.get("turns") or 0), "last": t.get("last"), "first": t.get("first") or t.get("last"),
-                        "shared_with": self._people(t),
+                        "shared_with": self._people(t, tid),
                         "cloned_from": t.get("cloned_from"), "busy": self.busy(tid),
                         "expired": bool(THREAD_TTL_HOURS is not None
                                         and time.time() - (t.get("last") or 0) >= THREAD_TTL_HOURS * 3600)})
         return sorted(out, key=lambda x: -(x["last"] or 0))
 
     @staticmethod
-    def _people(t: dict) -> list[dict]:
+    def _people(t: dict, tid: str | None = None) -> list[dict]:
         """Who a conversation is shared with, whether each may continue it and, when not,
         why. ("identical" stays for a page loaded before can_continue existed.)"""
         writers = set(t.get("writers") or [])
         out = []
+        held: list[int] = []
+
+        def owner_held() -> int:
+            if not held:
+                held.append(gated_turns(t, tid, t.get("user"))[1])
+            return held[0]
+
         for u in (t.get("shared") or []):
-            ok, why = continue_access(t.get("dataset"), t.get("user"), u)
+            ok, why = may_continue(t, tid, u, owner_held)
             out.append({"username": u, "name": display_name(u), "write": u in writers,
                         "can_continue": ok, "why": why, "identical": ok})
         return out
@@ -2213,7 +2256,8 @@ class _Threads:
                     writers = [u for u in writers if u != username]
             t["shared"], t["writers"] = readers, writers
             self._save()
-            return self._people(t)
+            t = dict(t)
+        return self._people(t, tid)
 
     def shared_with(self, user: str, dataset: str | None = None) -> list[dict]:
         """Conversations other people shared with this person, newest first."""
@@ -2227,7 +2271,7 @@ class _Threads:
                 "turns": int(t.get("turns") or 0), "last": t.get("last"), "first": t.get("first") or t.get("last"),
                 "owner": t.get("user"), "owner_name": display_name(t.get("user")),
                 "write": user in (t.get("writers") or []),
-                "can_write": user in (t.get("writers") or []) and continue_access(t.get("dataset"), t.get("user"), user)[0],
+                "can_write": user in (t.get("writers") or []) and may_continue(t, tid, user)[0],
                 "capped_to": cap_words(continue_cap(t, user)),
                 "busy": self.busy(tid),
                 "expired": bool(THREAD_TTL_HOURS is not None
@@ -2665,6 +2709,10 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
                     if verified:
                         outcome["cohort"] = state
                         decision["offered"] = verified["subject_count"]
+                        # kept with the answer, so the button comes back when the conversation
+                        # is reopened (on another browser too); /load checks it again on a click
+                        trace.post("load", {k: verified.get(k) for k in
+                                            ("dataset_id", "cohort_def", "columns", "subject_count")})
                         yield "cohort", verified
                     else:
                         decision["reason"] = (
@@ -2734,7 +2782,10 @@ def ask_stream(
         # A colleague continuing someone's conversation with more access than its owner asks
         # at the owner's access, in their tools and in every check made here: the owner, and
         # everyone else it is shared with, can then read every answer in it.
-        cap = continue_cap(entry, username) if entry and entry.get("dataset") == dataset else None
+        # only for a question that continues it: a colleague who may not continue it now
+        # (may_continue) asks in a new conversation of their own, at their own access
+        cap = (continue_cap(entry, username)
+               if entry and entry.get("dataset") == dataset and THREADS.role(thread, username) == "writer" else None)
         if cap is None:
             yield from _ask_stream(question, dataset, username, allow_superuser, thread, model, source)
             return
@@ -3602,7 +3653,7 @@ class Handler(BaseHTTPRequestHandler):
                    # a colleague with more access than the owner asks here at the owner's access
                    "capped_to": cap_words(continue_cap(entry, who)) if role == "writer" else None}
             if role == "owner":
-                out["shared_with"] = THREADS._people(entry)
+                out["shared_with"] = THREADS._people(entry, tid)
             return self._json(out)
         dataset = (params.get("dataset") or [None])[0] or None
         shared = [t for t in THREADS.shared_with(who, dataset) if access_of(t["dataset"], who)[0]]
@@ -3924,7 +3975,7 @@ class Handler(BaseHTTPRequestHandler):
         if write is not None:
             write = bool(write)
         if write:
-            ok, why = continue_access(entry.get("dataset"), who, account.username)
+            ok, why = may_continue(entry, tid, account.username)
             if not ok:
                 return self._json({"error": f"{display_name(account.username)} cannot continue it: {why}. Someone "
                                             "can continue your conversation when their access covers yours: at "

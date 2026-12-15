@@ -732,8 +732,11 @@ def chiron_datasets(dataset_id: str | None = None) -> dict:
                 row["reason"] = str(exc)
                 out.append(row)
                 continue
+            from chiron_mcp import query as Q
+
             row.update(
                 accessible=True,
+                last_loaded=(Q.last_load(oDataset.unique_id) or {}).get("date"),
                 access_level=ident.access_level,
                 raw_access_level=ident.row_access_level,
                 can_view_workspace=ident.can_view_workspace,
@@ -1056,9 +1059,16 @@ def chiron_query(
     start_from: a group from an earlier answer ("g1") to narrow down, for follow-ups such
         as "how many of them...". Every reply names its group. Or a saved report:
         "report:<name>" or "report:latest".
-    show: what to return besides the count (default: just the count):
+    show: what to return besides the count (default: just the count), one kind per call:
           {"breakdown": ["gender", "ethnicity"]}      patients per group (one or two)
           {"top": 5, "of": "condition"}              most common conditions/medications
+                                                      of these patients, over all their
+                                                      records of that kind. A field of the
+                                                      very records `where` picks (the reason
+                                                      of those emergency visits) counts those
+                                                      records only; "which_records": "all" or
+                                                      "matching" says which (records_counted
+                                                      in the reply tells)
           {"list": ["birthdate", "death date", "city"], "limit": 10}   patient rows
           {"range": {"lab": "HbA1c"}}                 lowest and highest recorded value
           {"values": "lab"}                           the labs recorded (also "units",
@@ -1424,6 +1434,58 @@ def _value_counts(ident, cohort_def: list, oConcept) -> dict:
     return out
 
 
+def _value_counts_all(ident, cohort_def: list, oConcept) -> dict:
+    """{raw value: distinct patients} for one variable over EVERY record of the cohort's
+    patients, not only the records the cohort's own filters on that table pick.
+
+    Chiron's count (_value_counts) reads a table the cohort filters on through those very
+    filters, so "the most common conditions of women with obesity" came back as obesity
+    alone, and "the medications of metformin users" as metformin alone (genoquery, 8 Dec).
+    Here the patients are Chiron's, from its own builder (the cohort and the user's
+    permissions), and their records are read with the same builder for an empty cohort, so
+    the permission clause applies to them too."""
+    from sqlalchemy import distinct, func, select
+
+    from chiron.query_definition import Cohort
+    from chiron.query_engine.postgres.database import get_sql_alchemy_db_engine
+    from chiron.query_engine.postgres.sql_alchemy_queries.query_builder import SqlAlchemyQueryBuilder
+
+    _require_concept_viewable(ident, oConcept, "listed")
+    cu = identity.checked_chironuser(ident)
+    pb = SqlAlchemyQueryBuilder(cu, Cohort(cu, copy.deepcopy(cohort_def or [])))
+    psubject = pb.query_info.get_sql_alchemy_table_for_subject()
+    patients = pb.where_builder.modify_statement(
+        pb.from_builder.modify_statement(select(psubject.c._id).distinct())).correlate(None)
+    b = SqlAlchemyQueryBuilder(cu, Cohort(cu, []), target_collection=oConcept.collection)
+    info = b.query_info
+    column_table = info.get_sql_alchemy_table_for_concept(oConcept)
+    collection_table = info.get_sql_alchemy_table_for_collection(oConcept.collection)
+    subject = info.get_sql_alchemy_table_for_subject()
+    column = b._get_column(column_table, oConcept)
+    stmt = select(column, func.count(distinct(subject.c._subject_id)))
+    stmt = b.from_builder.modify_statement(stmt)
+    stmt = b.where_builder.modify_statement(stmt)
+    if oConcept.multivalue and column_table not in info.get_core_lookup_tables()[oConcept.collection.permanent_id]:
+        stmt = stmt.outerjoin(column_table, collection_table.c._id == column_table.c._collection_id)
+    stmt = stmt.where(column.isnot(None), subject.c._id.in_(patients)).group_by(column)
+    out = {}
+    with get_sql_alchemy_db_engine(cu.dataset).connect() as conn:
+        for value, n in conn.execute(stmt):
+            if value is None or str(value).strip() == "":
+                continue
+            out[value] = int(n or 0)
+    return out
+
+
+def _add_set(ident, cohort_def: list, oConcept, values: list[str], field: str) -> list:
+    """cohort_def AND (the patient has a record with the concept in values), as a criteria
+    set of its own: any record of that table, not the one the cohort's own filters pick
+    (_add_filter puts the filter in the first criteria set of the table, which makes it
+    the same record)."""
+    alone = _add_filter(ident, [], oConcept, values, field)
+    return copy.deepcopy(cohort_def or []) + [s for s in alone if s.get("collection_id") == oConcept.collection.permanent_id]
+
+
 def _groups(counts: dict, top: int) -> tuple[list[dict], int]:
     """Merge spelling variants ("F", "f", "Asthm") and keep the largest groups.
 
@@ -1459,19 +1521,21 @@ def _groups(counts: dict, top: int) -> tuple[list[dict], int]:
     return kept, max(0, len(ordered) - top)
 
 
-def _group_count(ident, cohort_def, oConcept, field, group, counts) -> int:
+def _group_count(ident, cohort_def, oConcept, field, group, counts, every: bool = False) -> int:
     """Exact distinct patients in cohort AND group.
 
     A single-variant group reads straight from the value counts, which are already
     distinct patients. A merged group runs a real count, because a patient recorded
     under two variants ("Asthma" and "ASTHMA") would be counted twice by adding them up.
+    every: the counts are over all the patients' records (_value_counts_all), and so is this.
     """
     if len(group["values"]) == 1:
         return counts.get(group["values"][0], 0)
-    return _count(ident, _add_filter(ident, cohort_def, oConcept, group["values"], field))
+    add = _add_set if every else _add_filter
+    return _count(ident, add(ident, cohort_def, oConcept, group["values"], field))
 
 
-def _no_value(ident, cohort_def, oConcept, field, counts, total) -> int | None:
+def _no_value(ident, cohort_def, oConcept, field, counts, total, every: bool = False) -> int | None:
     """Patients in the cohort with no recorded value for the variable.
 
     They fall in no group, which is why rows can add up to less than the cohort total
@@ -1482,7 +1546,50 @@ def _no_value(ident, cohort_def, oConcept, field, counts, total) -> int | None:
         return total
     if len(counts) > 500:
         return None
-    return total - _count(ident, _add_filter(ident, cohort_def, oConcept, list(counts), field))
+    add = _add_set if every else _add_filter
+    return total - _count(ident, add(ident, cohort_def, oConcept, list(counts), field))
+
+
+BREAKDOWN_RECORDS = ("auto", "all", "matching")
+
+
+def _every_record(base: list, dims: list, records: str) -> list[bool]:
+    """Per variable of a breakdown, whether to count over every record of the patients
+    (True) or, as Chiron does, over the records the cohort's own filters on that table pick
+    (False). 'auto' counts every record for a variable the cohort itself filters on, where
+    the matching records could only repeat the filter ("conditions of patients with
+    obesity"), and the matching records for another field of a filtered table ("the
+    reasons of their emergency visits"). Two variables of one table are counted alike."""
+    named = set(_cohort_concept_ids(base))
+    out = []
+    for c, _ in dims:
+        if c.collection.is_root_collection:
+            out.append(False)  # a patient's own field: the same either way
+        elif records == "all":
+            out.append(True)
+        elif records == "matching":
+            out.append(False)
+        else:
+            out.append(c.permanent_id in named)
+    for i, (c, _) in enumerate(dims):
+        for j, (c2, _) in enumerate(dims):
+            if i != j and c.collection == c2.collection and out[j]:
+                out[i] = True
+    return out
+
+
+def _records_counted(base: list, oConcept, every: bool) -> str | None:
+    """Which records a breakdown's figures count, when the cohort filters that table (and
+    so either reading is possible); None otherwise."""
+    coll = oConcept.collection
+    if coll.is_root_collection or not any(s.get("collection_id") == coll.permanent_id for s in base or []):
+        return None
+    kind = str(coll.name or coll.permanent_id).lower()
+    if every:
+        return (f"every {kind} record of these patients, not only the ones the conditions pick; "
+                "which_records='matching' counts only those")
+    return (f"only the {kind} records the conditions pick (each must match them); which_records='all' "
+            f"counts every {kind} record of these patients")
 
 
 @mcp.tool()
@@ -1491,6 +1598,7 @@ def chiron_breakdown(
     cohort_def: list,
     by: list[str],
     top: int = 0,
+    which_records: str = "auto",
 ) -> dict:
     """Break a cohort down by one or two variables: distinct patients in each group.
 
@@ -1501,6 +1609,12 @@ def chiron_breakdown(
     concept_ids of Category or Text variables, such as a gender, race or condition
     description. Spelling variants of a value are merged into one group, labelled with
     the most common spelling.
+
+    `which_records`, for a variable of a kind of record the cohort itself filters on: "all"
+    counts every such record of the patients ("the most common conditions of patients with
+    obesity"); "matching" only the records the cohort's filters pick ("the reasons of their
+    emergency visits"). "auto" (the default) is "all" for a variable the cohort filters on
+    itself and "matching" for another field of those records. records_counted says which.
 
     Every figure is distinct patients, computed with Chiron's own engine and the caller's
     permissions. With a multi-value variable a patient can fall in several groups, and
@@ -1520,6 +1634,10 @@ def chiron_breakdown(
 
         if not by or len(by) > 2:
             raise AccessError("Pass one or two concept_ids in `by`.")
+        which = str(which_records or "auto").strip().lower()
+        if which not in BREAKDOWN_RECORDS:
+            raise AccessError("which_records is 'all' (every record of the patients), 'matching' (only the records the "
+                              "cohort's own filters pick) or 'auto'.")
         base = _validated_cohort(ident, cohort_def or []).cohort_def
 
         dims = []
@@ -1547,12 +1665,17 @@ def chiron_breakdown(
 
         limit = top or (10 if len(dims) == 1 else 6)
         total = _count(ident, base)
+        every = _every_record(base, dims, which)
+
+        def counts_in(cd, i):
+            c = dims[i][0]
+            return _value_counts_all(ident, cd, c) if every[i] else _value_counts(ident, cd, c)
 
         (c1, f1) = dims[0]
-        counts1 = _value_counts(ident, base, c1)
+        counts1 = counts_in(base, 0)
         groups1, omitted1 = _groups(counts1, limit)
-        row_totals = [_group_count(ident, base, c1, f1, g, counts1) for g in groups1]
-        no_value = {c1.name: _no_value(ident, base, c1, f1, counts1, total)}
+        row_totals = [_group_count(ident, base, c1, f1, g, counts1, every[0]) for g in groups1]
+        no_value = {c1.name: _no_value(ident, base, c1, f1, counts1, total, every[0])}
 
         out: dict[str, Any] = {
             "dataset_id": dataset_id,
@@ -1574,24 +1697,29 @@ def chiron_breakdown(
 
         if len(dims) == 2:
             (c2, f2) = dims[1]
-            counts2 = _value_counts(ident, base, c2)
+            counts2 = counts_in(base, 1)
             groups2, omitted2 = _groups(counts2, limit)
-            no_value[c2.name] = _no_value(ident, base, c2, f2, counts2, total)
+            no_value[c2.name] = _no_value(ident, base, c2, f2, counts2, total, every[1])
             cells = []
             for g1 in groups1:
-                sub = _add_filter(ident, base, c1, g1["values"], f1)
-                sub_counts = _value_counts(ident, sub, c2)
-                cells.append([_group_count(ident, sub, c2, f2, g2, sub_counts)
+                sub = (_add_set if every[0] else _add_filter)(ident, base, c1, g1["values"], f1)
+                sub_counts = counts_in(sub, 1)
+                cells.append([_group_count(ident, sub, c2, f2, g2, sub_counts, every[1])
                               for g2 in groups2])
             out.update({
                 "cols": [g["label"] for g in groups2],
-                "col_totals": [_group_count(ident, base, c2, f2, g, counts2) for g in groups2],
+                "col_totals": [_group_count(ident, base, c2, f2, g, counts2, every[1]) for g in groups2],
                 "cells": cells,
                 "omitted_cols": omitted2,
             })
             for g in groups2:
                 if len(g["values"]) > 1:
                     out["merged_variants"][g["label"]] = g["values"]
+
+        counted = {c.name: w for (c, _), e in zip(dims, every) if (w := _records_counted(base, c, e))}
+        if counted:
+            out["records_counted"] = counted
+        out["every_record"] = every  # per variable of `by`, for a group's own cohort (_add_set)
 
         if aggregate_only:
             limit_n = chiron_settings.CHIRON_AGG_SUBJECT_COUNT_MIN_LIMIT
