@@ -38,5 +38,12 @@ handle_path /mcp/* {
 handle {
 	root * /srv/ui
 	try_files {path} /index.html
+	# The page itself is checked with the server every time (a quick 304 when it has
+	# not changed). Without this a browser may reuse its stored copy for days, also after
+	# the sign-in in front of Chiron has expired: the page's own files are then sent to
+	# the sign-in page, the browser blocks them, and the page stays blank. The files
+	# under /assets/ get a new name with every build, so they keep their caching.
+	@page not path /assets/*
+	header @page Cache-Control "no-cache"
 	file_server
 }
