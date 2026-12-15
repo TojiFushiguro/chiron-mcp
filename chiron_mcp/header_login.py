@@ -37,17 +37,34 @@ Settings (read from the environment by deploy/settings_custom.py):
     CHIRON_SSO_DEFAULT_DATASETS       comma-separated unique_ids; unset: every dataset
     CHIRON_SSO_LOGOUT_URL             where Chiron's logout sends the browser, so the
                                       gateway's session ends too; unset: the login page
+
+Two things keep the login page from being a dead end behind a gateway. Someone the
+gateway has signed in who lands on the login page (a link to it, the UI's Login button
+after a failed call, a page that needs a login) is sent on to where they were going: the
+page asks for a password they do not have. And signing out works by address
+(SignOutMiddleware): Chiron's UI signs a person out by going to an address, from its
+Logout button and after an hour without activity, and Django's own logout view has taken
+only a form's POST since Django 5.
 """
 
 from __future__ import annotations
 
 import sys
 
+from urllib.parse import urlsplit
+
 from django.conf import settings
+from django.contrib import auth
 from django.contrib.auth.backends import RemoteUserBackend
 from django.contrib.auth.middleware import RemoteUserMiddleware
+from django.http import HttpResponseRedirect
+from django.utils.http import url_has_allowed_host_and_scheme
 
 LEVELS = ("agg", "deid", "phi")
+# Where the project serves Django's own login and logout (django.contrib.auth.urls under
+# accounts/), as Django sees the path: the proxy has taken any prefix off by then.
+LOGIN_PATH = "/accounts/login"
+LOGOUT_PATH = "/accounts/logout"
 
 
 def header_key(name: str | None) -> str | None:
@@ -72,6 +89,33 @@ def meta(request, name: str) -> str:
     return (request.META.get(key) or "").strip() if key else ""
 
 
+def _path(request) -> str:
+    return (request.path_info or "/").rstrip("/") or "/"
+
+
+def signed_out_landing(request) -> bool:
+    """The page a person lands on right after signing out: the login page, told so."""
+    return _path(request) == LOGIN_PATH and request.GET.get("signed_out") == "1"
+
+
+def after_login(request) -> str:
+    """Where someone already signed in goes from the login page: the page they were on
+    their way to (`next`, when it is on this site and is not the login or logout page
+    itself), else the site's front page."""
+    home = str(getattr(settings, "LOGIN_REDIRECT_URL", "") or "/")
+    target = request.GET.get("next") or ""
+    if not target:
+        return home
+    try:
+        host = request.get_host()
+    except Exception:  # noqa: BLE001  (a Host this site does not answer to)
+        return home
+    if not url_has_allowed_host_and_scheme(target, allowed_hosts={host}, require_https=request.is_secure()):
+        return home
+    path = urlsplit(target).path.rstrip("/")
+    return home if path.endswith((LOGIN_PATH, LOGOUT_PATH)) else target
+
+
 class HeaderLoginMiddleware(RemoteUserMiddleware):
     """Logs in the person the sign-on header names. A request that carries the header
     is always that person: a session logged in as someone else is switched. A request
@@ -87,6 +131,15 @@ class HeaderLoginMiddleware(RemoteUserMiddleware):
     def header(self):  # type: ignore[override]
         return header_key(setting("CHIRON_SSO_USER_HEADER")) or "REMOTE_USER"
 
+    def __call__(self, request):
+        # Django's own __call__ drops what process_request returns; the redirect away from
+        # the login page (below) is such a return. Under an async server it is left to
+        # Django's own path, where that one redirect does not happen and nothing else changes.
+        if self.is_async:
+            return super().__call__(request)
+        response = self.process_request(request)
+        return response if response is not None else self.get_response(request)
+
     def process_request(self, request):
         if not setting("CHIRON_SSO_USER_HEADER"):
             return None
@@ -97,7 +150,37 @@ class HeaderLoginMiddleware(RemoteUserMiddleware):
             request.META[key] = value
         else:
             request.META.pop(key, None)
-        return super().process_request(request)
+        path = _path(request)
+        # Signing out, and the page that says so, are left alone: signing the person in
+        # again on those two requests would undo it before they had read the page.
+        if path == LOGOUT_PATH or signed_out_landing(request):
+            return None
+        out = super().process_request(request)
+        # The login page is no use to someone the gateway has signed in: it asks for a
+        # password they do not have. Send them on to where they were going.
+        if value and path == LOGIN_PATH and request.method in ("GET", "HEAD") and request.user.is_authenticated:
+            return HttpResponseRedirect(after_login(request))
+        return out
+
+
+class SignOutMiddleware:
+    """Signing out by address: a GET of the logout address ends the Chiron session and
+    goes to LOGOUT_REDIRECT_URL. Chiron's UI signs a person out by going to an address
+    (its Logout button, and after an hour without activity); Django's own logout view
+    answers "method not allowed" to that since Django 5. Only from this site's own pages
+    or an address typed in: the browser says where a request came from, and a page on
+    another site cannot sign someone out this way. Runs with or without header sign-on."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if request.method in ("GET", "HEAD") and _path(request) == LOGOUT_PATH:
+            came_from = (request.META.get("HTTP_SEC_FETCH_SITE") or "").strip().lower()
+            if came_from in ("", "same-origin", "none"):
+                auth.logout(request)
+            return HttpResponseRedirect(str(getattr(settings, "LOGOUT_REDIRECT_URL", "") or "/"))
+        return self.get_response(request)
 
 
 class HeaderLoginBackend(RemoteUserBackend):

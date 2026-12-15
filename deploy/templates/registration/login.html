@@ -13,22 +13,60 @@ back, for a site something else already guards, and admin's password is the demo
 
 {% block content %}
 <div class="row">
-	<div class="col-sm-5 p-5">
+	<div class="col-sm-6 p-5">
+		{% if CHIRON_SSO_ON %}
+		{% comment %}
+		Behind a sign-on gateway nobody has a password to type here. Someone the gateway has
+		signed in never sees this page (header_login sends them on); it shows after signing
+		out, and to a request from inside, which carries no sign-on header.
+		{% endcomment %}
+		{% if user.is_authenticated %}
+		<h2>You are signed in</h2>
+		<p class="text-muted">This site signs you in through your institution's sign-on. There is nothing to type here.</p>
+		{% elif CHIRON_SIGNED_OUT %}
+		<h2>You are signed out of Chiron</h2>
+		<p class="text-muted">That happens when you choose Logout, and after an hour without activity.
+		This site signs you in through your institution's sign-on, so opening it again signs you back in.
+		To sign out everywhere, close your browser.</p>
+		{% else %}
+		<h2>Sign in</h2>
+		<p class="text-muted">This site signs you in through your institution's sign-on. There is no password
+		to type: open the site and you arrive signed in.</p>
+		{% endif %}
+		<p><a class="btn btn-primary" href="{{ CHIRON_HOME_URL }}">Open Chiron</a></p>
+
+		<details class="mt-5"{% if form.errors %} open{% endif %}>
+			<summary class="text-muted">Administrator and test accounts</summary>
+			{% if form.errors %}
+			<div class="alert alert-danger mt-3" role="alert">That username and password did not match.</div>
+			{% endif %}
+			<form method="post" class="mt-3">
+				{% csrf_token %}
+				{% if next %}<input type="hidden" name="next" value="{{ next }}" />{% endif %}
+				<div class="mb-2">
+					<label for="id_username" class="form-label">Username</label>
+					<input type="text" name="username" id="id_username" class="form-control" autocomplete="username" required>
+				</div>
+				<div class="mb-3">
+					<label for="id_password" class="form-label">Password</label>
+					<input type="password" name="password" id="id_password" class="form-control" autocomplete="current-password" required>
+				</div>
+				<button class="btn btn-secondary">Sign in</button>
+			</form>
+		</details>
+		{% else %}
 		<h2>Login</h2>
 
+		{% if CHIRON_SIGNED_OUT and not form.errors %}
+		<div class="alert alert-secondary" role="alert">You are signed out.</div>
+		{% endif %}
 		{% if form.errors %}
 		<div class="alert alert-danger" role="alert">That username and password did not match.</div>
 		{% endif %}
 
-		{% if CHIRON_SSO_ON %}
-		<p class="text-muted">This site signs you in through its sign-on gateway: open the
-		site's address and you arrive signed in. The form below is for the administrator
-		and for test accounts.</p>
-		{% else %}
 		<p class="text-muted">Synthetic demo data. Try it with one of the demo accounts:</p>
-		{% endif %}
 
-		{% if CHIRON_ADMIN_BUTTON and not CHIRON_SSO_ON %}
+		{% if CHIRON_ADMIN_BUTTON %}
 		<form method="post">
 			{% csrf_token %}
 			<input type="hidden" name="username" value="admin" />
@@ -40,7 +78,6 @@ back, for a site something else already guards, and admin's password is the demo
 		</form>
 		<br>
 		{% endif %}
-		{% if not CHIRON_SSO_ON %}
 		<form method="post">
 			{% csrf_token %}
 			<input type="hidden" name="username" value="demouser" />
@@ -62,7 +99,6 @@ back, for a site something else already guards, and admin's password is the demo
 		</form>
 
 		<hr class="my-4">
-		{% endif %}
 
 		<h5>Other accounts</h5>
 		<form method="post">
@@ -78,6 +114,7 @@ back, for a site something else already guards, and admin's password is the demo
 			</div>
 			<button class="btn btn-secondary">Sign in</button>
 		</form>
+		{% endif %}
 	</div>
 </div>
 {% endblock %}

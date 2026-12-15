@@ -1,6 +1,8 @@
 """Sign-on by request header (chiron_mcp/header_login.py): the person a gateway names in
 a header is logged into Django, created on first sight with names and email and no
-rights, kept in step with the header, and left alone when the setting is off.
+rights, kept in step with the header, and left alone when the setting is off. The login
+page is never a dead end for someone the gateway signed in, and signing out by address
+works (the UI's Logout button and its idle timer).
 
 Offline: a throwaway Django with auth and sessions in memory, no Chiron, no server.
 
@@ -37,6 +39,9 @@ settings.configure(
     CHIRON_SSO_EMAIL_HEADER="OBLIX_EMAIL",
     CHIRON_SSO_STRIP_DOMAIN="",
     CHIRON_SSO_DEFAULT_ACCESS="agg",
+    ALLOWED_HOSTS=["testserver"],
+    LOGIN_REDIRECT_URL="/app/chiron/",
+    LOGOUT_REDIRECT_URL="/app/chiron/accounts/login/?signed_out=1",
     USE_TZ=True,
 )
 django.setup()
@@ -140,6 +145,89 @@ check("without Chiron's models the default access step grants nothing and says s
       H.grant_default_access(User.objects.get(username="abc1de")) == "")
 settings.CHIRON_SSO_DEFAULT_ACCESS = "none"
 check("CHIRON_SSO_DEFAULT_ACCESS=none grants nothing", H.grant_default_access(User.objects.get(username="abc1de")) == "")
+
+settings.CHIRON_SSO_DEFAULT_ACCESS = "agg"
+
+
+# --- the login page, and signing out ---------------------------------------------------
+def visit(path: str, headers: dict | None = None, session_key: str | None = None, method: str = "GET"):
+    """One request through the middlewares in the deployment's order: session, Django's
+    authentication, the header login, signing out by address. Returns the request and the
+    response a middleware gave, if one did (None: the request went on to the view)."""
+    meta = {f"HTTP_{k.upper().replace('-', '_')}": v for k, v in (headers or {}).items()}
+    req = getattr(RequestFactory(), method.lower())(path, **meta)
+    if session_key:
+        req.COOKIES[settings.SESSION_COOKIE_NAME] = session_key
+    noop = lambda r: None  # noqa: E731
+    SessionMiddleware(noop).process_request(req)
+    AuthenticationMiddleware(noop).process_request(req)
+    # called the way Django calls them (not process_request by hand: Django's remote-user
+    # middleware drops what that returns unless the subclass says otherwise)
+    resp = H.HeaderLoginMiddleware(lambda r: H.SignOutMiddleware(noop)(r))(req)
+    if req.session.modified and not req.session.is_empty():   # as Django's session middleware saves
+        req.session.save()
+    return req, resp
+
+
+def where(resp):
+    return resp["Location"] if resp is not None and resp.status_code in (301, 302) else None
+
+
+who = {"OBLIX_UID": "abc1de"}
+req, resp = visit("/accounts/login/", who)
+check("someone the gateway signed in who opens the login page is sent to the site's front page",
+      where(resp) == "/app/chiron/" and req.user.is_authenticated, where(resp))
+req, resp = visit("/accounts/login/?next=/app/chiron/backend/etl_logs", who)
+check("or on to the page they were going to", where(resp) == "/app/chiron/backend/etl_logs", where(resp))
+for bad in ("https://elsewhere.example/steal", "//elsewhere.example/x", "/app/chiron/accounts/login/", "/app/chiron/accounts/logout/"):
+    req, resp = visit("/accounts/login/?next=" + bad, who)
+    check(f"never to another site, nor back to the login or logout page ({bad})", where(resp) == "/app/chiron/", where(resp))
+req, resp = visit("/accounts/login/", who, method="POST")
+check("a form sent to the login page still reaches the view (administrator, test accounts)", resp is None)
+req, resp = visit("/accounts/login/")
+check("a request from inside, with no header, gets the login page as before", resp is None and not req.user.is_authenticated)
+req, resp = visit("/api/v2/auth/", who)
+check("every other page is untouched: signed in, no redirect", resp is None and req.user.username == "abc1de")
+
+req, _ = visit("/api/v2/auth/", who)
+key = req.session.session_key
+req, resp = visit("/accounts/logout/", who, key, method="GET")
+check("signing out by address ends the Chiron session and goes to the page that says so",
+      where(resp) == "/app/chiron/accounts/login/?signed_out=1" and not req.user.is_authenticated, (where(resp), req.user.is_authenticated))
+req, _ = visit("/api/v2/auth/", session_key=key)
+check("the old session no longer signs anyone in", not req.user.is_authenticated)
+req, resp = visit("/accounts/login/?signed_out=1", who)
+check("the page that says so does not sign the person in again, and stays put",
+      resp is None and not req.user.is_authenticated, (resp, req.user.is_authenticated))
+req, resp = visit("/api/v2/auth/", who)
+check("opening the site again does", req.user.is_authenticated and req.user.username == "abc1de")
+
+req, _ = visit("/api/v2/auth/", who)
+key = req.session.session_key
+req, resp = visit("/accounts/logout/", {"Sec-Fetch-Site": "cross-site"}, key)
+check("a page on another site cannot sign someone out", where(resp) is not None and req.user.is_authenticated)
+req, resp = visit("/accounts/logout/", {"Sec-Fetch-Site": "same-site"}, key)
+check("nor one on a neighbouring address", req.user.is_authenticated)
+req, resp = visit("/accounts/logout", {"Sec-Fetch-Site": "same-origin"}, key)
+check("the site's own page can, with or without the last slash", not req.user.is_authenticated and where(resp) is not None)
+req, resp = visit("/accounts/logout/", who, method="POST")
+check("a form's logout still reaches Django's own view", resp is None)
+
+settings.CHIRON_SSO_USER_HEADER = ""
+req, resp = visit("/accounts/login/", who)
+check("with header sign-on off the login page is the login page", resp is None and not req.user.is_authenticated)
+admin = User.objects.create_user("admin", password="x")
+from django.contrib.auth import login as _login  # noqa: E402
+
+req, _ = visit("/")
+req.user = admin
+_login(req, admin, backend="django.contrib.auth.backends.ModelBackend")
+req.session.save()
+key = req.session.session_key
+req, resp = visit("/accounts/logout/", session_key=key)
+check("and signing out by address works there too (the demo's own accounts)",
+      not req.user.is_authenticated and where(resp) == "/app/chiron/accounts/login/?signed_out=1", where(resp))
+settings.CHIRON_SSO_USER_HEADER = "OBLIX_UID"
 
 print()
 print("ALL PASS" if not fails else f"{len(fails)} FAILED: {fails}")

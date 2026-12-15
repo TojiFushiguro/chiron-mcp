@@ -47,12 +47,15 @@ CSRF_TRUSTED_ORIGINS = [f"{_public.scheme}://{_public.netloc}"]
 # FORCE_SCRIPT_NAME puts it back on every URL Django builds, and the settings that hold
 # plain paths are prefixed here because Django leaves those as written.
 BASE_PATH = "/" + os.environ.get("CHIRON_BASE_PATH", "").strip().strip("/")
+_prefix = "" if BASE_PATH == "/" else BASE_PATH
 if BASE_PATH != "/":
     FORCE_SCRIPT_NAME = BASE_PATH
     STATIC_URL = f"{BASE_PATH}/static/"
-    LOGIN_URL = f"{BASE_PATH}/accounts/login/"
-    LOGIN_REDIRECT_URL = f"{BASE_PATH}/"
-    LOGOUT_REDIRECT_URL = f"{BASE_PATH}/accounts/login/"
+LOGIN_URL = f"{_prefix}/accounts/login/"
+LOGIN_REDIRECT_URL = f"{_prefix}/"
+# Signing out lands on the login page, which then says so. The UI's Logout button and its
+# idle timer go to <prefix>/accounts/logout/ (chiron_mcp.header_login.SignOutMiddleware).
+LOGOUT_REDIRECT_URL = f"{_prefix}/accounts/login/?signed_out=1"
 
 # TLS ends at the proxy (or at Cloudflare in front of it), which says so in
 # X-Forwarded-Proto.
@@ -93,7 +96,8 @@ CHIRON_SSO_LOGOUT_URL = os.environ.get("CHIRON_SSO_LOGOUT_URL", "").strip()
 
 def deploy_globals(request):
     """Context processor: what the deployment's own templates need to know."""
-    return {"CHIRON_ADMIN_BUTTON": CHIRON_ADMIN_BUTTON, "CHIRON_SSO_ON": bool(CHIRON_SSO_USER_HEADER)}
+    return {"CHIRON_ADMIN_BUTTON": CHIRON_ADMIN_BUTTON, "CHIRON_SSO_ON": bool(CHIRON_SSO_USER_HEADER),
+            "CHIRON_HOME_URL": LOGIN_REDIRECT_URL, "CHIRON_SIGNED_OUT": request.GET.get("signed_out") == "1"}
 
 
 _parent = _sys.modules.get(__name__.rpartition(".")[0] + ".settings")
@@ -105,23 +109,28 @@ if _parent is not None and getattr(_parent, "TEMPLATES", None):
     if __name__ + ".deploy_globals" not in _processors:
         _processors.append(__name__ + ".deploy_globals")
 
-if CHIRON_SSO_USER_HEADER and _parent is not None:
-    # The header login runs right after Django's own authentication middleware, and its
-    # backend comes first so a header signs the person in; the password backend stays,
-    # for admin and for the test accounts. Chiron's logout then goes to the gateway's
-    # logout, if one is given, so the gateway's session ends with Django's.
+if _parent is not None:
+    # Signing out by address (the UI's Logout button and its idle timer) runs right after
+    # Django's own authentication middleware, with or without header sign-on.
     _mw = list(getattr(_parent, "MIDDLEWARE", []))
     _auth = "django.contrib.auth.middleware.AuthenticationMiddleware"
-    if "chiron_mcp.header_login.HeaderLoginMiddleware" not in _mw:
-        _mw.insert(_mw.index(_auth) + 1 if _auth in _mw else len(_mw),
-                   "chiron_mcp.header_login.HeaderLoginMiddleware")
+    _at = _mw.index(_auth) + 1 if _auth in _mw else len(_mw)
+    if "chiron_mcp.header_login.SignOutMiddleware" not in _mw:
+        _mw.insert(_at, "chiron_mcp.header_login.SignOutMiddleware")
+    # The header login comes before it, and its backend comes first so a header signs the
+    # person in; the password backend stays, for admin and for the test accounts.
+    # Chiron's logout then goes to the gateway's logout, if one is given, so the
+    # gateway's session ends with Django's.
+    if CHIRON_SSO_USER_HEADER:
+        if "chiron_mcp.header_login.HeaderLoginMiddleware" not in _mw:
+            _mw.insert(_at, "chiron_mcp.header_login.HeaderLoginMiddleware")
+        AUTHENTICATION_BACKENDS = [
+            "chiron_mcp.header_login.HeaderLoginBackend",
+            "django.contrib.auth.backends.ModelBackend",
+        ]
+        if CHIRON_SSO_LOGOUT_URL:
+            LOGOUT_REDIRECT_URL = CHIRON_SSO_LOGOUT_URL
     MIDDLEWARE = _mw
-    AUTHENTICATION_BACKENDS = [
-        "chiron_mcp.header_login.HeaderLoginBackend",
-        "django.contrib.auth.backends.ModelBackend",
-    ]
-    if CHIRON_SSO_LOGOUT_URL:
-        LOGOUT_REDIRECT_URL = CHIRON_SSO_LOGOUT_URL
 
 CHIRON_SITE_TITLE = os.environ.get("CHIRON_SITE_TITLE", "Chiron")
 CHIRON_INFOBAR = os.environ.get("CHIRON_INFOBAR", "Synthetic demo data only")

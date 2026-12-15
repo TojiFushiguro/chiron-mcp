@@ -301,8 +301,13 @@ In this order:
    logged into Chiron as themselves on their first request. The account is made on first
    sight, with names and email from the headers and no rights, and gets the default
    access on each dataset; an administrator raises individuals to de-identified or full
-   access in Chiron's admin (Chiron users) or with `scripts/grant_access.py`. The login
-   page keeps only the password form, for `admin` and for test accounts. A request that
+   access in Chiron's admin (Chiron users) or with `scripts/grant_access.py`. Nobody
+   behind the gateway has a password, so the login page sends a signed-in person on to
+   the site (or to the page they were going to) instead of asking for one; its password
+   form, for `admin` and for test accounts, shows only to a request from inside. Logout
+   in the UI, and the UI's hour without activity, end the Chiron session and land on a
+   page that says so, with a button back in (or on the gateway's logout, with
+   `SSO_LOGOUT_URL`). A request that
    carries the header is always that person, so behind the gateway nobody can stay
    signed in as a different account (the password form is of no use there); a request
    without the header is left as it is, since the gateway adds it to everything it lets

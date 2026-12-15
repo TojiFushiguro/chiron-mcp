@@ -66,6 +66,11 @@ export const overrideConfig = {
     // at /accounts/login/. Without this, the LOGIN button goes nowhere and every API
     // call 403s, which the UI reports as "Could not load the page".
     loginLink: `${BASE}/accounts/login/`,
+    // Chiron's default is "/sso/?logout", its own sites' sign-on. Here that is a page
+    // that does not exist, and the UI goes there from its Logout button and after an
+    // hour without activity. The deployment's Django signs out at this address
+    // (chiron_mcp/header_login.py, SignOutMiddleware) and then says so.
+    logoutLink: `${BASE}/accounts/logout/`,
     logo: `${BASE}/vite.svg`,
     nav: [
       { label: "Dataset Home", link: "/dataset", icon: <HomeIcon /> },
