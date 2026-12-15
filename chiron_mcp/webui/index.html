@@ -881,10 +881,17 @@
   .popover.members .who-col b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .popover.members .who-col small { color: var(--muted); font-size: 11.5px; }
   .popover.members .who-col .tag { color: #8a5300; font-weight: 500; }
+  /* Menus in the panels: Ask's own arrow, as on the model menu, inside the box with room
+     to its right (the browser's own sat against the right edge). */
   .popover select, .gdlg select {
-    font: inherit; font-size: 12.5px; height: 28px; padding: 0 6px; border: 1px solid var(--line); border-radius: 8px;
-    background: var(--bg); color: var(--ink-2);
+    font: inherit; font-size: 12.5px; height: 28px; padding: 0 28px 0 10px; border: 1px solid var(--line); border-radius: 8px;
+    color: var(--ink-2); cursor: pointer; appearance: none; -webkit-appearance: none;
+    background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%236b7780' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 10px center / 14px 14px;
+    text-overflow: ellipsis;
   }
+  .popover select:hover, .gdlg select:hover { border-color: #cfd6db; }
+  .popover select:focus-visible, .gdlg select:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+  .popover select:disabled, .gdlg select:disabled { opacity: .6; cursor: default; }
   .popover.members .people li > span.who-col { flex: 1; white-space: normal; overflow: visible; }
   .popover.members .people li > span.role-txt { flex: none; }
   .popover .role-txt { font-size: 12px; color: var(--ink-2); border: 1px solid var(--line); border-radius: 8px; padding: 2px 8px; white-space: nowrap; }
@@ -899,6 +906,46 @@
   .popover .gsec .tickrow input { height: auto; flex: none; margin-top: 3px; }
   .popover .confirm-row { display: flex; flex-direction: column; gap: 8px; background: var(--danger-bg); border: 1px solid var(--danger-line); border-radius: 10px; padding: 8px 10px; color: var(--danger); font-size: 12.5px; }
   .popover .confirm-row .row { justify-content: flex-end; }
+  /* The members panel on one grid: avatar, name, role (a menu, or the role as plain text in
+     the same column), remove. Every control is 32px high, so names, menus and buttons line
+     up row by row; the group's settings are a section of their own, and Delete or Leave
+     sits at the foot with a line saying what it does. */
+  .popover.members { padding: 16px; }
+  .popover.members h3 { margin: 0; font-size: 14px; }
+  .popover.members > p { margin: 2px 0 0; }
+  .popover.members .sec-label {
+    display: block; margin: 14px 0 0; font-size: 11px; font-weight: 500; letter-spacing: .06em;
+    text-transform: uppercase; color: #5f6b73;
+  }
+  .popover.members .gsec > .sec-label { margin: 0 0 2px; font-size: 11px; color: #5f6b73; }
+  .popover.members .people { margin: 6px 0 0; gap: 0; }
+  .popover.members .people li {
+    display: grid; grid-template-columns: 28px minmax(0, 1fr) 104px 32px; gap: 10px; align-items: center;
+    padding: 8px 0; border-top: 1px solid var(--line-2);
+  }
+  .popover.members .people li:first-child { border-top: 0; }
+  .popover.members .people li .av { width: 28px; height: 28px; font-size: 12px; }
+  .popover.members .people li > span.who-col { overflow: hidden; }
+  .popover.members .who-col b { display: block; }
+  .popover.members .who-col small { font-size: 12px; }
+  .popover.members .you-tag {
+    font-size: 11px; font-weight: 500; color: var(--accent-strong); background: var(--accent-soft);
+    border-radius: 999px; padding: 1px 7px; margin-left: 6px;
+  }
+  .popover.members .people li > span.role-txt { border: 0; border-radius: 0; padding: 0 0 0 9px; font-size: 13px; color: var(--ink-2); }
+  .popover.members select, .popover.members input { height: 32px; border-radius: 8px; font-size: 13px; }
+  .popover.members select { width: 104px; color: var(--ink); }
+  .popover.members select.grow { flex: 1; width: auto; min-width: 0; }
+  .popover.members .row { gap: 6px; }
+  .popover.members .row .mini-btn { height: 32px; border-radius: 8px; font-size: 13px; padding: 0 14px; flex: none; }
+  .popover.members .row .mini-btn.wide { width: 96px; padding: 0; }
+  .popover.members .x-btn { width: 32px; height: 32px; border-radius: 8px; color: var(--muted); }
+  .popover.members .gsec { margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); gap: 6px; }
+  .popover.members .gsec > label:not(.sec-label) { margin-top: 6px; }
+  .popover.members .gsec.end { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
+  .popover.members .gsec.end > span { font-size: 12px; color: var(--muted); }
+  .popover.members .gsec.end .mini-btn { height: 32px; border-radius: 8px; font-size: 13px; font-weight: 500; flex: none; padding: 0 12px; }
+  .popover.members .foot { margin: 14px 0 0; font-size: 11.5px; }
   /* the New group chat window */
   .modal-scrim {
     position: fixed; inset: 0; z-index: 50; background: rgba(16, 24, 32, .36); display: grid; place-items: center;
@@ -933,6 +980,7 @@
   .gdlg .addrow { display: flex; gap: 6px; }
   .gdlg .addrow input { flex: 1; min-width: 0; }
   .gdlg .addrow select { height: 36px; border-radius: 10px; }
+  .gdlg .addrow .mini-btn { height: 36px; border-radius: 10px; flex: none; }
   .gdlg .ppl { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
   .gdlg .ppl li { display: flex; align-items: center; gap: 10px; border: 1px solid var(--line); border-radius: 10px; padding: 7px 8px 7px 11px; }
   .gdlg .ppl .who-col { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 13.5px; }
@@ -1874,13 +1922,16 @@ function renderMembers(msg, bad) {
   pop.hidden = false;
   $('members-btn').setAttribute('aria-expanded', 'true');
   pop.appendChild(el('h3', null, 'Members · ' + people.length));
-  pop.appendChild(el('p', null, 'Every answer here is ' + levelWords(g.level) + (g.names ? '' : ', with no names')
-    + ', whoever asks. Access is checked against Chiron every time someone opens the group and before every question.'));
+  pop.appendChild(el('p', null, 'Every answer here is ' + levelWords(g.level) + (g.names ? '' : ', with no names') + ', whoever asks.'));
+  pop.appendChild(el('div', 'sec-label', 'People'));
   const list = el('ul', 'people');
   people.forEach(p => {
     const li = el('li');
+    li.appendChild(avatar(p.username, p.name || p.username));
     const col = el('span', 'who-col');
-    col.appendChild(el('b', null, (p.name || p.username) + (p.you ? ' (you)' : '')));
+    const nameLine = el('b', null, p.name || p.username);
+    if (p.you) nameLine.appendChild(el('span', 'you-tag', 'you'));
+    col.appendChild(nameLine);
     if (p.level !== undefined) {
       const sm = el('small', null, p.level ? (LEVEL_WORD[p.level] || p.level) : 'No access');
       if (!p.can_read) { sm.appendChild(document.createTextNode(' · ')); sm.appendChild(el('span', 'tag', 'no access now')); }
@@ -1901,19 +1952,21 @@ function renderMembers(msg, bad) {
         () => (p.name || p.username) + ' is no longer in the group.'); };
       li.append(sel, rm);
     } else {
-      li.appendChild(el('span', 'role-txt', ROLE_WORD[p.role] || p.role));
+      // the role as plain text, in the role column (not drawn as a button: it cannot be clicked)
+      li.append(el('span', 'role-txt', ROLE_WORD[p.role] || p.role), el('span'));
     }
     list.appendChild(li);
   });
   pop.appendChild(list);
   if (manage && people.length < GROUP_MAX) {
     const sec = el('div', 'gsec');
-    sec.appendChild(el('label', null, 'Add someone'));
+    const addLabel = el('label', 'sec-label', 'Add someone'); addLabel.htmlFor = 'members-add';
+    sec.appendChild(addLabel);
     const row = el('div', 'row');
-    const input = el('input'); input.type = 'text'; input.placeholder = 'Chiron username or email'; input.setAttribute('aria-label', 'Chiron username or email');
+    const input = el('input'); input.type = 'text'; input.id = 'members-add'; input.placeholder = 'Chiron username or email';
     const role = el('select'); role.setAttribute('aria-label', 'Their role');
     ['member', 'admin', 'viewer'].forEach(r => { const o = el('option', null, ROLE_WORD[r]); o.value = r; role.appendChild(o); });
-    const add = el('button', 'mini-btn', 'Add'); add.type = 'button';
+    const add = el('button', 'mini-btn primary', 'Add'); add.type = 'button';
     const go = () => { const who = input.value.trim(); if (!who) return; add.disabled = true;
       membersChange(chat, 'add', { who, role: role.value }, r => r.note || ('Added ' + who + '.')); };
     add.onclick = go;
@@ -1924,10 +1977,12 @@ function renderMembers(msg, bad) {
   }
   if (mine === 'owner') {
     const sec = el('div', 'gsec');
-    sec.appendChild(el('label', null, 'Name'));
+    sec.appendChild(el('div', 'sec-label', 'Group settings'));
+    const nameLabel = el('label', null, 'Name'); nameLabel.htmlFor = 'members-name';
+    sec.appendChild(nameLabel);
     const row = el('div', 'row');
-    const name = el('input'); name.type = 'text'; name.value = chat.title; name.maxLength = 120; name.setAttribute('aria-label', 'The group\'s name');
-    const saveName = el('button', 'mini-btn', 'Rename'); saveName.type = 'button';
+    const name = el('input'); name.type = 'text'; name.id = 'members-name'; name.value = chat.title; name.maxLength = 120;
+    const saveName = el('button', 'mini-btn wide', 'Rename'); saveName.type = 'button';
     saveName.onclick = () => { const v = name.value.trim(); if (!v) return; saveName.disabled = true;
       membersChange(chat, 'rename', { name: v }, r => { chat.title = titleFor(r.title || v); $('chat-title').textContent = chat.title; renderSidebar(); return 'Renamed.'; }); };
     row.append(name, saveName);
@@ -1942,26 +1997,32 @@ function renderMembers(msg, bad) {
     }
     const heirs = people.filter(p => !p.you && p.role !== 'viewer' && p.can_ask);
     if (heirs.length) {
-      sec.appendChild(el('label', null, 'Hand over ownership'));
+      const heirLabel = el('label', null, 'Hand over ownership'); heirLabel.htmlFor = 'members-heir';
+      sec.appendChild(heirLabel);
       const hrow = el('div', 'row');
-      const who = el('select'); who.setAttribute('aria-label', 'The new owner');
+      const who = el('select', 'grow'); who.id = 'members-heir';
       heirs.forEach(p => { const o = el('option', null, p.name || p.username); o.value = p.username; who.appendChild(o); });
-      const hand = el('button', 'mini-btn', 'Hand over'); hand.type = 'button';
+      const hand = el('button', 'mini-btn wide', 'Hand over'); hand.type = 'button';
       hand.onclick = () => { MEMBERS_CONFIRM = { action: 'handover', body: { username: who.value },
         text: 'Make ' + who.options[who.selectedIndex].text + ' the owner? You stay in the group as an admin.' }; renderMembers(); };
       hrow.append(who, hand);
       sec.appendChild(hrow);
     }
-    const del = el('button', 'mini-btn plain red', 'Delete for everyone'); del.type = 'button';
-    del.onclick = () => membersChange(chat, 'delete', {});
-    sec.appendChild(del);
     pop.appendChild(sec);
+    // at the foot, apart from the settings, with what it does
+    const end = el('div', 'gsec end');
+    end.appendChild(el('span', null, 'Deletes the chat and its answers for everyone.'));
+    const del = el('button', 'mini-btn plain red', 'Delete group'); del.type = 'button';
+    del.onclick = () => membersChange(chat, 'delete', {});
+    end.appendChild(del);
+    pop.appendChild(end);
   } else {
-    const sec = el('div', 'gsec');
+    const end = el('div', 'gsec end');
+    end.appendChild(el('span', null, 'You can be added again by its owner or an admin.'));
     const leave = el('button', 'mini-btn plain red', 'Leave the group'); leave.type = 'button';
     leave.onclick = () => membersChange(chat, 'leave', {});
-    sec.appendChild(leave);
-    pop.appendChild(sec);
+    end.appendChild(leave);
+    pop.appendChild(end);
   }
   if (MEMBERS_CONFIRM) {
     const c = MEMBERS_CONFIRM, box = el('div', 'confirm-row');
@@ -1979,6 +2040,7 @@ function renderMembers(msg, bad) {
     setTimeout(() => yes.focus(), 0);
   }
   if (msg) pop.appendChild(el('div', 'msg' + (bad ? ' bad' : ''), msg));
+  pop.appendChild(el('p', 'foot', 'Access is checked against Chiron every time someone opens the group and before every question.'));
 }
 $('members-btn').onclick = () => {
   MEMBERS_OPEN = !MEMBERS_OPEN; MEMBERS_CONFIRM = null;
