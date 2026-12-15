@@ -257,6 +257,27 @@
     max-width: 78%; white-space: pre-wrap; word-wrap: break-word;
   }
   .msg.bot .body { min-width: 0; }
+  /* Who asked: in a group chat every question carries its asker's name and Ask's answers
+     carry Ask's mark (the group icon); a colleague's question anywhere sits on the left
+     with their initial, one's own stays on the right. */
+  .msg.user .qcol { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; max-width: 78%; }
+  .msg.user .qcol .bubble { max-width: 100%; }
+  .msg.user.other { justify-content: flex-start; align-items: flex-start; gap: 10px; }
+  .msg.user.other .qcol { align-items: flex-start; }
+  .msg.user.other .bubble {
+    background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 4px 18px 18px 18px;
+  }
+  .asker { font-size: 12.5px; line-height: 18px; color: var(--muted); margin-bottom: 4px; }
+  .asker b { font-weight: 500; color: var(--ink); }
+  .asker .when { margin-left: 6px; }
+  .av {
+    width: 32px; height: 32px; flex: none; border-radius: 50%; color: #fff; display: grid; place-items: center;
+    font-size: 13px; font-weight: 500; line-height: 1; background: var(--ink-2);
+  }
+  .av.ask { background: var(--accent); }
+  .msg.bot.in-group { display: flex; gap: 10px; align-items: flex-start; }
+  .msg.bot.in-group .acol { flex: 1; min-width: 0; }
+  .msg.bot .asking { color: var(--muted); font-size: 14px; margin-bottom: 6px; }
 
   .steps { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 3px; }
   .step {
@@ -773,6 +794,7 @@
     .composer-wrap { padding: 6px 12px 12px; }
     .cards { grid-template-columns: 1fr; }
     .msg.user .bubble { max-width: 88%; }
+    .msg.user .qcol { max-width: 88%; }
     :root { --tl-label: 128px; }
     .who b { max-width: 150px; }
     .who small { display: none; }
@@ -815,6 +837,19 @@
     flex: none; font-size: 12px; font-weight: 500; color: var(--accent-strong); background: var(--accent-soft);
     border: 1px solid var(--accent-line); border-radius: 99px; padding: 1px 10px; white-space: nowrap;
   }
+  .group-icon { flex: none; color: var(--accent); display: grid; place-items: center; }
+  /* the group's people, by initial and first name, a click from the members panel */
+  .group-people { display: flex; gap: 6px; align-items: center; min-width: 0; overflow: hidden; }
+  .group-people .person {
+    display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px 0 3px; flex: none;
+    border-radius: 14px; border: 1px solid var(--line); background: var(--bg); font: inherit; font-size: 12.5px;
+    color: var(--ink); cursor: pointer; white-space: nowrap; transition: border-color .15s;
+  }
+  .group-people .person:hover { border-color: var(--accent-line); }
+  .group-people .person .av { width: 22px; height: 22px; font-size: 11px; }
+  .group-people .person.more { padding: 0 10px; color: var(--ink-2); }
+  /* a colleague's answer in flight: the box stays open, Send waits, this line says why */
+  .composer-note { max-width: 752px; margin: 6px auto 0; font-size: 12px; color: var(--muted); text-align: center; }
   .group-warn { display: flex; align-items: flex-start; gap: 6px; color: #8a5300; flex-basis: 100%; }
   .group-warn svg { flex: none; margin-top: 3px; }
   .hero .group-warn {
@@ -918,6 +953,7 @@
   .gdlg .acts .mini-btn.plain { height: 36px; border-radius: 10px; font-size: 14px; }
   @media (max-width: 760px) {
     .group-badge { display: none; }
+    .group-people { display: none; }
     .gdlg { padding: 16px 16px 14px; }
     .gdlg .ppl li { flex-wrap: wrap; }
   }
@@ -953,8 +989,10 @@
     <button class="icon-btn menu-btn" id="menu" type="button" aria-label="Show conversations">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
     </button>
+    <span class="group-icon" id="group-icon" hidden><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.6 14.2c2.3.3 3.8 1.9 4.4 4.8"/></svg></span>
     <h1 id="chat-title">New chat</h1>
     <span class="group-badge" id="group-badge" hidden></span>
+    <span class="group-people" id="group-people" hidden></span>
     <div class="top-tools" id="top-tools" hidden>
       <button class="icon-btn top-more" id="top-more" type="button" aria-label="More: Questions, Share, Export PDF" aria-haspopup="true" aria-expanded="false">
         <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>
@@ -1010,6 +1048,7 @@
       </button>
       </div>
     </form>
+    <p class="composer-note" id="composer-note" hidden></p>
   </div>
 </section>
 
@@ -1300,6 +1339,27 @@ function selectChat(id) {
 }
 // Share and Export PDF: for the open conversation once the server knows it. Sharing
 // is the owner's; a shared conversation can be exported but not shared on.
+function renderGroupPeople(chat) {
+  // The group's people in the top bar, by initial and first name (the first four); a click
+  // opens the members panel, as the Members button does.
+  const box = $('group-people');
+  const people = (chat && chat.people) || [];
+  box.hidden = !people.length;
+  box.textContent = '';
+  people.slice(0, 4).forEach(p => {
+    const b = el('button', 'person'); b.type = 'button';
+    b.title = (p.name || p.username) + (p.you ? ' (you)' : '') + (ROLE_WORD[p.role] ? ' · ' + ROLE_WORD[p.role] : '');
+    b.append(avatar(p.username, p.name || p.username), el('span', null, p.you ? 'You' : firstName(p.name || p.username)));
+    b.onclick = () => $('members-btn').click();
+    box.appendChild(b);
+  });
+  if (people.length > 4) {
+    const more = el('button', 'person more', '+' + (people.length - 4)); more.type = 'button';
+    more.title = 'Everyone in this group';
+    more.onclick = () => $('members-btn').click();
+    box.appendChild(more);
+  }
+}
 function renderTopTools() {
   const chat = activeChat();
   const view = document.body.classList.contains('view-mode');
@@ -1314,6 +1374,8 @@ function renderTopTools() {
   const empty = grp && (!chat.turns.length || !!chat.blocked);
   $('group-badge').hidden = !grp;
   if (grp) $('group-badge').textContent = groupLine(chat.group);
+  $('group-icon').hidden = !grp;
+  renderGroupPeople(grp ? chat : null);
   $('members-btn').hidden = !grp;
   if (!grp) closeMembers();
   $('top-tools').hidden = !(show || lib || grp);
@@ -1535,7 +1597,7 @@ async function refreshTurns(chat) {
   if (!d.turns.length && chat.turns.length && !chat.readonly) { chat.loading = false; return; }
   if (busy && busy.chatId === chat.id) return;
   const byTrace = new Map(chat.turns.filter(t => t.trace && t.trace.id).map(t => [t.trace.id, t]));
-  const before = JSON.stringify(chat.turns.map(t => [t.withheld || t.q, (t.answer || '').length, t.by || '']))
+  const before = JSON.stringify(chat.turns.map(t => [t.withheld || t.q, (t.answer || '').length, t.by || '', !!t.inflight, (t.error || '').length]))
     + JSON.stringify([chat.blocked || '', !!chat.write, chat.loaded || false]);
   // In a group chat every question is labelled with who asked it, one's own too.
   const mineBy = d.group ? ME : null, mineName = d.group ? ((WHO && (WHO.name || WHO.username)) || 'you') : null;
@@ -1548,7 +1610,9 @@ async function refreshTurns(chat) {
              link: local ? local.link : null, error: t.error || '', steps: [], pending: false, at: t.at || chat.updated,
              fresh: !!t.fresh, trace: t.trace || (local && local.trace) || null, restored: !local,
              followups: local ? local.followups : null, flagged: local ? local.flagged : null,
-             by: t.by || mineBy, byName: t.by_name || (t.by ? null : mineName), copied: !!t.copied, level: t.access_level || null };
+             by: t.by || mineBy, byName: t.by_name || (t.by ? null : mineName), copied: !!t.copied, level: t.access_level || null,
+             // still being answered for whoever asked it (an answer stops at 4 minutes; older is not in flight)
+             inflight: !t.done && !t.answer && !t.error && Date.now() - (t.at || 0) < INFLIGHT_MS };
   });
   if (!chat.readonly) {
     // own answers the server has no trace of (given before tracing existed) are kept;
@@ -1567,7 +1631,7 @@ async function refreshTurns(chat) {
     chat.blocked = d.blocked || '';
     chat.loaded = true;
   }
-  const after = JSON.stringify(chat.turns.map(t => [t.withheld || t.q, (t.answer || '').length, t.by || '']))
+  const after = JSON.stringify(chat.turns.map(t => [t.withheld || t.q, (t.answer || '').length, t.by || '', !!t.inflight, (t.error || '').length]))
     + JSON.stringify([chat.blocked || '', d.group ? !!d.can_write : !!chat.write, chat.loaded || false]);
   const first = chat.turns.find(t => !t.withheld);
   if (d.group) chat.title = titleFor(d.title || chat.title);
@@ -2277,20 +2341,71 @@ function hero() {
   return h;
 }
 
+// Who asked, by name. A person's initial on a colour of their own (the same for everyone who
+// sees it, from their username); Ask's mark is the group icon of the top bar, white on teal.
+const AV_COLORS = ['#5b3a9b', '#b45309', '#1d4ed8', '#be185d', '#7c2d12', '#4338ca', '#a21caf', '#3c464f'];
+const ASK_MARK = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="3.2"/><path d="M3 19c.8-3.2 3.2-5 6-5s5.2 1.8 6 5"/><circle cx="17" cy="9" r="2.6"/><path d="M16.6 14.2c2.3.3 3.8 1.9 4.4 4.8"/></svg>';
+const INFLIGHT_MS = 6 * 60 * 1000;
+function avatar(user, name) {
+  let h = 0;
+  for (const ch of String(user || name || '?')) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const a = el('span', 'av', (String(name || user || '?').trim().charAt(0) || '?').toUpperCase());
+  a.style.background = AV_COLORS[h % AV_COLORS.length];
+  a.setAttribute('aria-hidden', 'true');
+  return a;
+}
+function firstName(name) { const s = String(name || '').trim(); return s.split(/[\s@._]/)[0] || s; }
+function clock(ms) {
+  if (!ms) return '';
+  const d = new Date(ms), now = new Date();
+  const t = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  return d.toDateString() === now.toDateString() ? t : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ', ' + t;
+}
+function askerLine(name, ms) {
+  const line = el('div', 'asker');
+  line.appendChild(el('b', null, name));
+  const t = clock(ms);
+  if (t) line.appendChild(el('span', 'when', t));
+  return line;
+}
+
 function turnNode(turn) {
   const wrap = el('div', 'turn');
   wrap.dataset.turn = turn.id;
   if (turn.withheld) { wrap.appendChild(el('div', 'withheld', turn.withheld)); return wrap; }
+  const chat = activeChat();
+  const group = !!(chat && chat.group && !chat.view);
+  const theirs = !!(turn.by && turn.by !== ME);
+  let u;
   if (turn.copied) {
-    const c = activeChat();
-    const from = (c && c.clonedByName) ? c.clonedByName + '\'s conversation' : 'a colleague\'s conversation';
+    const from = (chat && chat.clonedByName) ? chat.clonedByName + '\'s conversation' : 'a colleague\'s conversation';
     wrap.appendChild(el('div', 'by-line copied', 'Copied from ' + from + (turn.byName ? ', asked by ' + turn.byName : '') + ', as it was answered then'));
+    u = el('div', 'msg user'); u.appendChild(el('div', 'bubble', turn.q));
+  } else if (theirs || group) {
+    // a colleague's question on the left with their initial and name; one's own on the
+    // right, named "You" in a group chat
+    u = el('div', 'msg user' + (theirs ? ' other' : ''));
+    if (theirs) u.appendChild(avatar(turn.by, turn.byName || turn.by));
+    const col = el('div', 'qcol');
+    col.append(askerLine(theirs ? (turn.byName || turn.by) : 'You', turn.at), el('div', 'bubble', turn.q));
+    u.appendChild(col);
+  } else {
+    u = el('div', 'msg user'); u.appendChild(el('div', 'bubble', turn.q));
   }
-  else if (turn.byName) wrap.appendChild(el('div', 'by-line', 'asked by ' + turn.byName));
-  const u = el('div', 'msg user'); u.appendChild(el('div', 'bubble', turn.q));
   const b = el('div', 'msg bot');
   const body = el('div', 'body');
-  b.append(body);
+  if (group) {
+    // Ask's mark and name; "is answering Michal" while it does (paintBot keeps it current)
+    b.classList.add('in-group');
+    const mark = el('span', 'av ask'); mark.innerHTML = ASK_MARK;
+    const col = el('div', 'acol');
+    const line = el('div', 'asker'); line.appendChild(el('b', null, 'Ask'));
+    const state = el('span', 'when state');
+    state.dataset.text = 'is answering ' + (theirs ? firstName(turn.byName || turn.by) : 'you');
+    line.appendChild(state);
+    col.append(line, body);
+    b.append(mark, col);
+  } else b.append(body);
   wrap.append(u, b);
   paintBot(body, turn);
   return wrap;
@@ -2298,6 +2413,9 @@ function turnNode(turn) {
 
 function paintBot(body, turn) {
   body.textContent = '';
+  // In a group chat the line above the answer says whom Ask is answering while it does.
+  const state = body.parentElement && body.parentElement.querySelector(':scope > .asker .state');
+  if (state) state.textContent = (turn.pending || turn.inflight) ? state.dataset.text : '';
   if (turn.pending) {
     const steps = el('div', 'steps');
     const list = turn.steps.length ? turn.steps : [{ label: 'Thinking', n: 1 }];
@@ -2308,6 +2426,20 @@ function paintBot(body, turn) {
     });
     body.appendChild(steps);
     body.appendChild(traceSlot(turn));
+    return;
+  }
+  if (turn.inflight) {
+    // Someone's question still being answered (here, or in another tab): everyone in the
+    // conversation sees it is under way, not "No answer was recorded."; the page reads the
+    // conversation again every few seconds and the answer takes this place.
+    const c = activeChat();
+    if (!(c && c.group && !c.view)) {
+      const theirs = !!(turn.by && turn.by !== ME);
+      body.appendChild(el('div', 'asking', 'Ask is answering ' + (theirs ? firstName(turn.byName || turn.by) : 'you') + '.'));
+    }
+    const steps = el('div', 'steps');
+    steps.appendChild(el('span', 'step working', 'Working on the answer'));
+    body.appendChild(steps);
     return;
   }
   if (turn.fresh) {
@@ -2423,8 +2555,13 @@ function updateComposer() {
   const group = cur && cur.group && !cur.view ? cur.group : null;
   const readonly = !!(cur && (cur.view || (cur.readonly && !cur.write) || (group && (!cur.loaded || cur.blocked))));
   const theirs = !!(cur && cur.busy && cur.busy.user !== ME);
-  qBox.disabled = readonly || theirs;
+  // A colleague's answer in flight: the box stays open to write in, and Send waits for it.
+  qBox.disabled = readonly;
   if (readonly || theirs) sendBtn.disabled = true;
+  const note = $('composer-note');
+  note.hidden = !(theirs && !readonly);
+  if (!note.hidden) note.textContent = 'Ask is answering ' + (cur.busy.name ? firstName(cur.busy.name) : 'a colleague')
+    + '. You can send when that answer is in.';
   applyModels(cur);
   qBox.placeholder = group && readonly ? (!cur.loaded ? 'Opening this group chat…'
       : cur.blocked ? 'You can\'t read this group chat right now.'
@@ -2432,7 +2569,7 @@ function updateComposer() {
       : group.role === 'viewer' ? 'You can read this group chat but not ask in it: your role is viewer.'
       : 'You can read this group chat but not ask in it: you may see more patients than the group.')
     : readonly ? 'Shared with you, read-only. Clone it to continue on your own, or start a new chat.'
-    : theirs ? ((cur.busy.name || 'A colleague') + ' is being answered in this conversation; wait for that answer…')
+    : theirs ? (group ? 'Ask the group a follow-up…' : 'Ask a follow-up…')
     : group && !busy ? (cur.turns.length ? 'Ask the group a follow-up…' : 'Ask the group about this dataset…')
     : !busy ? (cur ? (cur.expired ? 'This conversation expired: a new question starts a new one…'
                       : cur.write ? 'Continue the conversation ' + (cur.ownerName ? 'shared by ' + cur.ownerName : '') + '…'
