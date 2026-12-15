@@ -832,6 +832,10 @@
   /* the sidebar's Group chats */
   .chat-item .gdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; }
   .chat-item .meta .gno { color: #8a5300; }
+  /* a group's newest question, under its name: "Dana: Top 5 medications among them" */
+  .chat-item .gpreview { display: block; font-size: 12px; line-height: 1.35; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 1px 0 2px; }
+  .chat-item .gpreview.held { color: var(--muted); font-style: italic; }
+  .popover .people li .state { flex: 0 0 auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
   /* the top bar of an open group */
   .group-badge {
     flex: none; font-size: 12px; font-weight: 500; color: var(--accent-strong); background: var(--accent-soft);
@@ -1385,8 +1389,9 @@ function selectChat(id) {
   if (c && c.group) { c.group.unread = false; closeMembers(); }
   if (c && c.thread && (c.turns.length || (c.group && c.loaded))) refreshTurns(c);
 }
-// Share and Export PDF: for the open conversation once the server knows it. Sharing
-// is the owner's; a shared conversation can be exported but not shared on.
+// Share and Export PDF: for the open conversation once the server knows it. Its owner
+// shares it and decides who may continue it; anyone it is shared with may share it on,
+// for reading.
 function renderGroupPeople(chat) {
   // The group's people in the top bar, by initial and first name (the first four); a click
   // opens the members panel, as the Members button does.
@@ -1429,7 +1434,7 @@ function renderTopTools() {
   $('top-tools').hidden = !(show || lib || grp);
   $('lib-btn').hidden = !lib;
   $('export-btn').hidden = !show || empty;
-  $('share-btn').hidden = !show || !!chat.readonly;
+  $('share-btn').hidden = !show || !!chat.group || (!!chat.readonly && !chat.canShare);
   $('clone-btn').hidden = !show || !chat.readonly || empty;
   if (!show) { closeShare(); return; }
   const n = (chat.sharedWith || []).length;
@@ -1475,6 +1480,10 @@ function closeShare() {
 function renderShare(msg, bad) {
   const chat = activeChat(), pop = $('share-pop');
   if (!chat || !SHARE_OPEN) { closeShare(); return; }
+  // Mine: I decide who may continue it and may take anyone off. Shared with me: I may
+  // share it on for reading, and take off the people I added.
+  const mine = !chat.readonly;
+  const ownerName = chat.ownerName || chat.owner || 'its owner';
   pop.textContent = '';
   pop.hidden = false;
   $('share-btn').setAttribute('aria-expanded', 'true');
@@ -1487,7 +1496,7 @@ function renderShare(msg, bad) {
     add.disabled = true;
     const r = await shareWith(chat, who, false);
     add.disabled = false;
-    if (r.error) renderShare(r.error, true); else { renderShare('Shared with ' + who + '.'); }
+    if (r.error) renderShare(r.error, true); else { renderShare('Shared with ' + who + (mine ? '.' : ', for reading.')); }
   };
   add.onclick = send;
   input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); send(); } };
@@ -1497,30 +1506,48 @@ function renderShare(msg, bad) {
   (chat.sharedWith || []).forEach(pers => {
     const li = el('li');
     const name = el('span');
-    name.textContent = pers.name || pers.username;
-    if (pers.name && pers.name !== pers.username) { name.appendChild(document.createTextNode(' ')); name.appendChild(el('small', null, pers.username)); }
-    const cont = el('label', 'cont');
+    name.textContent = pers.username === ME ? 'You' : (pers.name || pers.username);
+    if (pers.username !== ME && pers.name && pers.name !== pers.username) { name.appendChild(document.createTextNode(' ')); name.appendChild(el('small', null, pers.username)); }
+    li.appendChild(name);
     const able = pers.can_continue !== undefined ? !!pers.can_continue : !!pers.identical;
-    const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!pers.write; cb.disabled = !able && !pers.write;
-    cont.title = able ? 'Let this person ask follow-ups in this conversation, at your access'
-      : 'Read-only: ' + (pers.why || 'their access on this dataset does not cover yours');
-    cb.onchange = async () => { cb.disabled = true; const r = await shareWith(chat, pers.username, false, cb.checked); renderShare(r.error || ((cb.checked ? 'Can continue: ' : 'Read-only: ') + (pers.name || pers.username) + '.'), !!r.error); };
-    cont.append(cb, document.createTextNode('can continue'));
-    const rm = el('button', 'mini-btn', 'Remove'); rm.type = 'button';
-    rm.onclick = async () => { rm.disabled = true; const r = await shareWith(chat, pers.username, true); renderShare(r.error || ('No longer shared with ' + (pers.name || pers.username) + '.'), !!r.error); };
-    li.append(name, cont, rm);
-    if (!able && pers.why) li.appendChild(el('div', 'why', 'Read-only: ' + pers.why + '.'));
+    if (mine) {
+      const cont = el('label', 'cont');
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.checked = !!pers.write; cb.disabled = !able && !pers.write;
+      cont.title = able ? 'Let this person ask follow-ups in this conversation, at your access'
+        : 'Read-only: ' + (pers.why || 'their access on this dataset does not cover yours');
+      cb.onchange = async () => { cb.disabled = true; const r = await shareWith(chat, pers.username, false, cb.checked); renderShare(r.error || ((cb.checked ? 'Can continue: ' : 'Read-only: ') + (pers.name || pers.username) + '.'), !!r.error); };
+      cont.append(cb, document.createTextNode('can continue'));
+      li.appendChild(cont);
+    } else {
+      li.appendChild(el('span', 'state', able ? 'can continue' : 'reads'));
+    }
+    if (pers.can_remove !== false && (mine || pers.can_remove)) {
+      const rm = el('button', 'mini-btn', 'Remove'); rm.type = 'button';
+      rm.onclick = async () => { rm.disabled = true; const r = await shareWith(chat, pers.username, true); renderShare(r.error || ('No longer shared with ' + (pers.name || pers.username) + '.'), !!r.error); };
+      li.appendChild(rm);
+    }
+    if (pers.added_by_name && pers.added_by_name !== 'you' && pers.added_by !== chat.owner) {
+      li.appendChild(el('div', 'why', 'Added by ' + (pers.added_by === ME ? 'you' : pers.added_by_name) + '.'));
+    } else if (!mine && pers.added_by === ME) {
+      li.appendChild(el('div', 'why', 'Added by you.'));
+    }
+    if (mine && !able && pers.why) li.appendChild(el('div', 'why', 'Read-only: ' + pers.why + '.'));
     list.appendChild(li);
   });
-  if (!(chat.sharedWith || []).length) list.appendChild(el('li', 'msg', 'Not shared with anyone yet.'));
+  if (!(chat.sharedWith || []).length) list.appendChild(el('li', 'msg', mine ? 'Not shared with anyone yet.' : 'Not shared with anyone else yet.'));
   pop.appendChild(list);
   if (msg) pop.appendChild(el('div', 'msg' + (bad ? ' bad' : ''), msg));
   const rules = el('div', 'rules');
-  rules.append(el('b', null, 'Read-only'), document.createTextNode(' unless you tick "can continue", for someone with at least your access on this dataset: their questions here use your access, so you can read every answer. '));
+  if (mine) {
+    rules.append(el('b', null, 'Read-only'), document.createTextNode(' unless you tick "can continue", for someone with at least your access on this dataset: their questions here use your access, so you can read every answer. '));
+    rules.append(document.createTextNode('People you share it with can share it on, for reading; only you can let someone continue it. '));
+  } else {
+    rules.append(el('b', null, 'For reading'), document.createTextNode(': only ' + ownerName + ', who owns it, can let someone continue it, or take off people others added. '));
+  }
   rules.append(document.createTextNode(SHARE_RULE === 'identical'
-    ? 'Answers show only to people whose permissions match yours. '
+    ? 'Answers show only to people whose permissions match the asker\'s. '
     : 'Answers above a person\'s access level stay hidden from them. '));
-  rules.append(document.createTextNode('Your questions appear as you typed them.'));
+  rules.append(document.createTextNode(mine ? 'Your questions appear as you typed them.' : 'Questions appear as they were typed.'));
   pop.appendChild(rules);
   if (!msg) setTimeout(() => input.focus(), 0);
 }
@@ -1587,7 +1614,8 @@ async function syncThreads() {
     keep.push(Object.assign(prev || { id: 'shared:' + t.thread, turns: [], readonly: true, thread: t.thread }, {
       title: titleFor(t.title || 'Conversation'), updated: (t.last || 0) * 1000, created: (t.first || t.last || 0) * 1000,
       owner: t.owner, ownerName: t.owner_name, count: t.turns || 0, expired: !!t.expired,
-      write: !!t.can_write, cappedTo: t.capped_to || null, busy: t.busy && t.busy.user !== ME ? t.busy : null }));
+      write: !!t.can_write, cappedTo: t.capped_to || null, busy: t.busy && t.busy.user !== ME ? t.busy : null,
+      canShare: !!t.can_share }));
   });
   if (JSON.stringify(keep.map(c => [c.id, c.title, c.updated, c.write, !!c.busy])) !== JSON.stringify(SHARED.map(c => [c.id, c.title, c.updated, c.write, !!c.busy]))) changed = true;
   SHARED = keep;
@@ -1690,6 +1718,8 @@ async function refreshTurns(chat) {
   chat.write = d.group ? !!d.can_write : chat.role === 'writer';
   chat.cappedTo = d.group ? null : (d.capped_to || null);
   chat.owner = d.owner; chat.ownerName = d.owner_name; chat.withheld = d.withheld || 0;
+  // its owner, and everyone it is shared with, may share it (the others for reading only)
+  chat.canShare = !d.group && !chat.view && (chat.role === 'owner' || !!d.can_share);
   chat.busy = d.busy && d.busy.user !== ME ? d.busy : null;
   if (d.cloned_from) { chat.clonedFrom = d.cloned_from; chat.clonedByName = d.cloned_by_name || chat.clonedByName; }
   if (Array.isArray(d.shared_with)) chat.sharedWith = d.shared_with;
@@ -1779,7 +1809,7 @@ function applyGroups(list) {
     keep.push(c);
   });
   const sig = xs => JSON.stringify(xs.map(c => [c.id, c.title, c.updated, c.write, !!c.busy, c.group.unread,
-    c.group.can_read, c.group.role, c.group.people, c.group.orphaned, c.group.server_models]));
+    c.group.can_read, c.group.role, c.group.people, c.group.orphaned, c.group.server_models, c.group.preview || null]));
   const changed = sig(keep) !== sig(GROUPS);
   GROUPS = keep;
   return changed;
@@ -1800,7 +1830,8 @@ async function groupPost(action, body) {
 }
 
 function renderGroupsSidebar(term) {
-  const shown = GROUPS.filter(c => !term || (c.title || '').toLowerCase().includes(term));
+  const shown = GROUPS.filter(c => !term || (c.title || '').toLowerCase().includes(term)
+    || ((c.group && c.group.preview && c.group.preview.q) || '').toLowerCase().includes(term));
   if (!shown.length) return;
   chatsEl.appendChild(el('div', 'group-label', 'Group chats'));
   shown.forEach(c => {
@@ -1812,6 +1843,14 @@ function renderGroupsSidebar(term) {
     if (unread) { const dot = el('span', 'gdot'); dot.title = 'A new answer since you last opened it'; title.appendChild(dot); }
     title.appendChild(document.createTextNode(c.title));
     open.appendChild(title);
+    // The newest question, as this person may see it (the server checks it as the chat itself)
+    const pv = g.can_read ? g.preview : null;
+    if (pv) {
+      const line = pv.withheld ? el('span', 'gpreview held', 'A question held back from you')
+        : el('span', 'gpreview', (pv.you ? 'You' : firstName(pv.by_name || 'Someone')) + ': ' + (pv.q || ''));
+      if (!pv.withheld) line.title = (pv.you ? 'You' : (pv.by_name || 'Someone')) + ': ' + (pv.q || '');
+      open.appendChild(line);
+    }
     const meta = el('span', 'meta', (LEVEL_WORD[g.level] || '') + ' · ' + g.people + (g.people === 1 ? ' person' : ' people'));
     if (!g.can_read) meta.appendChild(el('span', 'gno', ' · no access now'));
     else if (g.orphaned) meta.appendChild(document.createTextNode(' · read-only'));

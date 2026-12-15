@@ -1032,6 +1032,9 @@ def chiron_query(
           {"procedure": "throat culture", "at_least": 5}
           {"visit": "emergency", "at_least": 3}        3 or more ER visits
           {"visit": "urgent care", "exactly": 1}       also at_most, more_than, fewer_than
+          {"condition": "any", "at_least": 3}          3 or more diagnoses of any kind (records:
+                                                       the same one recorded twice counts twice)
+          {"visit": "any", "never": true}              no visits at all
           {"lab": "HbA1c", "op": ">=", "value": 6.5}   one result of 6.5 or more
           {"lab": "TSH", "op": ">", "value": 4.5}      ">" means strictly above
           {"lab": "total cholesterol", "between": [200, 239]}
@@ -1061,6 +1064,13 @@ def chiron_query(
         "report:<name>" or "report:latest".
     show: what to return besides the count (default: just the count), one kind per call:
           {"breakdown": ["gender", "ethnicity"]}      patients per group (one or two)
+          {"breakdown": ["age", "gender"], "age_groups": [18, 65]}
+                                                      age groups (10-year groups by default;
+                                                      [18, 65] is under 18, 18 to 64, 65 and
+                                                      over; or ["0-17", "18-64", "65+"]), today
+                                                      or at death; {"field": "age", "as_of":
+                                                      "2020-12-31"} on a day, "as_of": "death";
+                                                      {"field": "income", "groups": [50000]}
           {"top": 5, "of": "condition"}              most common conditions/medications
                                                       of these patients, over all their
                                                       records of that kind. A field of the
@@ -1419,6 +1429,15 @@ def _value_counts(ident, cohort_def: list, oConcept) -> dict:
     """{raw value: distinct patients} for one variable within a cohort."""
     from chiron.query_engine import get_stattool
 
+    # Chiron picks a table's records by ANY of the cohort's groups on that table, so a
+    # group with no filter (any record of the kind: "at least 3 conditions") would let
+    # every record through beside a named one ("asthma"). The records the conditions
+    # pick are then those of the named groups, for the cohort's own patients.
+    coll = oConcept.collection.permanent_id
+    sets = [s for s in cohort_def or [] if s.get("entry_type") == "criteria_set" and s.get("collection_id") == coll]
+    if not oConcept.collection.is_root_collection and any(s.get("list") for s in sets) \
+            and any(not s.get("list") for s in sets):
+        return _value_counts_all(ident, cohort_def, oConcept, records=[s for s in sets if s.get("list")])
     _require_concept_viewable(ident, oConcept, "listed")
     rows = get_stattool(
         chironuser=identity.checked_chironuser(ident),
@@ -1434,7 +1453,7 @@ def _value_counts(ident, cohort_def: list, oConcept) -> dict:
     return out
 
 
-def _value_counts_all(ident, cohort_def: list, oConcept) -> dict:
+def _value_counts_all(ident, cohort_def: list, oConcept, records: list | None = None) -> dict:
     """{raw value: distinct patients} for one variable over EVERY record of the cohort's
     patients, not only the records the cohort's own filters on that table pick.
 
@@ -1443,7 +1462,8 @@ def _value_counts_all(ident, cohort_def: list, oConcept) -> dict:
     alone, and "the medications of metformin users" as metformin alone (genoquery, 8 Dec).
     Here the patients are Chiron's, from its own builder (the cohort and the user's
     permissions), and their records are read with the same builder for an empty cohort, so
-    the permission clause applies to them too."""
+    the permission clause applies to them too. `records`: groups on the variable's table
+    that the records must match instead (any one of them, as Chiron reads a table's groups)."""
     from sqlalchemy import distinct, func, select
 
     from chiron.query_definition import Cohort
@@ -1456,7 +1476,7 @@ def _value_counts_all(ident, cohort_def: list, oConcept) -> dict:
     psubject = pb.query_info.get_sql_alchemy_table_for_subject()
     patients = pb.where_builder.modify_statement(
         pb.from_builder.modify_statement(select(psubject.c._id).distinct())).correlate(None)
-    b = SqlAlchemyQueryBuilder(cu, Cohort(cu, []), target_collection=oConcept.collection)
+    b = SqlAlchemyQueryBuilder(cu, Cohort(cu, copy.deepcopy(records or [])), target_collection=oConcept.collection)
     info = b.query_info
     column_table = info.get_sql_alchemy_table_for_concept(oConcept)
     collection_table = info.get_sql_alchemy_table_for_collection(oConcept.collection)
@@ -1475,6 +1495,50 @@ def _value_counts_all(ident, cohort_def: list, oConcept) -> dict:
                 continue
             out[value] = int(n or 0)
     return out
+
+
+def _value_pairs(ident, cohort_def: list, oConcept, every: bool):
+    """(sid, v): each patient of the cohort with each value they have of one variable, as
+    a subquery to join on (a breakdown by age beside a category). The same records as the
+    breakdown counts: every record of the patients (every=True, as _value_counts_all), or
+    the records the cohort's own groups on that table pick (as Chiron's count, which reads
+    them through the cohort), groups with no filter aside (as _value_counts). Chiron's
+    builder throughout, so the permission clause applies."""
+    from sqlalchemy import select
+
+    from chiron.query_definition import Cohort
+    from chiron.query_engine.postgres.sql_alchemy_queries.query_builder import SqlAlchemyQueryBuilder
+
+    _require_concept_viewable(ident, oConcept, "listed")
+    cu = identity.checked_chironuser(ident)
+    coll = oConcept.collection
+    root = coll.is_root_collection
+    sets = [s for s in cohort_def or [] if s.get("entry_type") == "criteria_set"
+            and s.get("collection_id") == coll.permanent_id]
+    if every:
+        records = []
+    elif not root and any(s.get("list") for s in sets) and any(not s.get("list") for s in sets):
+        records = [s for s in sets if s.get("list")]
+    else:
+        records = cohort_def or []
+    pb = SqlAlchemyQueryBuilder(cu, Cohort(cu, copy.deepcopy(cohort_def or [])))
+    psubject = pb.query_info.get_sql_alchemy_table_for_subject()
+    patients = pb.where_builder.modify_statement(
+        pb.from_builder.modify_statement(select(psubject.c._id).distinct())).correlate(None)
+    b = (SqlAlchemyQueryBuilder(cu, Cohort(cu, copy.deepcopy(records))) if root else
+         SqlAlchemyQueryBuilder(cu, Cohort(cu, copy.deepcopy(records)), target_collection=coll))
+    info = b.query_info
+    subject = info.get_sql_alchemy_table_for_subject()
+    parent = subject if root else info.get_sql_alchemy_table_for_collection(coll)
+    column_table = info.get_sql_alchemy_table_for_concept(oConcept)
+    column = b._get_column(column_table, oConcept)
+    stmt = select(subject.c._id.label("sid"), column.label("v")).distinct()
+    stmt = b.from_builder.modify_statement(stmt)
+    stmt = b.where_builder.modify_statement(stmt)
+    # every table the column needs is joined on its record: one left out would be a cross join
+    if column_table is not parent and column_table not in info.get_core_lookup_tables().get(coll.permanent_id, []):
+        stmt = stmt.outerjoin(column_table, parent.c._id == column_table.c._collection_id)
+    return stmt.where(column.isnot(None), subject.c._id.in_(patients)).subquery("pairs")
 
 
 def _add_set(ident, cohort_def: list, oConcept, values: list[str], field: str) -> list:
@@ -1563,8 +1627,14 @@ def _every_record(base: list, dims: list, records: str) -> list[bool]:
     named = set(_cohort_concept_ids(base))
     out = []
     for c, _ in dims:
+        sets = [s for s in base or [] if s.get("entry_type") == "criteria_set"
+                and s.get("collection_id") == c.collection.permanent_id]
         if c.collection.is_root_collection:
             out.append(False)  # a patient's own field: the same either way
+        elif sets and not any(s.get("list") for s in sets):
+            # only groups with no filter (any record of the kind): they pick every record,
+            # so both readings agree; and a value filter must never go into such a group
+            out.append(True)
         elif records == "all":
             out.append(True)
         elif records == "matching":
@@ -1582,7 +1652,9 @@ def _records_counted(base: list, oConcept, every: bool) -> str | None:
     """Which records a breakdown's figures count, when the cohort filters that table (and
     so either reading is possible); None otherwise."""
     coll = oConcept.collection
-    if coll.is_root_collection or not any(s.get("collection_id") == coll.permanent_id for s in base or []):
+    # a group with no filter (any record of the kind) picks every record: nothing to tell apart
+    if coll.is_root_collection or not any(s.get("collection_id") == coll.permanent_id and s.get("list")
+                                          for s in base or []):
         return None
     kind = str(coll.name or coll.permanent_id).lower()
     if every:

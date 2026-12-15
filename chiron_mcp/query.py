@@ -47,6 +47,7 @@ SPEC_HELP = (
     "Each item of `where` is one condition, for example: {'condition': 'asthma'}; "
     "{'condition': 'COPD', 'never': true}; {'lab': 'HbA1c', 'op': '>=', 'value': 6.5}; "
     "{'medication': 'metformin'}; {'visit': 'emergency', 'at_least': 3}; "
+    "{'condition': 'any', 'at_least': 3} (3 or more condition records of any kind); "
     "{'condition': 'hypothyroidism', 'year_between': [2010, 2015]}; "
     "{'field': 'income', 'op': '>', 'value': 150000}; {'field': 'gender', 'is': 'female'}; "
     "{'field': 'death date', 'has_value': true}; {'field': 'birthdate', 'before': '1945-01-01'}; "
@@ -83,6 +84,9 @@ class Clause:
         self.collection, self.text = collection, text
         self.filters: list[tuple[Var, dict, str]] = []  # (variable, Chiron filter fields, what it means)
         self.count_rule: tuple[str, int] | None = None
+        # a kind of record with nothing named ({"condition": "any", "at_least": 3}): a group
+        # of its own with no filter, which Chiron counts as every record of that kind
+        self.any_record = False
         self.matched: list[dict] = []
         # dated against another record: {"before", "after" (days), "from" ("start"/"end" of
         # that record), "target" (its Clause)}; Chiron's relative-to-other-event rule
@@ -804,7 +808,38 @@ _KEY_HINTS = {
     **{k: "'before', 'after', 'year', 'year_between' or 'date_between'" for k in
        ("date", "on", "since", "until", "from", "to", "start", "end", "during")},
     "unit": "nothing: units are not filtered on", "units": "nothing: units are not filtered on",
+    **{k: ("nothing: Chiron counts records, not different values, so {'condition': 'any', 'at_least': 3} is 3 "
+           "or more condition records (the same condition recorded twice counts twice); say that is what "
+           "was counted") for k in ("distinct", "different", "unique", "distinct_values", "different_values",
+                                    "unique_values", "count_distinct", "distinct_count")},
 }
+
+
+# A table key's value that names no value: the kind of record alone ("patients with 3 or
+# more diagnoses", "no visits at all"). Models write it many ways; each means the same.
+_ANY_NAMES = frozenset(("", "any", "all", "anything", "every", "each", "whatever", "any kind", "any type",
+                        "of any kind", "of any type", "any kinds", "all kinds", "all types", "any record",
+                        "any records", "all records", "every record", "any of them", "all of them", "any value",
+                        "any values", "all values", "true", "yes"))
+
+
+def _is_any_name(coll: str, name) -> bool:
+    """Whether the value given for a kind of record ({"condition": ...}) names no value:
+    None, "", "any", "*", "all", "any diagnosis", "conditions", True."""
+    if name is None or name is True:
+        return True
+    if not isinstance(name, str):
+        return False
+    n = D.norm(name)
+    if n in _ANY_NAMES:
+        return True
+    words = {D.norm(w) for w in D.TABLES.get(coll, ())} | {k for k, c in TABLE_KEYS.items() if c == coll}
+    for lead in ("any ", "all ", "every ", "each ", "all the ", "any kind of ", "any type of ", ""):
+        rest = n[len(lead):] if n.startswith(lead) else None
+        if rest and (rest in words or rest.removesuffix(" record") in words
+                     or rest.removesuffix(" records") in words):
+            return True
+    return False
 
 
 def _check_keys(cond: dict, allowed: frozenset = _CLAUSE_KEYS, where: str = "a condition") -> None:
@@ -837,7 +872,17 @@ def parse_condition(ident, cond: dict) -> Clause:
             raise AccessError(f"This dataset has no {coll} records.")
         clause = Clause(coll, json.dumps(cond))
         name = cond[table_key]
-        if name not in (None, "", "any"):
+        kind = (D.TABLES.get(coll) or (coll,))[0]
+        if name is False:
+            raise AccessError(f"For patients with no {kind} records at all write {{{table_key!r}: 'any', "
+                              f"'never': true}}; for no {kind} of one kind, name it with 'never': true.")
+        if isinstance(name, (int, float)) and not isinstance(name, bool):
+            raise AccessError(f"{json.dumps(cond)[:120]}: say how many {kind} records with 'at_least', 'exactly' or "
+                              f"'at_most', such as {{{table_key!r}: 'any', 'at_least': {int(name)}}}.")
+        if isinstance(name, (dict, list)) and not name:
+            name = None
+        any_record = _is_any_name(coll, name)
+        if not any_record:
             clause.filters.append(_name_filter(ident, coll, name, clause.matched))
         # a lab's number is on the same result as its name
         if _record_value_keys(cond) and "field" not in cond:
@@ -869,7 +914,11 @@ def parse_condition(ident, cond: dict) -> Clause:
     else:
         raise AccessError(f"Not a condition: {json.dumps(cond)[:200]}. " + SPEC_HELP)
     if not clause.filters:
-        raise AccessError(f"{json.dumps(cond)[:200]} has nothing to filter on. " + SPEC_HELP)
+        if table_key is None or not any_record:
+            raise AccessError(f"{json.dumps(cond)[:200]} has nothing to filter on. " + SPEC_HELP)
+        # any record of this kind: Chiron's group with no filter, which it counts as every
+        # record of the kind ("Subject has at least 3 conditions")
+        clause.any_record = True
 
     # how many such records
     rules = [(k, cond[k]) for k in _COUNT_KEYS if k in cond]
@@ -1037,7 +1086,17 @@ def build(ident, clauses: list[Clause], base: list | None = None) -> list:
             cd = _relate(cu, cd, source, target, clause)
         else:
             cd, _ = _add_clause(cu, cd, clause)
-    return cd
+    return _groups_with_filters_first(cd)
+
+
+def _groups_with_filters_first(cd: list) -> list:
+    """The cohort with every group that has no filter (any record of a kind) after the
+    others. Groups are all ANDed, so the order changes no patient; but Chiron adds a new
+    filter to the FIRST group of its table, and a breakdown's value filter put into a group
+    with no filter would turn "at least 3 conditions" into "at least 3 hypertension records"."""
+    def empty(e):
+        return e.get("entry_type") == "criteria_set" and not e.get("list") and "event_rule" not in e
+    return [e for e in cd if not empty(e)] + [e for e in cd if empty(e)]
 
 
 def _add_clause(cu, cd: list, clause: Clause) -> tuple[list, str | None]:
@@ -1045,7 +1104,9 @@ def _add_clause(cu, cd: list, clause: Clause) -> tuple[list, str | None]:
     entry_id (None for the patient's own fields, which have no group)."""
     if True:
         coll = clause.collection
-        own_group = coll != "subject" and bool(_sets(cd, coll))
+        # A kind of record with no filter has no entry to make Chiron start its group, so
+        # the group is made here, always one of its own.
+        own_group = coll != "subject" and (bool(_sets(cd, coll)) or not clause.filters)
         target = None
         if own_group:
             before = _ids(cd)
@@ -1220,12 +1281,16 @@ def run(dataset: str, where: list | None = None, match: str = "all", start_from:
     match = str(match or "all").strip().lower()
     if match not in ("all", "any"):
         raise AccessError("match is 'all' (every condition) or 'any' (at least one).")
+    notes.extend(_repeat_notes(clauses))
     if match == "any" and len(clauses) > 1:
         merged = _merge_any(clauses)
         if merged is not None:
             clauses = [merged]
         else:
-            return _either(ident, S, clauses, base, out, matched, show)
+            res = _either(ident, S, clauses, base, out, matched, show)
+            if notes:
+                res["notes"] = notes + [n for n in res.get("notes") or [] if n not in notes]
+            return res
 
     cd = build(ident, clauses, base)
     S._validated_cohort(ident, cd)  # refuses anything Chiron reports as an error
@@ -1286,13 +1351,45 @@ def may_repeat(dataset: str, show) -> bool:
     return False
 
 
+def _clause_words(c: Clause) -> str:
+    """A condition in a few words, with how many such records: 'at least 3 condition
+    records', 'no visit records', 'description is Asthma', 'never: description is COPD'."""
+    kind = _record_kind(c.collection, None).removesuffix(" records")
+    what = "; ".join(f.split(" (")[0] for _, _, f in c.filters)
+    rule = c.count_rule
+    none = rule in (("exactly", 0), ("at most", 0))
+    if not c.filters:
+        if rule is None or rule == ("at least", 1):
+            return f"any {kind} record"
+        if none:
+            return f"no {kind} records"
+        return f"{rule[0]} {rule[1]} {kind} record{'' if rule[1] == 1 else 's'}"
+    if rule is None or rule == ("at least", 1):
+        return what
+    if none:
+        return f"never: {what}"
+    return f"{what} ({rule[0]} {rule[1]} record{'' if rule[1] == 1 else 's'})"
+
+
+def _repeat_notes(clauses) -> list[str]:
+    """For a count of records of any kind, what the count is: records, so a repeat counts."""
+    notes = []
+    for c in clauses:
+        if c.any_record and c.count_rule and c.count_rule not in (("at least", 1), ("exactly", 0), ("at most", 0)):
+            kind = _record_kind(c.collection, None).removesuffix(" records")
+            notes.append(f"'{_clause_words(c)}' counts {kind} records of any kind: each record counts, so the same "
+                         f"{kind} recorded twice counts twice (Chiron counts records, not different {kind}s). "
+                         f"Say '{kind} records' in the answer.")
+    return notes
+
+
 def _label(clauses, base_text) -> str:
     parts = []
     for c in clauses:
-        parts.extend(f.split(" (")[0] for _, _, f in c.filters)
+        parts.append(_clause_words(c))
         if c.within:
             parts.append(_within_words(c.within))
-    return "; ".join(parts)[:160] or (base_text or "everyone")
+    return "; ".join(p for p in parts if p)[:160] or (base_text or "everyone")
 
 
 def _merge_any(clauses: list[Clause]) -> Clause | None:
@@ -1342,7 +1439,7 @@ def _either(ident, S, clauses, base, out, matched, show) -> dict:
     if shown and total:
         notes = out["notes"]
         if show.get("breakdown"):
-            out["breakdown"] = _either_breakdown(ident, S, combos, show, total)
+            out["breakdown"] = _either_breakdown(ident, S, combos, show, total, notes)
             notes.append("The breakdown is exact too: Chiron's breakdown of each condition and each overlap, "
                          "combined group by group the same way.")
         else:
@@ -1376,20 +1473,27 @@ def _cohort_ids(cu, cd) -> list:
     return _subject_ids(cu, cd)
 
 
-def _either_breakdown(ident, S, combos: list, show: dict, total: int) -> dict:
+def _either_breakdown(ident, S, combos: list, show: dict, total: int, notes: list | None = None) -> dict:
     """A breakdown of 'either' patients: Chiron's breakdown of every overlap of the
     conditions, combined group by group with inclusion-exclusion, so each figure is exact
     distinct patients, as the count is. A variable with more groups than EITHER_GROUPS is
     refused rather than cut, since a group left out of one overlap would make the sums wrong."""
     ds = ident.dataset_id
     by = show["breakdown"] if isinstance(show["breakdown"], list) else [show["breakdown"]]
-    ids = [_by_var(ident, b).cid for b in by]
-    two = len(ids) == 2
+    specs = [_band_item(ident, b, show) for b in by]
+    ids = None if any(specs) else [_by_var(ident, b).cid for b in by]
+    two = len(by) == 2
     parts = []
+    said: list[str] = []
     for sign, cd in combos:
         # every record of the patients in each overlap: only then is "has a record with this
         # value" the same fact about a patient in every overlap, which inclusion-exclusion needs
-        bd = S.chiron_breakdown(ds, cd, ids, EITHER_GROUPS, "all")
+        if ids is None:
+            part_notes: list[str] = []
+            bd = _banded_breakdown(ident, S, cd, by, specs, EITHER_GROUPS, "all", part_notes)
+            said += [n for n in part_notes if not n.startswith("Not in any group") and n not in said]
+        else:
+            bd = S.chiron_breakdown(ds, cd, ids, EITHER_GROUPS, "all")
         if bd.get("error"):
             raise AccessError(bd["error"])
         if bd.get("omitted_rows") or bd.get("omitted_cols"):
@@ -1441,7 +1545,14 @@ def _either_breakdown(ident, S, combos: list, show: dict, total: int) -> dict:
         for name, v in (bd.get("no_value") or {}).items():
             if v is not None:
                 no_value[name] = no_value.get(name, 0) + sign * int(v)
-    rows = sorted((k for k in totals if totals[k] > 0), key=lambda k: -totals[k])
+    def ordered(keys, tot, lab, spec):
+        if spec:  # groups of a number keep their own order, empty ones too (unless only added)
+            pos = {b["label"]: i for i, b in enumerate(spec["bands"])}
+            auto = {b["label"] for b in spec["bands"] if b.get("auto") and b["hi"] <= 0}
+            return sorted((k for k in keys if tot[k] > 0 or lab[k] not in auto), key=lambda k: pos.get(lab[k], 10 ** 6))
+        return sorted((k for k in keys if tot[k] > 0), key=lambda k: -tot[k])
+
+    rows = ordered(totals, totals, labels, specs[0])
     out = {"dataset_id": ds, "cohort_total": total, "by": parts[0][1].get("by"),
            "rows": [labels[k] for k in rows], "row_totals": [totals[k] for k in rows],
            "no_value": no_value,
@@ -1450,9 +1561,23 @@ def _either_breakdown(ident, S, combos: list, show: dict, total: int) -> dict:
                     "of these patients is counted, not only the ones the conditions pick. With a multi-value "
                     "variable a patient can be in several groups.")}
     if two:
-        cols = sorted((c for c in col_totals if col_totals[c] > 0), key=lambda c: -col_totals[c])
+        cols = ordered(col_totals, col_totals, col_labels, specs[1])
         out.update(cols=[col_labels[c] for c in cols], col_totals=[col_totals[c] for c in cols],
                    cells=[[cells.get((k, c), 0) for c in cols] for k in rows])
+    if ids is None:
+        left: dict = {}
+        for sign, bd in parts:
+            for why, n in (bd.get("not_in_any_group") or {}).items():
+                left[why] = left.get(why, 0) + sign * int(n)
+        left = {k: v for k, v in left.items() if v}
+        if left:
+            out["not_in_any_group"] = left
+            said.append("Not in any group: " + "; ".join(f"{n:,} {why}" for why, n in left.items()) + ". Say so.")
+        for key in ("ages", "age_groups", "groups"):
+            if parts[0][1].get(key) is not None:
+                out[key] = parts[0][1][key]
+        if notes is not None:
+            notes.extend(n for n in said if n not in notes)
     return out
 
 
@@ -1461,7 +1586,7 @@ def _either_breakdown(ident, S, combos: list, show: dict, total: int) -> dict:
 # kind beside the first, used to be ignored, so a slip by the model silently answered
 # another question (seen with the CCHMC models, q40-q43).
 SHOW_KINDS = {
-    "breakdown": {"top", "which_records"},
+    "breakdown": {"top", "which_records", "age_groups"},
     "top": {"of", "which_records"},
     "list": {"limit"},
     "values": {"limit"},
@@ -1519,8 +1644,15 @@ def _show(ident, S, cd, show: dict, out: dict, notes: list) -> dict:
     which = D.norm(show.get("which_records") or "auto")
     if show.get("breakdown"):
         by = show["breakdown"] if isinstance(show["breakdown"], list) else [show["breakdown"]]
-        ids = [_by_var(ident, b).cid for b in by]
-        out["breakdown"] = S.chiron_breakdown(ds, cd, ids, int(show.get("top") or 0), which)
+        specs = [_band_item(ident, b, show) for b in by]
+        if any(specs):
+            out["breakdown"] = _banded_breakdown(ident, S, cd, by, specs, int(show.get("top") or 0), which, notes)
+        else:
+            if show.get("age_groups") is not None:
+                raise AccessError("'age_groups' goes with an age breakdown: show={'breakdown': ['age'], "
+                                  "'age_groups': [18, 65]}. " + AGE_HELP)
+            ids = [_by_var(ident, b).cid for b in by]
+            out["breakdown"] = S.chiron_breakdown(ds, cd, ids, int(show.get("top") or 0), which)
     elif show.get("top"):
         of = show.get("of") or "condition"
         var = _by_var(ident, of)
@@ -1626,7 +1758,8 @@ def _show(ident, S, cd, show: dict, out: dict, notes: list) -> dict:
     return out
 
 
-SHOW_HELP = ("show is {'count': true}, {'breakdown': [...]}, {'top': N, 'of': 'condition'}, "
+SHOW_HELP = ("show is {'count': true}, {'breakdown': [...]} (also ['age'] or ['age', 'gender'] for age "
+             "groups), {'top': N, 'of': 'condition'}, "
              "{'list': [fields], 'limit': N}, {'range': {'lab': 'HbA1c'}}, {'values': 'lab'}, "
              "{'records': {'of': {'lab': 'HbA1c'}}} (one row per record, dated), "
              "{'per_patient': {'of': {'lab': 'HbA1c'}, 'stat': 'count', 'n': 5}} (patients ranked "
@@ -1830,6 +1963,520 @@ def _by_var(ident, phrase) -> Var:
         if v:
             return v
     return resolve_field(ident, phrase)
+
+
+# --- breakdowns by age, or by a patient's own number, in groups ---------------------------------
+# Chiron's breakdown groups categories only, so "age distribution" took one count per birth
+# decade (10+ calls on a hosted Ask, December 2026). Here a patient's age (or another number of
+# theirs, such as income) is worked out once per patient with Chiron's builder (the cohort and
+# the permission clause) and the account's own view of the dates, and put in groups.
+AGE_ITEM_WORDS = frozenset((
+    "age", "ages", "age group", "age groups", "age band", "age bands", "age range", "age ranges", "age bracket",
+    "age brackets", "age category", "age categories", "age class", "age classes", "age cohort", "age cohorts",
+    "current age", "age today", "age now", "patient age", "patients age", "age in years", "years old",
+    "age of patients", "age of the patients", "age distribution", "age at death", "age when they died",
+    "age of death", "age at time of death"))
+_AGE_AT_DEATH = frozenset(("age at death", "age when they died", "age of death", "age at time of death"))
+AGE_DECADES = tuple(range(0, 100, 10))   # 0 to 9 ... 80 to 89, 90 and over
+BANDS_MAX = 100
+AGE_HELP = ("Age groups: show={'breakdown': ['age']} gives 10-year groups (0 to 9 ... 90 and over), with a second "
+            "variable if wanted (['age', 'gender']); 'age_groups' sets others: [18, 40, 65] (the lower bound of each "
+            "group: under 18, 18 to 39, 40 to 64, 65 and over), ['0-17', '18-64', '65+'], or 5 for 5-year groups. "
+            "Ages are whole years today, or at death for patients who died; {'field': 'age', 'as_of': '2020-12-31'} "
+            "gives ages on that date, {'field': 'age', 'as_of': 'death'} the age at death of those who died. A "
+            "patient's own number in groups: {'field': 'income', 'groups': [25000, 50000, 100000]}.")
+_NUM = r"(-?\d+(?:\.\d+)?)"
+
+
+def _age_like(var: Var) -> bool:
+    """A patient's number that is an age as recorded ('current age', 'subject age')."""
+    return bool(re.fullmatch(r"(?:current |subject |patient |patients )?age(?: in years| years| today| now)?",
+                             D.norm(var.name)))
+
+
+def _optional_field(ident, phrase: str, kinds: tuple) -> Var | None:
+    try:
+        v = resolve_field(ident, phrase, "subject")
+    except AccessError:
+        return None
+    return v if v.collection == "subject" and v.kind in kinds else None
+
+
+def _band_item(ident, item, show: dict) -> dict | None:
+    """A breakdown item that puts patients in groups of a number (their age, or a number of
+    their own such as income), or None for a variable Chiron groups itself."""
+    spec: dict = {}
+    if isinstance(item, dict):
+        d = dict(item)
+        if "field" in d:
+            name = d.pop("field")
+        elif len(d) == 1:
+            name, v = next(iter(d.items()))
+            d = dict(v) if isinstance(v, dict) else ({} if v in (None, True) else {"groups": v})
+        else:
+            raise AccessError("Each item of breakdown is a variable's name, or an object such as "
+                              "{'field': 'age', 'groups': [18, 65]}. " + AGE_HELP)
+        unknown = sorted(str(k) for k in set(d) - {"groups", "bands", "age_groups", "as_of", "at"})
+        if unknown:
+            raise AccessError(f"A breakdown item does not take {', '.join(repr(k) for k in unknown)}; it takes 'field', "
+                              "'groups' and, for an age, 'as_of'. " + AGE_HELP)
+        spec = {"groups": next((d[k] for k in ("groups", "bands", "age_groups") if d.get(k) is not None), None),
+                "as_of": d.get("as_of", d.get("at"))}
+    elif isinstance(item, str):
+        name = item
+    else:
+        raise AccessError("Each item of breakdown is a variable's name, such as 'gender' or 'age'. " + AGE_HELP)
+    if not isinstance(name, str) or not name.strip():
+        raise AccessError("Each item of breakdown names a variable. " + AGE_HELP)
+    word = D.norm(name)
+    if word in AGE_ITEM_WORDS:
+        if spec.get("groups") is None and show.get("age_groups") is not None:
+            spec["groups"] = show["age_groups"]
+        if word in _AGE_AT_DEATH and spec.get("as_of") is None:
+            spec["as_of"] = "death"
+        return _age_spec(ident, spec)
+    if not spec:
+        var = _by_var(ident, name)
+        if var.kind == "number" and var.collection == "subject":
+            if _age_like(var):
+                return _age_spec(ident, {"groups": show.get("age_groups")}, number=var)
+            raise AccessError(f"{var.label()} is a number: name its groups, such as {{'field': {name!r}, 'groups': "
+                              "[...]}} (the lower bound of each group). " + AGE_HELP)
+        if var.kind in ("date", "year") and var.short == "birthdate":
+            return _age_spec(ident, {"groups": show.get("age_groups")})
+        return None
+    var = resolve_field(ident, name)
+    if var.collection != "subject" or var.kind != "number":
+        if var.kind == "number":
+            raise AccessError(f"{var.label()} is a number on each {var.collection} record, so a patient has many: "
+                              "groups are for a patient's own number (age, income). For these records' numbers ask "
+                              "for their range, or filter on them in where.")
+        raise AccessError(f"{var.label()} is a {var.kind or 'special'} variable, not a number to put in groups; "
+                          f"break down by it without 'groups'. " + AGE_HELP)
+    if _age_like(var):
+        return _age_spec(ident, spec, number=var)
+    if spec.get("as_of") is not None:
+        raise AccessError("'as_of' is for an age, worked out from a birth date.")
+    return {"kind": "number", "var": var, "bands": _bands(spec.get("groups"), False, None, var.name),
+            "name": var.name}
+
+
+def _age_spec(ident, spec: dict, number: Var | None = None) -> dict:
+    """How to work out each patient's age: from the birth date (and death date) on a day,
+    or the age the data records."""
+    as_of = spec.get("as_of")
+    mode, ref = "today", date.today()
+    if as_of not in (None, "", "today", "now"):
+        word = D.norm(as_of) if isinstance(as_of, str) else None
+        if word in ("death", "at death", "died", "date of death", "death date"):
+            mode = "death"
+        elif isinstance(as_of, (int, float)) or re.fullmatch(r"\s*\d{4}\s*", str(as_of)):
+            raise AccessError(f"'as_of' {as_of!r} is a year: give the day, such as '{str(as_of).strip()}-12-31' (the "
+                              f"end of it) or '{str(as_of).strip()}-01-01'.")
+        else:
+            try:
+                ref = _day(as_of)
+            except AccessError:
+                raise AccessError("'as_of' is 'today' (the default), a date such as '2020-12-31', or 'death' (the age "
+                                  "at death of those who died).") from None
+            mode = "date"
+    birth = death = None
+    if number is None:
+        birth = _optional_field(ident, "birthdate", ("date", "year"))
+        if birth is None:
+            number = next((v for v in _vars(ident, "subject") if v.kind == "number" and _age_like(v)), None)
+            if number is None:
+                raise AccessError("This dataset has no birth date or age this account may use, so ages cannot be "
+                                  "put in groups.")
+        else:
+            death = _optional_field(ident, "deathdate", ("date", "year"))
+    if number is not None and mode != "today":
+        raise AccessError(f"Ages here are {number.name!r} as the data records them, with no birth date to count from, "
+                          "so 'as_of' cannot be applied: break down without it.")
+    if mode == "death" and death is None:
+        raise AccessError("This dataset has no death date this account may use, so the age at death cannot be given.")
+    return {"kind": "age", "birth": birth, "death": death, "var": number, "mode": mode, "ref": ref,
+            "bands": _bands(spec.get("groups"), True, AGE_DECADES, "age"),
+            "name": "age" if mode != "death" else "age at death"}
+
+
+def _range_of(text, whole: bool) -> tuple:
+    """One group written as words: '18-39', '65+', 'under 18', '80 and over', '>= 65', or a
+    plain number (a lower bound). (lo, lo_incl, hi, hi_incl), or ('cut', number)."""
+    s = str(text).strip().lower().replace(",", "").replace("–", "-").replace("—", "-").replace("−", "-")
+    s = re.sub(r"\b(?:years?|yrs?|y/?o|year olds?|olds?|aged?|ages)\b", " ", s)
+    s = re.sub(r"\s+", " ", s).strip(" .")
+    m = re.fullmatch(_NUM + r" ?(?:-|to|through|thru|until) ?" + _NUM, s)
+    if m:
+        return float(m[1]), True, float(m[2]), True
+    m = re.fullmatch(_NUM + r" ?(?:\+|plus|and (?:over|above|older|up|more|higher)|or (?:over|above|older|more|higher))", s)
+    if m:
+        return float(m[1]), True, None, False
+    m = re.fullmatch(r"(?:under|below|less than|younger than|lower than|<) ?" + _NUM, s)
+    if m:
+        return None, False, float(m[1]), False
+    m = re.fullmatch(r"(?:<=|up to|at most|no more than|=<) ?" + _NUM, s)
+    if m:
+        return None, False, float(m[1]), True
+    m = re.fullmatch(r"(?:over|above|more than|older than|greater than|>) ?" + _NUM, s)
+    if m:
+        return float(m[1]), False, None, False
+    m = re.fullmatch(r"(?:>=|at least|=>) ?" + _NUM, s)
+    if m:
+        return float(m[1]), True, None, False
+    m = re.fullmatch(_NUM, s)
+    if m:
+        return ("cut", float(m[1]))
+    raise AccessError(f"Cannot read the group {text!r}: write it as '18-39', '65+', 'under 18', or give the lower "
+                      "bound of each group as a number. " + AGE_HELP)
+
+
+def _num_words(x: float) -> str:
+    return f"{int(x):,}" if float(x).is_integer() else f"{x:,}"
+
+
+def _bands(groups, whole: bool, default, what: str) -> list[dict]:
+    """The groups to put patients in, in order: {lo, lo_incl, hi, hi_incl, label, auto}.
+    whole: the number is whole years (an age), so '18-64' ends just before 65."""
+    if isinstance(groups, str) and "," in groups:
+        groups = [g for g in groups.split(",") if g.strip()]
+    if isinstance(groups, str):
+        w = D.norm(groups)
+        if w in ("", "default", "decade", "decades", "10 years", "10 year", "ten years", "by decade"):
+            groups = None if w in ("", "default") else 10
+        else:
+            m = re.fullmatch(r"(\d+)(?: ?year)?s?(?: (?:groups?|bands?|ranges?|brackets?|intervals?))?", w)
+            if m:
+                groups = int(m[1])
+            else:
+                groups = [groups]
+    if groups is None or groups == [] or groups == {}:
+        if default is None:
+            raise AccessError(f"Say the groups of {what}: their lower bounds, such as [25000, 50000, 100000], or "
+                              "ranges such as ['0-24999', '25000-49999', '50000+'].")
+        groups = list(default)
+    if isinstance(groups, bool):
+        raise AccessError(f"The groups of {what} are a list, or a width in years. " + AGE_HELP)
+    if isinstance(groups, (int, float)):
+        if not whole:
+            raise AccessError(f"Give the groups of {what} as their lower bounds, such as [25000, 50000, 100000]; a width "
+                              "alone has nowhere to start.")
+        width = int(groups)
+        if width != groups or width < 1:
+            raise AccessError("A width of age groups is a whole number of years, such as 5 or 10.")
+        groups = list(range(0, 91, width)) if width <= 90 else [0, width]
+    if not isinstance(groups, (list, tuple)):
+        raise AccessError(f"The groups of {what} are a list. " + AGE_HELP)
+    cuts, ranges = [], []
+    for g in groups:
+        if isinstance(g, bool):
+            raise AccessError(f"{g!r} is not a group of {what}. " + AGE_HELP)
+        if isinstance(g, (int, float)):
+            cuts.append(float(g))
+        elif isinstance(g, (list, tuple)) and len(g) == 2:
+            lo, hi = g
+            for x in (lo, hi):
+                if x is not None and (isinstance(x, bool) or not isinstance(x, (int, float))):
+                    raise AccessError(f"A group as a pair is [lowest, highest] numbers (null for no limit): {g!r}.")
+            ranges.append((None if lo is None else float(lo), lo is not None,
+                           None if hi is None else float(hi), hi is not None))
+        elif isinstance(g, dict) and set(g) <= {"from", "to", "min", "max", "label"}:
+            lo, hi = g.get("from", g.get("min")), g.get("to", g.get("max"))
+            ranges.append((None if lo is None else float(_num(lo)), lo is not None,
+                           None if hi is None else float(_num(hi)), hi is not None))
+        elif isinstance(g, str):
+            r = _range_of(g, whole)
+            if r[0] == "cut":
+                cuts.append(r[1])
+            else:
+                ranges.append(r)
+        else:
+            raise AccessError(f"{g!r} is not a group of {what}. " + AGE_HELP)
+    if cuts and ranges:
+        raise AccessError(f"Give the groups of {what} either as lower bounds ([18, 40, 65]) or as ranges "
+                          "(['0-17', '18-64', '65+']), not both.")
+    bands: list[dict] = []
+    if cuts:
+        cuts = sorted(set(cuts))
+        if whole and any(not c.is_integer() for c in cuts):
+            raise AccessError("Age groups are in whole years: give whole numbers.")
+        if whole and cuts[0] < 0:
+            raise AccessError("An age cannot be below 0.")
+        if not (whole and cuts[0] == 0):
+            bands.append({"lo": None, "lo_incl": False, "hi": cuts[0], "hi_incl": False, "auto": True})
+        for a, b in zip(cuts, cuts[1:]):
+            bands.append({"lo": a, "lo_incl": True, "hi": b, "hi_incl": False})
+        bands.append({"lo": cuts[-1], "lo_incl": True, "hi": None, "hi_incl": False})
+    else:
+        for lo, li, hi, hi_i in ranges:
+            if whole:
+                if any(x is not None and not float(x).is_integer() for x in (lo, hi)):
+                    raise AccessError("Age groups are in whole years: give whole numbers.")
+                # whole years: '18-64' is 18 up to (not including) 65, 'over 65' is 66 and over
+                if lo is not None and not li:
+                    lo, li = lo + 1, True
+                if hi is not None and hi_i:
+                    hi, hi_i = hi + 1, False
+            if lo is not None and hi is not None and (lo > hi or (lo == hi and not (li and hi_i))):
+                raise AccessError(f"A group of {what} is empty: it ends before it starts.")
+            bands.append({"lo": lo, "lo_incl": li, "hi": hi, "hi_incl": hi_i})
+        bands.sort(key=lambda b: (float("-inf") if b["lo"] is None else b["lo"], not b["lo_incl"]))
+        for a, b in zip(bands, bands[1:]):
+            if a["hi"] is None or b["lo"] is None or a["hi"] > b["lo"] or (
+                    a["hi"] == b["lo"] and a["hi_incl"] and b["lo_incl"]):
+                raise AccessError(f"The groups of {what} overlap ({_band_label(a, whole)} and {_band_label(b, whole)}): "
+                                  "each patient must fall in one group at most.")
+    if len(bands) > BANDS_MAX:
+        raise AccessError(f"At most {BANDS_MAX} groups of {what}.")
+    for b in bands:
+        b["label"] = _band_label(b, whole)
+    return bands
+
+
+def _band_label(b: dict, whole: bool) -> str:
+    lo, hi = b["lo"], b["hi"]
+    if whole:
+        if lo is None:
+            return f"under {int(hi)}"
+        if hi is None:
+            return f"{int(lo)} and over"
+        return f"{int(lo)}" if hi - lo == 1 else f"{int(lo)} to {int(hi) - 1}"
+    if lo is None:
+        return f"{'up to' if b['hi_incl'] else 'under'} {_num_words(hi)}"
+    if hi is None:
+        return f"{_num_words(lo)} and over" if b["lo_incl"] else f"over {_num_words(lo)}"
+    if b["lo_incl"] and not b["hi_incl"]:
+        return f"{_num_words(lo)} to under {_num_words(hi)}"
+    return f"{_num_words(lo)} to {_num_words(hi)}"
+
+
+def _band_cond(v, b: dict):
+    from sqlalchemy import and_, true
+
+    conds = []
+    if b["lo"] is not None:
+        conds.append(v >= b["lo"] if b["lo_incl"] else v > b["lo"])
+    if b["hi"] is not None:
+        conds.append(v <= b["hi"] if b["hi_incl"] else v < b["hi"])
+    return and_(*conds) if conds else true()
+
+
+def _number_expr(cu, var: Var, col) -> tuple[str, Any]:
+    """A patient's number as this account may use it: refused when it is shown coarser."""
+    dp = var.concept.get_display_processor(cu)
+    if dp is None:
+        raise AccessError(f"{var.label()} cannot be used by this account.")
+    mapped = dp.sql_alchemy_map_in_query(col)
+    if mapped is not col:
+        raise AccessError(f"{var.label()} is shown to this account only in a coarser form, so it cannot be put in "
+                          "groups here.")
+    return "number", col
+
+
+def _band_values(ident, cu, spec: dict, ids, whole: bool):
+    """(subquery of _sid, v, st; words): each patient's age (or number) and whether it is
+    counted ('ok'), or why not ('born_after', 'died_before', 'alive', 'bad_dates')."""
+    from sqlalchemy import Date, and_, case, cast, false, func, literal, select
+
+    words: dict = {}
+    if spec["kind"] == "number" or spec.get("var") is not None:
+        var = spec["var"]
+        sub, _ = _end_query(ident, cu, {"subject": var, "words": var.name}, ids, whole, value_expr=_number_expr)
+        vals = select(sub.c._sid, sub.c.d.label("v"), literal("ok").label("st")).subquery("vals")
+        words["source"] = f"{var.name!r} as the data records it"
+        return vals, words
+    try:
+        b_sub, kb = _end_query(ident, cu, {"subject": spec["birth"], "words": "birth"}, ids, whole)
+    except AccessError as exc:
+        raise AccessError(f"Ages cannot be put in groups for this account: {exc}") from None
+    d_sub = kd = None
+    if spec["death"] is not None:
+        try:
+            d_sub, kd = _end_query(ident, cu, {"subject": spec["death"], "words": "death"}, ids, whole)
+        except AccessError:
+            if spec["mode"] == "death":
+                raise AccessError("This account cannot use death dates, so the age at death cannot be given.") from None
+            d_sub = None
+            words["no_death"] = True
+    ref = spec["ref"]
+    ref_col = cast(literal(ref.isoformat()), Date)
+    age_ref = _years_between(kb, b_sub.c.d, "date", ref_col)
+    # Born after the day: compared as dates (or years), never by the age, which Postgres
+    # gives as 0 for a birth a few months after it ("-3 mons").
+    born_after = (cast(b_sub.c.d, Date) > ref_col) if kb == "date" else (b_sub.c.d > ref.year)
+    j = b_sub
+    dead = false()
+    died_before = false()
+    bad_death = false()
+    age_death = None
+    if d_sub is not None:
+        j = b_sub.outerjoin(d_sub, d_sub.c._sid == b_sub.c._sid)
+        dead = d_sub.c.d.isnot(None)
+        age_death = _years_between(kb, b_sub.c.d, kd, d_sub.c.d)
+        died_before = (cast(d_sub.c.d, Date) < ref_col) if kd == "date" else (d_sub.c.d < ref.year)
+        if kb == "date" and kd == "date":
+            bad_death = cast(d_sub.c.d, Date) < cast(b_sub.c.d, Date)
+        else:
+            by = b_sub.c.d if kb == "year" else func.date_part("year", b_sub.c.d)
+            dy = d_sub.c.d if kd == "year" else func.date_part("year", d_sub.c.d)
+            bad_death = dy < by
+    if spec["mode"] == "today":
+        v = case((and_(dead, died_before), age_death), else_=age_ref) if age_death is not None else age_ref
+        st = case((born_after, "bad_dates"), (and_(dead, died_before, bad_death), "bad_dates"), else_="ok")
+    elif spec["mode"] == "date":
+        v = age_ref
+        st = case((born_after, "born_after"), (and_(dead, died_before), "died_before"), else_="ok")
+    else:
+        v = age_death
+        st = case((d_sub.c.d.is_(None), "alive"), (bad_death, "bad_dates"), else_="ok")
+    vals = select(b_sub.c._sid, v.label("v"), st.label("st")).select_from(j).subquery("vals")
+    words["years_only"] = kb != "date" or (kd is not None and kd != "date" and spec["mode"] != "date")
+    return vals, words
+
+
+def _banded_breakdown(ident, S, cd, items: list, specs: list, top: int, which: str, notes: list) -> dict:
+    """A breakdown by age in groups (or a patient's number in groups), alone or beside one
+    category: distinct patients per group, each patient in one age group. The same shape as
+    chiron_breakdown's reply (rows, row_totals, cols, col_totals, cells, no_value)."""
+    from sqlalchemy import case, distinct, func, select
+
+    from chiron.query_engine.postgres.database import get_sql_alchemy_db_engine
+
+    if len(items) > 2:
+        raise AccessError("Pass one or two variables in breakdown.")
+    if len(specs) == 2 and all(specs):
+        raise AccessError("Break down by one number in groups at a time (such as age), with a category beside it if "
+                          "wanted: ['age', 'gender'].")
+    bi = next(i for i, s in enumerate(specs) if s)
+    spec = specs[bi]
+    if not isinstance(cd, list):
+        raise AccessError("A breakdown in groups needs one cohort.")
+    cu = identity.checked_chironuser(ident)
+    ds = ident.dataset_id
+    plain_cd = cd
+    total = S._count(ident, cd)
+    whole = not cd
+    ids = [] if whole or total == 0 else _cohort_ids(cu, cd)
+    bands = spec["bands"]
+    name = spec["name"]
+    band_by = {"name": name, "groups": "in groups"}
+    status: dict = {}
+    band_n = [0] * len(bands)
+    cat = None
+    if len(items) == 2:
+        cvar = _by_var(ident, items[1 - bi])
+        concept = cvar.concept
+        S._require_concept_viewable(ident, concept, "broken down by")
+        can_use, reason = concept.user_can_use_concept_in_cohort_def(cu)
+        if not can_use:
+            raise AccessError(f"Not permitted to use {cvar.label()!r}: {reason}")
+        proc = concept.get_cohort_def_processor(cu)
+        field = S._GROUPABLE.get(type(proc).__name__) if proc else None
+        if not field:
+            raise AccessError(f"{cvar.label()} is not a category to break down by beside {name}; break down by "
+                              f"{name} alone, or beside a category such as gender or race.")
+        every = S._every_record(cd, [(concept, field)], which)[0]
+        cat = {"var": cvar, "concept": concept, "every": every}
+        cat_by = {"concept_id": concept.permanent_id, "name": concept.name}
+        by = [band_by, cat_by] if bi == 0 else [cat_by, band_by]
+    else:
+        by = [band_by]
+    words: dict = {}
+    cells: dict = {}
+    gtot: dict = {}
+    groups: list = []
+    omitted = 0
+    cat_any = 0
+    if total:
+        vals, words = _band_values(ident, cu, spec, ids, whole)
+        band = case(*[(_band_cond(vals.c.v, b), i) for i, b in enumerate(bands)], else_=-1) if bands else None
+        engine = get_sql_alchemy_db_engine(cu.dataset)
+        with engine.connect() as conn:
+            for st, n in conn.execute(select(vals.c.st, func.count()).group_by(vals.c.st)):
+                status[st] = int(n)
+            for b, n in conn.execute(select(band.label("b"), func.count()).where(vals.c.st == "ok").group_by(band)):
+                if b is not None and b >= 0:
+                    band_n[int(b)] = int(n)
+                else:
+                    status["outside"] = status.get("outside", 0) + int(n)
+            if cat is not None:
+                ccd = cd
+                counts = (S._value_counts_all if cat["every"] else S._value_counts)(ident, ccd, cat["concept"])
+                groups, omitted = S._groups(counts, top or 6)
+                pairs = S._value_pairs(ident, ccd, cat["concept"], cat["every"])
+                mapping = {v: i for i, g in enumerate(groups) for v in g["values"]}
+                if mapping:
+                    gi = case(mapping, value=pairs.c.v, else_=-1)
+                    q = (select(band.label("b"), gi.label("g"), func.count(distinct(vals.c._sid)))
+                         .select_from(vals.join(pairs, pairs.c.sid == vals.c._sid))
+                         .where(vals.c.st == "ok", gi >= 0, band >= 0).group_by(band, gi))
+                    for b, g, n in conn.execute(q):
+                        cells[(int(b), int(g))] = int(n)
+                    for g, n in conn.execute(select(gi.label("g"), func.count(distinct(pairs.c.sid)))
+                                             .where(gi >= 0).group_by(gi)):
+                        gtot[int(g)] = int(n)
+                cat_any = int(conn.execute(select(func.count(distinct(pairs.c.sid)))).scalar() or 0)
+    # 'under 18' from [18, 65] is a group the person named a bound of: always shown; only
+    # an empty 'under 0' (no negative numbers at all) is left out
+    keep = [i for i, b in enumerate(bands) if not (b.get("auto") and band_n[i] == 0 and b["hi"] <= 0)]
+    labels = [bands[i]["label"] for i in keep]
+    counted = sum(status.values())
+    no_value = {name: max(0, total - counted)}
+    out: dict[str, Any] = {"dataset_id": ds, "cohort_total": total, "by": by}
+    if cat is None:
+        out.update(rows=labels, row_totals=[band_n[i] for i in keep])
+    else:
+        glabels = [g["label"] for g in groups]
+        gt = [gtot.get(j, 0) for j in range(len(groups))]
+        no_value[cat["concept"].name] = max(0, total - cat_any) if total else 0
+        grid = [[cells.get((i, j), 0) for j in range(len(groups))] for i in keep]
+        if bi == 0:
+            out.update(rows=labels, row_totals=[band_n[i] for i in keep], cols=glabels, col_totals=gt, cells=grid,
+                       omitted_cols=omitted)
+        else:
+            out.update(rows=glabels, row_totals=gt, cols=labels, col_totals=[band_n[i] for i in keep],
+                       cells=[list(r) for r in zip(*grid)] if grid else [[] for _ in glabels], omitted_rows=omitted)
+        merged = {g["label"]: g["values"] for g in groups if len(g["values"]) > 1}
+        if merged:
+            out["merged_variants"] = merged
+        rc = S._records_counted(cd, cat["concept"], cat["every"])
+        if rc:
+            out["records_counted"] = {cat["concept"].name: rc}
+    out["no_value"] = no_value
+    out["note"] = ("Distinct patients; each patient is in one group of " + name + ". no_value counts patients with "
+                   "nothing to place them by; they are in no group, so groups need not add up to cohort_total. "
+                   "When a no_value count is above zero, say so in one short line."
+                   + (" A patient can be in several groups of a multi-value variable." if cat else ""))
+    # what the groups mean, in words for the answer
+    if spec["kind"] == "age" and spec.get("var") is None:
+        ref = spec["ref"]
+        day = f"{ref.day} {ref:%B %Y}"
+        if spec["mode"] == "today":
+            died = (" (or at death, for patients who died)" if spec["death"] is not None and not words.get("no_death")
+                    else "")
+            out["ages"] = f"whole years today, {day}{died}, from each patient's birth date"
+        elif spec["mode"] == "date":
+            out["ages"] = f"whole years on {day}, from each patient's birth date"
+        else:
+            out["ages"] = "whole years at death, from the birth and death dates, for patients who died"
+        if words.get("years_only"):
+            notes.append("This account sees birth dates as years only, so ages come from the birth year (and death "
+                         "year): a patient can be counted one year older than they are. Say so.")
+        if words.get("no_death"):
+            notes.append("This account cannot use death dates, so patients who died are counted at the age they "
+                         "would be today. Say so.")
+    elif spec["kind"] == "age":
+        out["ages"] = words.get("source", "as recorded")
+    out["age_groups" if spec["kind"] == "age" else "groups"] = labels
+    reasons = {"born_after": f"born after {spec.get('ref')}", "died_before": f"had died by {spec.get('ref')}",
+               "alive": "have no death date (still alive, as far as the data says)",
+               "bad_dates": "have a death date before their birth date, or a birth date in the future",
+               "outside": f"have {('an ' + name) if spec['kind'] == 'age' else 'a value'} outside the groups asked for"}
+    left = {k: status[k] for k in reasons if status.get(k)}
+    if left:
+        out["not_in_any_group"] = {reasons[k]: n for k, n in left.items()}
+        notes.append("Not in any group: " + "; ".join(f"{n:,} {reasons[k]}" for k, n in left.items()) + ". Say so.")
+    return out
 
 
 def _stats(ident, S, cd, show: dict) -> dict:
@@ -2078,7 +2725,7 @@ def _record_target(ident, of, word: str, help_text: str) -> tuple[str, "Clause |
     clause = None
     if isinstance(of, dict):
         # {"medication": "any"} or {"visit": null}: the kind alone, no name
-        bare = [k for k in of if D.norm(k) in TABLE_KEYS and of[k] in (None, "", "any", "all")]
+        bare = [k for k in of if D.norm(k) in TABLE_KEYS and _is_any_name(TABLE_KEYS[D.norm(k)], of[k])]
         if len(of) == 1 and bare:
             of = bare[0]
     if isinstance(of, dict):
@@ -2403,7 +3050,7 @@ def _between_end(ident, end) -> dict:
             "words": f"{which} {kind.replace(' records', '', 1)}"}
 
 
-def _end_query(ident, cu, end: dict, ids, whole: bool, patient: bool = False, after=None):
+def _end_query(ident, cu, end: dict, ids, whole: bool, patient: bool = False, after=None, value_expr=None):
     """(subquery of _sid[, patient], d; 'date' or 'year') for one end of time_between:
     each patient's date for it, with Chiron's builder (permissions) and the display
     mapping of the date. `after` (a subquery and its kind) keeps only records on or after
@@ -2437,7 +3084,7 @@ def _end_query(ident, cu, end: dict, ids, whole: bool, patient: bool = False, af
         return t
 
     var = end.get("subject") or end["date"]
-    kind, dexpr = _date_expr(cu, var, getattr(table_for(var).c, var.cid))
+    kind, dexpr = (value_expr or _date_expr)(cu, var, getattr(table_for(var).c, var.cid))
     pick = func.max if end.get("which") == "last" else func.min
     cols, group = [subject.c._id.label("_sid")], [subject.c._id]
     if patient:

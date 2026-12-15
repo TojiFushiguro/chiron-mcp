@@ -526,13 +526,217 @@ def continuing() -> None:
     check("[continue] a group chat's refusal still says group chat", "group chat" in msg, msg)
 
 
+# -- 3b. each group's newest question in the sidebar (15 Dec 2026) ----------------------------
+
+
+def as_user(user, fn, *a, **k):
+    real = W.request_identity
+    W.request_identity = lambda cookie: (user, False)
+    try:
+        return fn(*a, **k)
+    finally:
+        W.request_identity = real
+
+
+H.headers = {}
+H._json = lambda obj: obj
+H._same_site = lambda: True
+H._origin_ok = lambda: True
+BODY: list = [{}]
+H._body = lambda: BODY[0]
+
+
+def listed(user, tid):
+    out = as_user(user, H._threads, {"dataset": [DS]})
+    return next((g for g in out.get("groups") or [] if g["thread"] == tid), None)
+
+
+def previews(tid: str) -> None:
+    calls = []
+    real_gated = W.gated_turns
+
+    def counted(*a, **k):
+        calls.append(1)
+        return real_gated(*a, **k)
+
+    W.gated_turns = counted
+    saved = dict(SCOPES)
+    try:
+        SCOPES["lee"] = WIDE
+        e = W.THREADS.entry(tid)
+        pv = W.group_preview(tid, e, "lee")
+        check("[preview] the newest question, with its asker's name", pv and pv.get("q") == "And over 65?"
+              and pv.get("by_name") == "Olga" and not pv.get("you"), pv)
+        n = len(calls)
+        again = W.group_preview(tid, e, "lee")
+        check("[preview] read again from memory while nothing changed", again == pv and len(calls) == n, len(calls) - n)
+        g = listed("lee", tid)
+        check("[preview] in the sidebar list", g and g.get("preview", {}).get("q") == "And over 65?", g and g.get("preview"))
+        long_q = "Break   them\n down " + "by race and ethnicity " * 12
+        mine = write_trace(tid, "lee", long_q, "deid", time.time() - 10)
+        pv = W.group_preview(tid, W.THREADS.entry(tid), "lee")
+        check("[preview] a new question is read at once (the traces changed)", pv and pv.get("you") and pv.get("by_name") is None, pv)
+        check("[preview] spaces and lines folded, long questions cut with an ellipsis",
+              pv and pv["q"].startswith("Break them down by race") and len(pv["q"]) <= W.PREVIEW_CHARS
+              and pv["q"].endswith("\u2026"), pv and pv["q"])
+        pd = W.group_preview(tid, W.THREADS.entry(tid), "dana")
+        check("[preview] another member sees the asker's name", pd and pd.get("by_name") == "Lee" and not pd.get("you"), pd)
+        live = write_trace(tid, "dana", "Top 5 medications among them", "deid", time.time() - 5)
+        d = Path(STATE) / "traces" / tid / f"{live}.json"
+        data = json.loads(d.read_text())
+        data.update(done=False, answer=None)
+        d.write_text(json.dumps(data))
+        pv = W.group_preview(tid, W.THREADS.entry(tid), "lee")
+        check("[preview] a question still being answered shows at once", pv and pv.get("q") == "Top 5 medications among them"
+              and pv.get("by_name") == "Dana", pv)
+        high = write_trace(tid, "priya", "Names of the patients over 90", "phi", time.time())
+        pv = W.group_preview(tid, W.THREADS.entry(tid), "lee")
+        check("[preview] a question above the member's access: held back, with no name and no words",
+              pv == {"withheld": True, "at": pv.get("at")} if pv else False, pv)
+        g = listed("lee", tid)
+        check("[preview] the list holds it back too", g and g.get("preview", {}).get("withheld")
+              and "q" not in g["preview"] and "by_name" not in g["preview"], g and g.get("preview"))
+        (Path(STATE) / "traces" / tid / f"{high}.json").unlink()
+        pv = W.group_preview(tid, W.THREADS.entry(tid), "lee")
+        check("[preview] gone again when that answer is", pv and pv.get("q") == "Top 5 medications among them", pv)
+        SCOPES["lee"] = NARROW
+        pv = W.group_preview(tid, W.THREADS.entry(tid), "lee")
+        check("[preview] permission groups that no longer cover the answers: held back",
+              pv and pv.get("withheld"), pv)
+        SCOPES["lee"] = WIDE
+        ACCESS["lee"] = ("agg", False)
+        g = listed("lee", tid)
+        check("[preview] a member who may not read the group now gets no line at all",
+              g is not None and not g["can_read"] and "preview" not in g, g)
+        ACCESS["lee"] = ("deid", True)
+        g = listed("lee", tid)
+        check("[preview] and gets it back with their access", g and (g.get("preview") or {}).get("q") == "Top 5 medications among them",
+              g and g.get("preview"))
+        fresh = as_user("dana", H._group_new, "dana", {"dataset": DS, "name": "Empty group", "level": "deid",
+                                                       "names": False, "people": []})
+        gid = (fresh or {}).get("thread") or ((fresh or {}).get("group") or {}).get("thread")
+        if gid:
+            check("[preview] a group with no question yet has none", W.group_preview(gid, W.THREADS.entry(gid), "dana") is None)
+            W.THREADS._data.pop(gid, None)
+        else:
+            check("[preview] a group with no question yet has none (made)", False, fresh)
+        for x in (mine, live):
+            (Path(STATE) / "traces" / tid / f"{x}.json").unlink()
+    finally:
+        W.gated_turns = real_gated
+        SCOPES.clear()
+        SCOPES.update(saved)
+        ACCESS["lee"] = ("deid", True)
+
+
+# -- 4b. sharing a conversation on (15 Dec 2026) ----------------------------------------------
+
+
+def sharing_on() -> None:
+    tid = "share-on-test"
+    W.THREADS._data[tid] = {"user": "dana", "dataset": DS, "title": "Asthma by race", "turns": 1, "last": time.time(),
+                            "first": time.time(), "shared": [], "writers": []}
+    saved = dict(ACCESS)
+    try:
+        ACCESS["olga"] = ("deid", False)
+        ACCESS["pat"] = ("deid", False)
+        sh = W.THREADS.share
+        ppl = lambda lst: {x["username"]: x for x in lst}  # noqa: E731
+        r = ppl(sh(tid, "dana", "lee"))
+        check("[share on] the owner shares as before", "lee" in r and r["lee"]["added_by"] == "dana"
+              and r["lee"]["can_remove"] and "why" in r["lee"], r)
+        r = sh(tid, "lee", "olga")
+        check("[share on] someone it is shared with shares it on", isinstance(r, list) and "olga" in ppl(r), r)
+        r = ppl(r)
+        check("[share on] and is named as who added them", r["olga"]["added_by"] == "lee" and r["olga"]["added_by_name"] == "you")
+        check("[share on] they may take off whom they added, not themselves or the owner's", r["olga"]["can_remove"]
+              and not r["lee"]["can_remove"])
+        check("[share on] the owner's reasons stay the owner's", all("why" not in x for x in r.values()), r)
+        check("[share on] the shared person is a reader", W.THREADS.role(tid, "olga") == "reader")
+        e = W.THREADS.entry(tid)
+        check("[share on] the owner sees who added whom", ppl(W.THREADS._people(e, tid))["olga"]["added_by_name"] == "Lee")
+        r = sh(tid, "lee", "olga", write=True)
+        check("[share on] only the owner lets someone continue it", isinstance(r, str) and "Only Dana" in r, r)
+        r = sh(tid, "lee", "pat", write=True)
+        check("[share on] nor adds them as able to continue", isinstance(r, str) and "pat" not in W.THREADS.entry(tid)["shared"], r)
+        sh(tid, "dana", "ana")
+        r = sh(tid, "lee", "ana", remove=True)
+        check("[share on] a reader cannot take off whom the owner added", isinstance(r, str) and "whoever added" in r
+              and "ana" in W.THREADS.entry(tid)["shared"], r)
+        r = sh(tid, "lee", "dana")
+        check("[share on] sharing with the owner says who owns it", isinstance(r, str) and "owns this conversation" in r, r)
+        r = sh(tid, "lee", "quin", remove=True)
+        check("[share on] taking off someone not on the list says so", isinstance(r, str) and "not on" in r, r)
+        r = sh(tid, "lee", "olga")
+        check("[share on] sharing twice changes nothing", ppl(r)["olga"]["added_by"] == "lee"
+              and W.THREADS.entry(tid)["shared"].count("olga") == 1)
+        check("[share on] someone it is not shared with cannot", sh(tid, "quin", "pat") is None
+              and "pat" not in W.THREADS.entry(tid)["shared"])
+        r = sh(tid, "olga", "pat")
+        check("[share on] and on again", isinstance(r, list) and ppl(r)["pat"]["added_by"] == "olga", r)
+        r = sh(tid, "lee", "olga", remove=True)
+        check("[share on] the one who added them takes them off", isinstance(r, list) and "olga" not in ppl(r), r)
+        check("[share on] whom they added stays", "pat" in W.THREADS.entry(tid)["shared"])
+        sh(tid, "lee", "olga")
+        r = sh(tid, "dana", "lee", remove=True)
+        check("[share on] the owner takes off anyone; whom they added stay, listed by who added them",
+              isinstance(r, list) and "lee" not in ppl(r) and ppl(r)["olga"]["added_by"] == "lee", r)
+        check("[share on] someone taken off cannot share any more", sh(tid, "lee", "quin") is None)
+        r = sh(tid, "dana", "olga", remove=True)
+        check("[share on] the owner takes off whom another added", isinstance(r, list) and "olga" not in ppl(r))
+        e = W.THREADS.entry(tid)
+        check("[share on] who added whom is forgotten with them", "olga" not in (e.get("shared_by") or {})
+              and "lee" not in (e.get("shared_by") or {}), e.get("shared_by"))
+        r = ppl(sh(tid, "dana", "pat", write=True))
+        check("[share on] the owner lets someone a reader added continue", r["pat"]["write"])
+        r = sh(tid, "olga", "pat", write=False)
+        check("[share on] someone off the list cannot change it", r is None)
+        sh(tid, "dana", "lee")
+        r = sh(tid, "lee", "pat", write=False)
+        check("[share on] nor can a reader make someone read-only again", isinstance(r, str) and "Only Dana" in r
+              and "pat" in W.THREADS.entry(tid)["writers"], r)
+        r = sh(tid, "lee", "pat", remove=True)
+        check("[share on] nor take off whom another reader added", isinstance(r, str), r)
+
+        # the web layer: the same rules, and the list for everyone it is shared with
+        BODY[0] = {"thread": tid, "with": "olga"}
+        out = as_user("lee", H._share)
+        check("[share on] /share as a reader", "olga" in ppl(out.get("shared_with") or []), out)
+        BODY[0] = {"thread": tid, "with": "quin", "write": True}
+        out = as_user("lee", H._share)
+        check("[share on] /share as a reader cannot let them continue", "Only Dana" in (out.get("error") or ""), out)
+        BODY[0] = {"thread": tid, "with": "lee"}
+        out = as_user("lee", H._share)
+        check("[share on] /share with yourself", out.get("error") == "That is you.", out)
+        W.THREADS.share(tid, "dana", "nora")
+        BODY[0] = {"thread": tid, "with": "quin"}
+        out = as_user("nora", H._share)
+        check("[share on] /share by someone with no access to the dataset now: refused",
+              out.get("error") == "No such conversation of yours.", out)
+        out = as_user("quin", H._share)
+        check("[share on] /share by someone it is not shared with: refused", out.get("error") == "No such conversation of yours.", out)
+        v = as_user("lee", H._threads, {"thread": [tid]})
+        check("[share on] a reader's view lists who has it and may share", v.get("can_share") and
+              "olga" in ppl(v.get("shared_with") or []) and all("why" not in x for x in v["shared_with"]), v)
+        s = next((x for x in as_user("olga", H._threads, {"dataset": [DS]}).get("shared") or [] if x["thread"] == tid), None)
+        check("[share on] the sidebar says a shared conversation can be shared on", s and s.get("can_share"), s)
+        gv = as_user("dana", H._threads, {"thread": [tid]})
+        check("[share on] the owner's view keeps the reasons", "why" in (gv.get("shared_with") or [{}])[0], gv.get("shared_with"))
+    finally:
+        W.THREADS._data.pop(tid, None)
+        ACCESS.clear()
+        ACCESS.update(saved)
+
+
 def main() -> int:
     rules()
     tid = making()
     changing(tid)
     reading(tid)
+    previews(tid)
     asking(tid)
     continuing()
+    sharing_on()
     ownership(tid)
     ledger(tid)
     deleting(tid)

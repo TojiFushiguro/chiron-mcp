@@ -408,11 +408,11 @@ user might ask next, for example:
 ["How many of them are women?", "Break them down by race", "Save them as a report"]
 ```
 Make the three different kinds of next step: narrow the cohort with another filter,
-break it down by a category (gender, race, ethnicity, marital status), rank what is
+break it down by a category (gender, race, ethnicity, marital status) or age groups, rank what is
 common among these patients (conditions, medications, visit types), compare with
 another group, or save it as a report (after saving one: rename it, change its
 filters, or delete it). Each must be answerable with your tools on this dataset; never
-suggest averages, totals, costs, age groups or anything else they cannot do. Under 60
+suggest averages, totals, costs or anything else they cannot do. Under 60
 characters each, phrased as the user would type them. After a PDF report, instead, each
 of the three starts with "Add" and names a part to add to that report ("Add a chart by
 gender", "Add a short summary"). Leave the block out after a refusal or an error, and
@@ -450,6 +450,9 @@ rules, checks it and counts. Translate the question faithfully:
   "between X and Y" -> "between" (both ends included).
 - How many times: "3 or more ER visits" -> {"visit": "emergency", "at_least": 3}; also
   exactly, at_most, more_than, fewer_than. "Never", "no", "without" -> "never": true.
+  Of any kind: "3 or more diagnoses" -> {"condition": "any", "at_least": 3}; "no visits at
+  all" -> {"visit": "any", "never": true}. These count records (a diagnosis recorded twice
+  counts twice): say "diagnosis records" when that could matter.
 - Two conditions on the same kind of record are separate conditions: list both.
 - A lab or vital with a number is one result: {"lab": "HbA1c", "op": ">=", "value": 6.5}.
 - Dates on a record: year, year_between, before, after ("diagnosed in 2018",
@@ -484,6 +487,12 @@ row_totals, no_value); never add cells up yourself.
 What to show. These answer in the chat and change nothing in Chiron:
 - how many: the count (the default, no show needed)
 - split by, broken down by: show={"breakdown": ["gender", "ethnicity"]} (one or two)
+- by age, age groups, age distribution: show={"breakdown": ["age"]} (10-year groups), with a
+  second variable if asked (["age", "gender"]); "age_groups": [18, 65] for under 18, 18 to 64
+  and 65 and over (or ["0-17", "18-64", "65+"]). Ages are today's, or at death for patients
+  who died; {"field": "age", "as_of": "2020-12-31"} for ages on a day, "as_of": "death" for
+  the age at death. Say how ages were counted (`ages` in the reply). One call, never a count
+  per age range
 - most common: show={"top": 5, "of": "condition"} (or "medication", "procedure", "visit"):
   all these patients' records of that kind ("the conditions of women with obesity" are all
   their conditions); for another field of the very records where picks ("the reasons of
@@ -622,12 +631,12 @@ user might ask next, for example:
 ["How many of them are women?", "Break them down by race", "Save them as a report"]
 ```
 Make the three different kinds of next step: narrow the cohort with another filter,
-break it down by a category (gender, race, ethnicity, marital status), rank what is
+break it down by a category (gender, race, ethnicity, marital status) or age groups, rank what is
 common among these patients (conditions, medications, visit types), compare with
 another group, save it as a report (after saving one: rename it, change its filters,
 or delete it), or, for one patient, their records over time ("Chart her blood pressure
 over time", "List his visits"). Each must be answerable with your tools on this dataset;
-never suggest averages, totals, costs, age groups or anything else they cannot do.
+never suggest averages, totals, costs or anything else they cannot do.
 Under 60 characters each, phrased as the user would type them. After a PDF report,
 instead, each of the three starts with "Add" and names a part to add to that report ("Add
 a chart by gender", "Add a short summary"). Leave the block out after a refusal or an
@@ -1422,6 +1431,42 @@ def group_summary(tid: str, entry: dict, viewer: str, stand: dict | None = None)
             "busy": THREADS.busy(tid)}
 
 
+_PREVIEWS: dict = {}   # (group, viewer) -> (what it was worked out from, the line)
+_PREVIEWS_LOCK = threading.Lock()
+PREVIEW_CHARS = 140
+
+
+def group_preview(gid: str, entry: dict, viewer: str, access=None) -> dict | None:
+    """A group chat's newest question for its sidebar line, as this member may see it now:
+    the question and who asked it ("you" for their own), or that it is held back from them.
+    None when the group has no question yet. Read with gated_turns, the very check the chat
+    itself is shown with, and worked out again only when the group's traces, the group or
+    the member's access changed. `access`: (level, details, scope) when the caller has them."""
+    dataset = entry.get("dataset")
+    level, details, scope = access if access is not None else (*access_of(dataset, viewer), scope_of(dataset, viewer))
+    key = (tracing.thread_stamp(_trace_root(), gid), entry.get("last"), entry.get("turns"), level, bool(details),
+           json.dumps(scope, sort_keys=True, default=str))
+    with _PREVIEWS_LOCK:
+        hit = _PREVIEWS.get((gid, viewer))
+    if hit and hit[0] == key:
+        return hit[1]
+    turns, _withheld = gated_turns(entry, gid, viewer)
+    last = next((x for x in reversed(turns) if x.get("withheld") or " ".join(str(x.get("q") or "").split())), None)
+    if last is None:
+        line = None
+    elif last.get("withheld"):
+        # who asked a held-back question is not shown in the chat either
+        line = {"withheld": True, "at": last.get("at")}
+    else:
+        q = " ".join(str(last.get("q") or "").split())
+        mine = not last.get("by") or last.get("by") == viewer
+        line = {"you": mine, "by_name": None if mine else (last.get("by_name") or display_name(last.get("by"))),
+                "q": q if len(q) <= PREVIEW_CHARS else q[:PREVIEW_CHARS - 1].rstrip() + "\u2026", "at": last.get("at")}
+    with _PREVIEWS_LOCK:
+        _PREVIEWS[(gid, viewer)] = (key, line)
+    return line
+
+
 def group_people(entry: dict, viewer: str) -> list[dict]:
     """The members, for the members panel. Everyone sees names and roles; the owner and
     admins also see each person's access now and whether they may read and ask."""
@@ -1808,9 +1853,10 @@ class _CohortTracker:
 
 
 _FOLLOWUPS = re.compile(r"```followups\s*([\s\S]*?)```", re.I)
-# What the tools cannot do; a suggestion that invites it would fail when clicked.
+# What the tools cannot do; a suggestion that invites it would fail when clicked. (Age
+# groups are a breakdown since 15 December 2026.)
 _UNANSWERABLE = re.compile(
-    r"\b(average|mean|median|sum|totals?|costs?|spend|price|age groups?|by age)\b", re.I)
+    r"\b(average|mean|median|sum|totals?|costs?|spend|price)\b", re.I)
 
 
 def followup_audit(text: str) -> list[dict]:
@@ -2169,9 +2215,15 @@ class _Threads:
         return sorted(out, key=lambda x: -(x["last"] or 0))
 
     @staticmethod
-    def _people(t: dict, tid: str | None = None) -> list[dict]:
+    def _people(t: dict, tid: str | None = None, viewer: str | None = None) -> list[dict]:
         """Who a conversation is shared with, whether each may continue it and, when not,
-        why. ("identical" stays for a page loaded before can_continue existed.)"""
+        why; who added each one; and whether `viewer` may take them off (its owner anyone,
+        anyone else those they added). The reasons are in the owner's words ("yours"), so
+        only the owner gets them. ("identical" stays for a page loaded before can_continue
+        existed.) `viewer` None: the owner."""
+        owner = t.get("user")
+        as_owner = viewer is None or viewer == owner
+        added = t.get("shared_by") or {}
         writers = set(t.get("writers") or [])
         out = []
         held: list[int] = []
@@ -2182,9 +2234,17 @@ class _Threads:
             return held[0]
 
         for u in (t.get("shared") or []):
-            ok, why = may_continue(t, tid, u, owner_held)
-            out.append({"username": u, "name": display_name(u), "write": u in writers,
-                        "can_continue": ok, "why": why, "identical": ok})
+            by = added.get(u) or owner
+            item = {"username": u, "name": display_name(u), "write": u in writers, "added_by": by,
+                    "added_by_name": "you" if by == (viewer or owner) else display_name(by),
+                    "can_remove": as_owner or by == viewer}
+            if as_owner:
+                ok, why = may_continue(t, tid, u, owner_held)
+                item.update(can_continue=ok, identical=ok, why=why)
+            else:
+                # others see only whether the owner lets this person continue it, and they can
+                item["can_continue"] = u in writers and may_continue(t, tid, u, owner_held)[0]
+            out.append(item)
         return out
 
     def claim(self, tid: str, user: str | None) -> None:
@@ -2232,32 +2292,52 @@ class _Threads:
             t = self._data.get(tid)
             return dict(t) if t else None
 
-    def share(self, tid: str, owner: str, username: str, remove: bool = False,
-              write: bool | None = None) -> list[dict] | None:
-        """Add a person to (or take them off) a conversation's share list; the owner only.
-        `write` True lets them continue it (the caller has checked their permissions are
-        identical), False makes them a reader again, None leaves that as it is. None when
-        the conversation is not the owner's."""
+    def share(self, tid: str, actor: str, username: str, remove: bool = False,
+              write: bool | None = None) -> list[dict] | str | None:
+        """Add a person to (or take them off) a conversation's share list. Its owner may
+        add anyone, let them continue it or not, and take anyone off. Someone it is shared
+        with may share it on, for reading only, and take off only the people they added.
+        `write` True lets them continue it (the caller has checked their access covers the
+        owner's), False makes them a reader again, None leaves that as it is. Checked here
+        under the registry's lock, so two people sharing at once never undo each other.
+        The share list as `actor` sees it; a refusal in words; None when the
+        conversation is not shared with `actor` at all."""
         with self._guard:
             t = self._data.get(tid)
-            if not t or t.get("user") != owner or groups.is_group(t):
+            if not t or groups.is_group(t):
                 return None
+            owner = t.get("user")
             readers = list(t.get("shared") or [])
             writers = list(t.get("writers") or [])
+            added = dict(t.get("shared_by") or {})
+            if actor != owner and actor not in readers:
+                return None
+            if username == owner:
+                return f"{display_name(owner)} owns this conversation." if actor != owner else "That is you."
+            if actor != owner and write is not None and (write or username in writers):
+                return (f"Only {display_name(owner)}, who owns it, can let someone continue this conversation; you "
+                        "can share it for reading.")
             if remove:
+                if username not in readers:
+                    return f"{display_name(username)} is not on this conversation's share list."
+                if actor != owner and added.get(username) != actor:
+                    return (f"Only {display_name(owner)}, who owns it, or whoever added {display_name(username)} can "
+                            "take them off.")
                 readers = [u for u in readers if u != username]
                 writers = [u for u in writers if u != username]
+                added.pop(username, None)
             else:
                 if username not in readers:
                     readers.append(username)
+                    added[username] = actor
                 if write is True and username not in writers:
                     writers.append(username)
                 elif write is False:
                     writers = [u for u in writers if u != username]
-            t["shared"], t["writers"] = readers, writers
+            t["shared"], t["writers"], t["shared_by"] = readers, writers, added
             self._save()
             t = dict(t)
-        return self._people(t, tid)
+        return self._people(t, tid, actor)
 
     def shared_with(self, user: str, dataset: str | None = None) -> list[dict]:
         """Conversations other people shared with this person, newest first."""
@@ -2272,6 +2352,7 @@ class _Threads:
                 "owner": t.get("user"), "owner_name": display_name(t.get("user")),
                 "write": user in (t.get("writers") or []),
                 "can_write": user in (t.get("writers") or []) and may_continue(t, tid, user)[0],
+                "can_share": True, "shared_count": len(t.get("shared") or []),
                 "capped_to": cap_words(continue_cap(t, user)),
                 "busy": self.busy(tid),
                 "expired": bool(THREAD_TTL_HOURS is not None
@@ -3652,18 +3733,30 @@ class Handler(BaseHTTPRequestHandler):
                    "share_rule": SHARE_RULE,
                    # a colleague with more access than the owner asks here at the owner's access
                    "capped_to": cap_words(continue_cap(entry, who)) if role == "writer" else None}
-            if role == "owner":
-                out["shared_with"] = THREADS._people(entry, tid)
+            # its owner and everyone it is shared with see who has it, and may share it on
+            if role in ("owner", "writer", "reader") and not entry.get("kind"):
+                out["shared_with"] = THREADS._people(entry, tid, who)
+                out["can_share"] = True
             return self._json(out)
         dataset = (params.get("dataset") or [None])[0] or None
         shared = [t for t in THREADS.shared_with(who, dataset) if access_of(t["dataset"], who)[0]]
         mine_groups = []
         if groups.enabled():
+            seen_access: dict = {}
             for gid, _e in THREADS.groups_of(who, dataset):
                 group_owner_check(gid)
                 e = THREADS.entry(gid)
                 if groups.is_group(e) and who in groups.members(e):
-                    mine_groups.append(group_summary(gid, e, who))
+                    s = group_summary(gid, e, who)
+                    if s["can_read"]:
+                        ds = e.get("dataset")
+                        if ds not in seen_access:
+                            seen_access[ds] = (*access_of(ds, who), scope_of(ds, who))
+                        try:
+                            s["preview"] = group_preview(gid, e, who, seen_access[ds])
+                        except Exception as exc:  # noqa: BLE001  a sidebar line is never worth the list
+                            print(f"group preview {gid}: {type(exc).__name__}: {exc}", file=sys.stderr, flush=True)
+                    mine_groups.append(s)
             mine_groups.sort(key=lambda x: -(x["last"] or 0))
         return self._json({"identity": who, "ttl_hours": THREAD_TTL_HOURS, "share_rule": SHARE_RULE,
                            "threads": THREADS.mine(who, dataset), "shared": shared, "groups": mine_groups,
@@ -3957,7 +4050,11 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": NOT_LOGGED_IN})
         tid = str(body.get("thread") or "")
         entry = THREADS.entry(tid)
-        if not entry or entry.get("user") != who:
+        # its owner, or someone it is shared with who may still use its dataset (the same
+        # people who see it in their list), may share it; THREADS.share checks again
+        owner = (entry or {}).get("user")
+        if (not entry or groups.is_group(entry) or (owner != who and (
+                who not in (entry.get("shared") or []) or not access_of(entry.get("dataset"), who)[0]))):
             return self._json({"error": "No such conversation of yours."})
         text = str(body.get("with") or "").strip()
         if not text:
@@ -3974,7 +4071,7 @@ class Handler(BaseHTTPRequestHandler):
         write = body.get("write")
         if write is not None:
             write = bool(write)
-        if write:
+        if write and owner == who:
             ok, why = may_continue(entry, tid, account.username)
             if not ok:
                 return self._json({"error": f"{display_name(account.username)} cannot continue it: {why}. Someone "
@@ -3985,6 +4082,11 @@ class Handler(BaseHTTPRequestHandler):
         shared = THREADS.share(tid, who, account.username, remove=bool(body.get("remove")), write=write)
         if shared is None:
             return self._json({"error": "No such conversation of yours."})
+        if isinstance(shared, str):
+            return self._json({"error": shared})
+        print(f"share: {tid} by {'its owner' if owner == who else 'a reader'}: "
+              f"{'took off' if body.get('remove') else 'added'} one person"
+              + (f", can continue {write}" if write is not None else ""), file=sys.stderr, flush=True)
         return self._json({"thread": tid, "shared_with": shared})
 
     def _clone(self):

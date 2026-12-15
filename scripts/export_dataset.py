@@ -95,9 +95,18 @@ def main() -> int:
             subjects = get_querytool(identity.resolve(wanted).chironuser, []).get_cohort_count()
         except Exception:  # noqa: BLE001  the count is informative only
             subjects = None
+        from datetime import datetime, timezone
+
+        from chiron_mcp import query
+
+        # when the data was last loaded here (Chiron's own record), for the record the
+        # import writes on the other side
+        loaded = query.last_load(wanted)
         (tmp / "manifest.json").write_text(json.dumps({
             "dataset": wanted, "schema": schema, "subjects": subjects,
             "dictionary": f"{wanted}.json", "warehouse": "warehouse.dump",
+            "exported": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "loaded": loaded.get("date") if loaded else None,
         }, indent=2))
 
         print(f"[3/3] packing {out_path.name}")

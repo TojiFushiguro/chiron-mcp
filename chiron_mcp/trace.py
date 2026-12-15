@@ -1850,6 +1850,19 @@ def repair_owners(root: Path, owner_of) -> int:
     return fixed
 
 
+def thread_stamp(root: Path, thread: str) -> tuple[int, float]:
+    """How many traces a conversation has and when the newest last changed: what a summary
+    read from them (a group chat's sidebar line) must be worked out again after."""
+    n, newest = 0, 0.0
+    for path in (Path(root) / _safe(thread)).glob("*.json"):
+        try:
+            newest = max(newest, path.stat().st_mtime)
+            n += 1
+        except OSError:
+            continue
+    return n, newest
+
+
 def delete_thread(root: Path, thread: str) -> None:
     shutil.rmtree(Path(root) / _safe(thread), ignore_errors=True)
 

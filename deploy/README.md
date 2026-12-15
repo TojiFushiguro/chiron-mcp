@@ -96,8 +96,15 @@ CHIRON_MCP_METADATA_DB=... CHIRON_MCP_WAREHOUSE_URL=... CHIRON_MCP_USERNAME=demo
 ```
 
 The file holds the data dictionary and the warehouse tables, so no ETL runs here (about a
-minute). A bundle is trusted content, like any database dump: import only your own. Only
-ever move synthetic data this way.
+minute). The import then writes Chiron's own record of the load, as its ETL does: the
+dataset's page shows "Date of last import" (the day the copy came in) and Ask can say when
+the data was loaded. A bundle is trusted content, like any database dump: import only your
+own. Only ever move synthetic data this way.
+
+A dataset imported before this record was written (15 December 2026) shows "Unknown"
+there. To give it one, run `import-dataset.sh` with the same file again (the warehouse is
+replaced with the same data, the dictionary kept), or add the record in Chiron's admin
+(ETL logs) with the day it came in.
 
 ## Serve it under a path, behind another web server
 
