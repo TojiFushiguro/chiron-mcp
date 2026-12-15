@@ -8,7 +8,7 @@ the three away and Chiron is as it was. The models Ask answers with are configur
 | --- | --- | --- |
 | The Ask server | A container built from the deployment's own Chiron source, with chiron-mcp and the Claude Code CLI added; reads the deployment's settings module and its two databases | Nothing. It reads Chiron's metadata and warehouse as the person who is logged in |
 | The `/ask` route | One snippet in the web server that already serves Chiron ([proxy/](proxy/)) | Nothing. Ask is served on Chiron's address, which is how it knows who is logged in |
-| The Ask tab | A build-time switch in the Chiron UI, `VITE_ASK_URL` ([ui-ask-tab.patch](ui-ask-tab.patch)); for the built-in Django UI, a navbar include ([templates/](templates/askpatch/ask_navbar.html)) | Unset, there is no tab and nothing else changes |
+| The Ask tab | A build-time switch in the Chiron UI, `VITE_ASK_URL` ([ui/ask.tsx](ui/ask.tsx)); for the built-in Django UI, a navbar include ([templates/](templates/askpatch/ask_navbar.html)) | Unset, there is no tab and nothing else changes |
 
 [guide.md](guide.md) is the step-by-step guide for the person who looks after a Chiron
 deployment: what people get, adding Ask, checking it, who can see what, turning it off,
@@ -129,8 +129,16 @@ docker compose up -d --build                 # builds the image from your Chiron
 two databases **as the container reaches them** (a Postgres on the same machine is
 `host.docker.internal`, not `localhost`), the site's address (`PUBLIC_URL`, with its path
 prefix if it has one), and the models. Everything in it reaches the container, so a
-settings module that reads environment variables gets them too. Extra Python packages the
-project needs go in [requirements-extra.txt](requirements-extra.txt) before the build.
+settings module that reads environment variables gets them too: put them in `.env`, with
+Chiron's own `SECRET_KEY` (Ask reads people's Chiron logins with it; with another key it
+sees nobody as logged in). A settings module other than `project.settings` goes in
+`CHIRON_SETTINGS`. Extra Python packages the project needs go in
+[requirements-extra.txt](requirements-extra.txt) before the build.
+
+If the build stops with `compose build requires buildx 0.17.0 or later` (an older Docker
+on Linux), build without Compose from the repository root, then start without building:
+`docker build --build-context chiron=<CHIRON_SRC> -f askpatch/Dockerfile -t
+chiron-askpatch:latest .` and `docker compose up -d --no-build`.
 
 **On Windows** (Docker Desktop), run the same commands in PowerShell, with `copy` for `cp`
 (no `chmod`), `python` for `python3`, and forward slashes in the paths in `.env`. Put
@@ -212,9 +220,14 @@ python3 check.py              # --user alice --dataset <id> for an account of yo
 ```
 
 It makes a login session for the account inside the container (no password is typed),
-confirms Ask sees that login through the route, asks a question, and compares the figure
-in the answer with Chiron's own count; the last line checks that answers stream through
-the web server rather than arriving all at once. Every line should say PASS.
+confirms Ask sees that login through the route and can read the logins Chiron made
+(which it can't with another `SECRET_KEY`), asks a question, and compares the figure in
+the answer with Chiron's own count. It then checks that answers stream through the web
+server rather than arriving all at once, and that Ask's Chiron tools started (an answer
+can name the count from the dataset's description without them; when they didn't, the
+line gives the tools' own reason). An admin account works, and on a site where a gateway
+signs people in, Chiron's front page stands in for its login page. It deletes its
+question and its login at the end. Every line should say PASS.
 
 **Who it is.** `<chiron address>/ask/whoami`, opened signed in, says who Ask answers as
 and their access level on each dataset. A staff account also sees the request headers
@@ -323,6 +336,16 @@ Reports people saved through Ask stay, as any saved report would.
   Chiron's network (`compose.network.yml`, the database as `db:5432`), 10 of 10; and every
   model call through LiteLLM (`compose.litellm.yml`, v1.106.12) to a model behind an
   OpenAI-format endpoint, 10 of 10. Not tried yet: real OpenAI or Gemini keys, a Linux host.
+- A site's own Chiron 7.2.0 and UI 4.8.1 on a Mac with no web server (14 and 15 December
+  2026): its own settings module, 13 extra packages, settings read from the environment,
+  and sign-on by a gateway header, set up from guide.md alone with a local model. It found
+  Ask's tools never starting for a settings module other than `project.settings` (fixed),
+  `check.py` passing anyway (it now checks the tools, and people's logins), `check.py`
+  failing on a gateway site and with an admin account (fixed), the tab's bottom under a
+  taller footer (it now fits itself), Claude prices on the Admin page for a local model
+  (gone), and a build from Claude Code installing Claude Code's own version (the pin is
+  `ASK_CLAUDE_CODE_VERSION` now). After the fixes, `check.py` 12 of 12, and in Chrome the
+  tab clear of the footer, Copy JSON and the sign-out timer across the two ports.
 
 ## Setup guide for an AI agent
 

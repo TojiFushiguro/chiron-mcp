@@ -5611,15 +5611,17 @@ try { EMBEDDED = window.self !== window.top; } catch (_) { EMBEDDED = true; }
 // after an hour without a key or a click of its own. What happens in here does not reach
 // it, so someone who had worked in Ask for an hour was sent away mid-work. Tell the page
 // around: activity here is activity there. The event is one its idle timer listens for
-// and nothing else does; at most one every 15 seconds; a page from another address
-// cannot be told, and needs no telling.
+// and nothing else does; at most one every 15 seconds. A page on another address (Chiron
+// on someone's own computer, Ask on another port) can't be reached that way: it gets a
+// message instead, which the add-on's Ask tab (askpatch/ui/ask.tsx) turns into the event.
 if (EMBEDDED) {
   let told = 0;
   const tell = () => {
     const now = Date.now();
     if (now - told < 15000) return;
     told = now;
-    try { window.parent.document.dispatchEvent(new Event('MSPointerDown')); } catch (_) { /* another origin */ }
+    try { window.parent.document.dispatchEvent(new Event('MSPointerDown')); }
+    catch (_) { try { window.parent.postMessage({ type: 'chiron-ask-activity' }, '*'); } catch (__) { /* none */ } }
   };
   ['keydown', 'mousedown', 'mousemove', 'wheel', 'touchstart'].forEach(type =>
     window.addEventListener(type, tell, { capture: true, passive: true }));

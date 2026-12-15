@@ -4408,7 +4408,14 @@ def main() -> int:
         print(f"traces: {repaired} record(s) given back their owner", file=sys.stderr)
     pruned = usage.prune()
     stale = library.clear_unfinished() if library.enabled() else 0
-    print(f"Chiron Ask running at http://localhost:{PORT}")
+    # Where people open it: ASK_URL when browsers reach Ask directly (a Chiron on someone's
+    # own computer); otherwise this port. In a container that is the port inside it, not
+    # the one published (ASK_BIND), so the line says so rather than name a wrong address.
+    opened = os.environ.get("CHIRON_MCP_ASK_URL", "").strip().rstrip("/")
+    print(f"Chiron Ask running at {opened} (port {PORT} inside)" if opened else
+          f"Chiron Ask running at http://localhost:{PORT}" if not os.path.exists("/.dockerenv") else
+          f"Chiron Ask running on port {PORT} inside its container; people open it through "
+          f"the web server, at <your Chiron address>/ask")
     if REQUIRE_SESSION:
         print(f"  identity : the user logged into Chiron, nobody else (ceiling {CONFIG.max_access_level})")
     else:

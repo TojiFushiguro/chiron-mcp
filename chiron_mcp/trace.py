@@ -1148,11 +1148,28 @@ def _stats(tr: Trace) -> dict:
         # answer has no cost; the running total is still kept (cost_meter), because the
         # next answer's share is the growth since this one.
         "cost_meter": res.get("total_cost_usd"),
-        "cost_usd_cumulative": None if tr.data.get("server") else res.get("total_cost_usd"),
-        "cost_usd": None if tr.data.get("server") else
+        # The same for a model that is not Claude, reached through ANTHROPIC_BASE_URL (a
+        # model on Ollama, OpenAI or Gemini through LiteLLM): the figure is a Claude price.
+        "cost_usd_cumulative": None if not _priced(tr) else res.get("total_cost_usd"),
+        "cost_usd": None if not _priced(tr) else
         _share(res.get("total_cost_usd"), tr.data.get("followup"), tr._prior_cost),
         "num_turns": res.get("num_turns"),
     }
+
+
+def _priced(tr) -> bool:
+    """Whether Claude Code's cost is this answer's cost. Claude Code prices every call from
+    its Claude price list, whatever answered. On Anthropic, Bedrock or Vertex themselves
+    every model is Claude, so the figure holds. Through ANTHROPIC_BASE_URL (a model on
+    Ollama, OpenAI or Gemini through LiteLLM, or a gateway in front of Claude) it holds only
+    for a Claude model, by the name Claude Code says it ran. Never for the second model
+    server."""
+    if tr.data.get("server"):
+        return False
+    if not os.environ.get("ANTHROPIC_BASE_URL", "").strip():
+        return True
+    model = str(tr.data.get("model") or "").lower()
+    return not model or "claude" in model
 
 
 def _first_set(d: dict, *keys):

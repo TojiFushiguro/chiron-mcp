@@ -17,7 +17,9 @@ services:
         # the deployment's Chiron checkout (the directory holding chiron/ and requirements/)
         chiron: ${CHIRON_SRC:?set CHIRON_SRC in askpatch/.env}
       args:
-        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-2.1.283}
+        # ASK_CLAUDE_CODE_VERSION, not CLAUDE_CODE_VERSION: Claude Code sets that name in
+        # every command it runs, so a setup done from Claude Code would build its version
+        CLAUDE_CODE_VERSION: ${ASK_CLAUDE_CODE_VERSION:-2.1.283}
         USE_CONSTRAINTS: ${USE_CONSTRAINTS:-1}
     image: chiron-askpatch:latest
     command: ["python", "-m", "chiron_mcp.webapp"]

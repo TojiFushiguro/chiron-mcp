@@ -67,6 +67,25 @@ def _discover_chiron_src() -> str:
     return ""
 
 
+def settings_found(project_dir: str, module: str) -> bool:
+    """Whether the settings module `module` (a.b.c) is there to import: a/b/c.py or
+    a/b/c/__init__.py in the project directory, which is put on sys.path first, or a
+    package installed elsewhere. Only files are looked at: nothing is imported, so a
+    package's __init__ does not run here. Not only `project.settings`: a site's own Chiron
+    keeps its settings where it likes (mysite.settings.production, say)."""
+    parts = [p for p in (module or "").split(".") if p]
+    if not parts:
+        return False
+    base = Path(project_dir or ".", *parts)
+    if base.with_suffix(".py").exists() or (base / "__init__.py").exists():
+        return True
+    import importlib.util
+    try:
+        return not Path(project_dir or ".", parts[0]).exists() and importlib.util.find_spec(parts[0]) is not None
+    except (ImportError, ValueError):
+        return False
+
+
 @dataclass
 class Config:
     # --- where Chiron lives -------------------------------------------------
@@ -200,11 +219,12 @@ class Config:
             raise SystemExit(
                 f"CHIRON_MCP_CHIRON_SRC={self.chiron_src!r} does not contain a `chiron/` package."
             )
-        if not Path(self.project_dir, "project", "settings.py").exists():
+        if not settings_found(self.project_dir, self.base_settings):
             raise SystemExit(
-                f"No Django project settings at {self.project_dir!r}. Set "
+                f"No Django settings module {self.base_settings!r} in {self.project_dir!r}. Set "
                 "CHIRON_MCP_PROJECT_DIR to your Chiron host project (the directory holding "
-                "manage.py), and CHIRON_MCP_BASE_SETTINGS if it is not `project.settings`."
+                "manage.py), and CHIRON_MCP_BASE_SETTINGS to its settings module if it is not "
+                "`project.settings`."
             )
         if (self.metadata_db and "://" not in self.metadata_db
                 and not Path(self.metadata_db).exists()):

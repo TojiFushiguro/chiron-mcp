@@ -18,6 +18,8 @@ s = SessionStore()
 s["_auth_user_id"] = str(user.pk)
 s["_auth_user_backend"] = "django.contrib.auth.backends.ModelBackend"
 s["_auth_user_hash"] = user.get_session_auth_hash()
+# made by a check, not by someone logging in: askpatch/check.py tells them apart by it
+s["ask_check"] = True
 s.set_expiry(3600)
 s.create()
 print(s.session_key)

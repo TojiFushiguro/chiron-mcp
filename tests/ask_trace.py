@@ -234,6 +234,34 @@ def main() -> int:
         T.delete_thread(Path(root), "thread-1")
         check("deleting the conversation deletes its traces", T.find(Path(root), tr.id, "alice") is None)
 
+        # A model reached through ANTHROPIC_BASE_URL (Ollama, or OpenAI and Gemini through
+        # LiteLLM): Claude Code still prices it as Claude, so an answer from one that is not
+        # Claude has no cost. A Claude model behind such an address (a gateway) keeps it.
+        def priced_as(model, base):
+            was = os.environ.get("ANTHROPIC_BASE_URL")
+            os.environ["ANTHROPIC_BASE_URL"] = base
+            try:
+                t = T.Trace(question="How many?", dataset=DS, user="alice", thread="thread-x", followup=False)
+                run(t, [
+                    {"type": "system", "subtype": "init", "model": model, "mcp_servers": [{"name": "chiron", "status": "connected"}]},
+                    assistant("x1", {"type": "text", "text": "**841** patients."}),
+                    {"type": "result", "is_error": False, "result": "**841** patients.", "total_cost_usd": 0.48, "usage": {}},
+                ])
+                t.answer("**841** patients.")
+                t.finish(0, "")
+                return t.snapshot()["stats"]["cost_usd"]
+            finally:
+                if was is None:
+                    os.environ.pop("ANTHROPIC_BASE_URL", None)
+                else:
+                    os.environ["ANTHROPIC_BASE_URL"] = was
+        cost = priced_as("gpt-oss-20b-64k", "http://host.docker.internal:11434")
+        check("a model on Ollama, not Claude, has no cost", cost is None, cost)
+        cost = priced_as("gpt-6.2-sol", "http://litellm:4000")
+        check("OpenAI through LiteLLM has no cost", cost is None, cost)
+        cost = priced_as("claude-haiku-5-5", "https://gateway.example.org")
+        check("a Claude model behind a gateway keeps its cost", cost == 0.48, cost)
+
     # Edits whose fields Chiron silently ignores.
     ig = T.Trace(question="Asthma but never COPD?", dataset=DS, user="alice", thread="t2", followup=False)
     run(ig, [
