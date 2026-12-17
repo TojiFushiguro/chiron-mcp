@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Ask Chiron</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js" integrity="sha512-xeUh+KxNyTufZOje++oQHstlMQ8/rpyzPuM+gjMFYK3z5ILJGE7l2NvYL+XfliKURMpBIKKp1XoPN/qswlSMFA==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/dompurify/3.1.6/purify.min.js" integrity="sha512-jB0TkTBeQC9ZSkBqDhdmfTv1qdfbWpGE72yJ/01Srq6hEzZIz2xkz1e57p9ai7IeHMwEG7HpzG6NdptChif5Pg==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js" integrity="sha512-CQBWl4fJHWbryGE+Pc7UAxWMUMNMWzWxF4SQo9CgkJIN1kx6djDQZjh3Y8SZ1d+6I+1zze6Z7kHXO7q3UyZAWw==" crossorigin="anonymous" referrerpolicy="no-referrer"></script>
 <style>
   :root {
     --accent: #00796b; --accent-strong: #00574d; --accent-soft: #e3f2ef; --accent-line: #b8ddd6;
@@ -55,6 +55,19 @@
   .search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--faint); }
 
   .chats { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 12px; }
+  /* The list's scroll bar: thin, and seen only while the pointer is over the list (or a chat
+     in it has the keyboard's focus). Chrome, Edge and Firefox use the standard properties;
+     Safari, which lacks scrollbar-color, its own. */
+  @supports (scrollbar-color: auto) {
+    .chats { scrollbar-width: thin; scrollbar-color: transparent transparent; }
+    .chats:hover, .chats:focus-within { scrollbar-color: rgba(29, 35, 40, .24) transparent; }
+  }
+  @supports not (scrollbar-color: auto) {
+    .chats::-webkit-scrollbar { width: 6px; }
+    .chats::-webkit-scrollbar-track { background: transparent; }
+    .chats::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
+    .chats:hover::-webkit-scrollbar-thumb, .chats:focus-within::-webkit-scrollbar-thumb { background: rgba(29, 35, 40, .24); }
+  }
   .side-foot {
     padding: 8px 14px 12px; border-top: 1px solid var(--line-2);
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
@@ -3250,6 +3263,78 @@ function codeFileUrl(code, f, download) {
   return 'code-file?trace=' + encodeURIComponent(code.trace) + '&name=' + encodeURIComponent(f.stored)
     + (download ? '&download=1' : '');
 }
+// An interactive chart without its libraries: the server keeps plotly.js (about 4 MB) and R's
+// chart libraries once (chartlib.py), and a chart names each one it needs with a marker. The
+// page fetches each library once (code-lib, kept in the browser), puts it back where the
+// marker is, and shows the chart in the same sandboxed frame (srcdoc): the chart's own lock
+// comes first in it (the server puts it there), and this page's frame-src 'self' keeps the
+// frame from going anywhere. If any of that fails, the frame loads the chart whole, as before.
+// What an answer's text may turn into on the page: plain HTML for words, lists and tables.
+// No pictures, sound or video (each would fetch an address the answer names, and the address
+// can carry what the answer knows), no forms, no styles of its own (a style can cover the
+// page with something else), no drawings. The page's own charts and reports are made by
+// the page, from the data-chart and data-report marks.
+const ANSWER_HTML = {
+  USE_PROFILES: { html: true },
+  FORBID_TAGS: ['style', 'img', 'picture', 'source', 'audio', 'video', 'track', 'map', 'area',
+                'form', 'input', 'button', 'textarea', 'select', 'option', 'optgroup', 'label',
+                'fieldset', 'legend', 'datalist', 'output', 'meter', 'progress', 'dialog', 'nav',
+                'svg', 'math', 'canvas', 'template', 'slot', 'marquee', 'bgsound', 'link', 'meta', 'base'],
+  FORBID_ATTR: ['style', 'background', 'srcset', 'src', 'poster', 'ping', 'action', 'formaction',
+                'contenteditable', 'autofocus', 'tabindex', 'accesskey', 'draggable', 'popover', 'is'],
+};
+const CHART_LIBS = new Map();
+const CHART_LIB_MARK = /<script([^>]*?) data-ask-lib="([0-9a-f]{64})"><\/script>/g;
+async function sha256Hex(text) {
+  if (!(window.crypto && crypto.subtle && window.TextEncoder)) return null;   // plain http: cannot check here
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+}
+function chartLib(sha) {
+  if (!CHART_LIBS.has(sha)) {
+    const p = (async () => {
+      const url = 'code-lib?sha=' + sha;
+      const whole = async t => { const h = await sha256Hex(t); return h === null || h === sha; };
+      let store = null;
+      try { store = window.caches ? await caches.open('ask-chart-libs') : null; } catch (_) { store = null; }
+      if (store) {
+        try {
+          const hit = await store.match(url);
+          if (hit) { const t = await hit.text(); if (await whole(t)) return t; await store.delete(url); }
+        } catch (_) {}
+      }
+      const r = await fetch(url, { credentials: 'same-origin' });
+      if (!r.ok) throw new Error('library ' + r.status);
+      const t = await r.text();
+      if (!(await whole(t))) throw new Error('library changed on the way');
+      if (store) { try { await store.put(url, new Response(t, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })); } catch (_) {} }
+      return t;
+    })();
+    p.catch(() => CHART_LIBS.delete(sha));
+    CHART_LIBS.set(sha, p);
+  }
+  return CHART_LIBS.get(sha);
+}
+async function chartPage(url) {
+  const r = await fetch(url + '&lean=1', { credentials: 'same-origin', cache: 'no-store' });
+  if (!r.ok) throw new Error('chart ' + r.status);
+  const page = await r.text();
+  const shas = Array.from(new Set(Array.from(page.matchAll(CHART_LIB_MARK), m => m[2])));
+  const libs = new Map(await Promise.all(shas.map(async sha => [sha, await chartLib(sha)])));
+  return page.replace(CHART_LIB_MARK, (m, attrs, sha) => '<script' + attrs + '>' + libs.get(sha) + '<\/script>');
+}
+function showChart(fr, url) {
+  if (fr.dataset.shown) return;
+  fr.dataset.shown = '1';
+  chartPage(url).then(page => { fr.srcdoc = page; }, () => { fr.src = url; });
+}
+// Charts are put together when they come near the screen, as lazy frames load.
+const CHART_SEEN = 'IntersectionObserver' in window ? new IntersectionObserver(entries => entries.forEach(e => {
+  if (!e.isIntersecting) return;
+  CHART_SEEN.unobserve(e.target);
+  showChart(e.target, e.target.dataset.chart);
+}), { root: document.getElementById('scroller'), rootMargin: '600px 0px' }) : null;
+window.addEventListener('beforeprint', () => document.querySelectorAll('iframe[data-chart]').forEach(f => showChart(f, f.dataset.chart)));
 function codeBlock(code) {
   const box = el('div', 'code-runs');
   code.runs.slice(-1).forEach(r => {   // the final run only
@@ -3273,7 +3358,12 @@ function codeBlock(code) {
     files.filter(f => f.kind === 'page').forEach(f => {
       // an interactive chart, with plotly's own toolbar (its camera saves through this page)
       const fr = el('iframe'); fr.setAttribute('sandbox', 'allow-scripts'); fr.setAttribute('referrerpolicy', 'no-referrer');
-      fr.loading = 'lazy'; fr.title = f.name; fr.dataset.name = f.name; fr.src = codeFileUrl(code, f);
+      fr.title = f.name; fr.dataset.name = f.name; fr.dataset.chart = codeFileUrl(code, f);
+      if (CHART_SEEN) {
+        CHART_SEEN.observe(fr);
+        // a chart shown anywhere but the conversation's scroll area: at once
+        requestAnimationFrame(() => { if (!document.getElementById('scroller').contains(fr)) showChart(fr, fr.dataset.chart); });
+      } else showChart(fr, fr.dataset.chart);
       body.appendChild(fr);
     });
     const refresh = () => {
@@ -3784,8 +3874,11 @@ function render(target, markdown, meta) {
   // Pull out ```chart and ```report blocks before markdown parsing; Charts draws the charts
   // with Chart.js, Reports shows each report as a card that makes its PDF.
   const charts = [], reports = [];
+  // The marks that stand for this answer's charts and reports carry a key made for this one
+  // drawing of it: a mark written into the answer's own text is never taken for one.
+  const key = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2, '0')).join('');
   const text = markdown.replace(/```chart\s*([\s\S]*?)```/g, (_, body) => {
-    try { charts.push(JSON.parse(body)); return `\n\n<div data-chart="${charts.length - 1}"></div>\n\n`; }
+    try { charts.push(JSON.parse(body)); return `\n\n<div data-chart="${key}:${charts.length - 1}"></div>\n\n`; }
     catch (_) { return ''; }
   });
   const withReports = text.replace(/```report\s*([\s\S]*?)```/g, (_, body) => {
@@ -3795,22 +3888,21 @@ function render(target, markdown, meta) {
       try { spec = JSON.parse(body.replace(/\s*\n\s*/g, ' ')); } catch (_) { spec = { __bad: true }; }
     }
     reports.push(spec);
-    return `\n\n<div data-report="${reports.length - 1}"></div>\n\n`;
+    return `\n\n<div data-report="${key}:${reports.length - 1}"></div>\n\n`;
   });
 
   // Answers can quote values straight from the data, so the HTML is sanitised: a value
-  // that happens to contain markup must never run as script on Chiron's origin.
-  target.innerHTML = DOMPurify.sanitize(marked.parse(withReports, { breaks: true }));
+  // that happens to contain markup must never run as script on Chiron's origin. And an
+  // answer is words, lists and tables, nothing else (ANSWER_HTML).
+  target.innerHTML = DOMPurify.sanitize(marked.parse(withReports, { breaks: true }), ANSWER_HTML);
 
-  // Links into Chiron are offered as buttons from the server's own record of what was
-  // saved, so any the model wrote into its prose are reduced to plain text. Others
-  // open in a new tab.
+  // An answer has no links. Whatever opens in Chiron is offered as a button, from the
+  // server's own record of what was saved; a link the model wrote (or was led to write by
+  // something in the data) is shown as its words and its address, and goes nowhere.
   target.querySelectorAll('a').forEach(a => {
-    if (/\/(query|results|reports)(\/|$|\?)/.test(a.getAttribute('href') || '')) {
-      a.replaceWith(document.createTextNode(a.textContent));
-    } else {
-      a.target = '_blank'; a.rel = 'noopener noreferrer';
-    }
+    const words = a.textContent, href = (a.getAttribute('href') || '').trim();
+    const address = /^https?:\/\//i.test(href) && !words.includes(href) ? ' (' + href + ')' : '';
+    a.replaceWith(document.createTextNode(words + address));
   });
 
   // Tables get their own scroll container so a wide one never widens the page.
@@ -3820,12 +3912,21 @@ function render(target, markdown, meta) {
     wrap.appendChild(t);
   });
 
-  target.querySelectorAll('[data-chart]').forEach(slot => {
-    const card = Charts.card(charts[Number(slot.dataset.chart)], meta);
+  const mine = (slot, kind) => {
+    const [k, n] = String(slot.dataset[kind]).split(':');
+    if (k === key && /^\d+$/.test(n || '')) return Number(n);
+    slot.removeAttribute('data-' + kind);   // not this page's mark: the answer wrote it
+    return -1;
+  };
+  target.querySelectorAll('div[data-chart]').forEach(slot => {
+    const n = mine(slot, 'chart');
+    if (n < 0) return;
+    const card = Charts.card(charts[n], meta);
     if (card) slot.replaceWith(card); else slot.remove();
   });
-  target.querySelectorAll('[data-report]').forEach(slot => {
-    slot.replaceWith(Reports.card(reports[Number(slot.dataset.report)], meta));
+  target.querySelectorAll('div[data-report]').forEach(slot => {
+    const n = mine(slot, 'report');
+    if (n >= 0) slot.replaceWith(Reports.card(reports[n], meta));
   });
 }
 

@@ -469,7 +469,7 @@ def part4() -> None:
     check("the toolbar's camera is taken over, the Plotly logo hidden",
           b"download plot" in W.PICTURE_HELPER and b"modebar-btn--logo" in W.PICTURE_HELPER)
     check("the page keeps chart frames on Ask's own address (frame-src 'self')",
-          "\"Content-Security-Policy\": \"frame-src 'self'\"" in (ROOT / "chiron_mcp" / "webapp.py").read_text())
+          "            \"frame-src 'self'\",\n" in (ROOT / "chiron_mcp" / "webapp.py").read_text())
     shutil.rmtree(state, ignore_errors=True)
 
 

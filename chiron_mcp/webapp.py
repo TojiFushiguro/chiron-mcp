@@ -27,6 +27,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
 
+from chiron_mcp import chartlib
 from chiron_mcp import coderun
 from chiron_mcp import groups
 from chiron_mcp import library
@@ -1499,6 +1500,25 @@ def with_picture_helper(body: bytes) -> bytes:
     return body[:at] + PICTURE_HELPER + body[at:] if at >= 0 else body + PICTURE_HELPER
 
 
+# The same lock as CODE_PAGE_POLICY, for a chart the Ask page puts together itself (with its
+# libraries put back, chartlib.py) and shows in a sandboxed frame of its own making (srcdoc):
+# a meta element, first in the page, before anything of the chart's. The frame's sandbox
+# attribute does what "sandbox" does here, and the Ask page's own frame-src 'self' keeps the
+# frame from taking itself anywhere, as for a chart served whole.
+FRAME_POLICY = "; ".join(d.strip() for d in CODE_PAGE_POLICY.split(";")
+                         if d.strip() and d.split()[0] not in ("sandbox", "frame-ancestors"))
+FRAME_HEAD = (b'<meta http-equiv="Content-Security-Policy" content="' + FRAME_POLICY.encode() + b'">'
+              b'<meta http-equiv="x-dns-prefetch-control" content="off">')
+_LEADING = re.compile(rb"(?:\xef\xbb\xbf)?\s*(?:<!doctype[^>]*>)?", re.I)
+
+
+def frame_page(body: bytes) -> bytes:
+    """A lean chart (chartlib.lean) for the Ask page to put together: the lock first (after a
+    doctype, so the page keeps its mode), PICTURE_HELPER at its end."""
+    at = _LEADING.match(body).end()
+    return with_picture_helper(body[:at] + FRAME_HEAD + body[at:])
+
+
 def _code_answer(trace_id: str, who: str) -> dict | None:
     """The answer (its trace) a code file belongs to, if `who` may read that answer now."""
     data = tracing.find(_trace_root(), trace_id, who)
@@ -1942,6 +1962,8 @@ def _mcp_config(username: str, allow_superuser: bool, thread: str | None = None,
         env["CHIRON_MCP_CODE"] = "1"
         env["CHIRON_MCP_CODE_DIR"] = code_dir
         env["CHIRON_MCP_CODE_THREAD"] = code_thread or ""
+        # where a chart's libraries are kept once (chartlib.py), served by code-lib
+        env["CHIRON_MCP_CODE_LIBS"] = str(_code_libs())
         env["CHIRON_MCP_CODE_SOCKET"] = str(coderun.socket_path())
         if os.environ.get("CHIRON_MCP_CODE_USERS"):
             env["CHIRON_MCP_CODE_USERS"] = os.environ["CHIRON_MCP_CODE_USERS"]
@@ -2366,6 +2388,11 @@ def _trace_root() -> Path:
     return _state_dir() / "traces"
 
 
+def _code_libs() -> Path:
+    """Where the libraries of the code tool's charts are kept, once each (chartlib.py)."""
+    return _state_dir() / "code-libs"
+
+
 def _ttl_hours(raw: str | None) -> float | None:
     """Idle hours before a conversation (its transcript and traces) is deleted; None
     keeps them for good: 0, "never", "off" or unset. Set CHIRON_MCP_THREAD_TTL_HOURS."""
@@ -2660,6 +2687,16 @@ class _Threads:
             else:
                 self._claims[tid] = (user, time.time())
 
+    def held_by(self, user: str, but: str | None = None) -> int:
+        """How many conversations `user` is being answered in right now (not counting `but`).
+        A note older than any answer can run is not counted: it could only be a leftover."""
+        import time
+
+        oldest = time.time() - (4 * TURN_SECONDS + 900)
+        with self._guard:
+            return sum(1 for tid, (who, since) in self._claims.items()
+                       if who == user and tid != but and since >= oldest)
+
     def busy(self, tid: str) -> dict | None:
         """Who is being answered in a conversation right now, if anyone."""
         with self._guard:
@@ -2919,7 +2956,8 @@ def tidy(answer: str) -> str:
             return m.group(1) or ""
         return m.group(0)
 
-    out = _URL.sub(repl, answer)
+    # the invisible mark every "@" of a prompt is given (cli_prompt) never reaches the reader
+    out = _URL.sub(repl, answer.replace(WORD_JOINER, ""))
     # Answers about cohorts never need an email address or a local path, and the
     # headless session can see the operator's (see ask_stream), so neither leaves here.
     out = _EMAIL.sub("[redacted]", out)
@@ -3252,6 +3290,17 @@ def _tools_for(level: str | None) -> list[str]:
     return ["chiron_breakdown"] if level == "agg" else []
 
 
+# The most answers one person may have being written at the same time (0: no limit). The page
+# asks one question at a time in a conversation, so this is someone with several
+# conversations open, each waiting on an answer.
+MAX_AT_ONCE = int(os.environ.get("CHIRON_MCP_MAX_AT_ONCE") or 4)
+
+# The longest question taken, in characters. A question goes to the model program as one
+# argument, which the system caps (128 KiB on Linux); this keeps it far below that even when
+# every character is four bytes long and marked (cli_prompt).
+MAX_QUESTION = int(os.environ.get("CHIRON_MCP_MAX_QUESTION") or 12000)
+
+
 def ask_stream(
     question: str,
     dataset: str | None,
@@ -3272,6 +3321,11 @@ def ask_stream(
     entry = THREADS.entry(thread) if thread else None
     if groups.is_group(entry):
         typing_set(thread, username, False)   # the question is sent: no longer typing it
+    if len(question) > MAX_QUESTION:
+        # before anything is started or kept: a question is a sentence or a few, never a file
+        yield "error", (f"That question is too long ({len(question):,} characters; the most is "
+                        f"{MAX_QUESTION:,}). Ask it in fewer words.")
+        return
     if not groups.is_group(entry):
         # A colleague continuing someone's conversation with more access than its owner asks
         # at the owner's access, in their tools and in every check made here: the owner, and
@@ -3380,6 +3434,13 @@ def _ask_stream(
         if not lock.acquire(timeout=20):
             yield "error", "Still answering your previous question in this conversation."
             return
+    if MAX_AT_ONCE and source != "check" and THREADS.held_by(username, but=tid) >= MAX_AT_ONCE:
+        # each answer is a model run and a Chiron process of its own: one person (or a page
+        # gone wrong) starting many at once would take the server from everyone else
+        lock.release()
+        yield "error", (f"You already have {MAX_AT_ONCE} answers being written. Wait for one of them "
+                        "to finish, or stop it, then ask again.")
+        return
     THREADS.claim(tid, username)
     if entry and gated_turns(entry, tid, username)[1]:
         # An answer in it was given at a higher access level than this person has now,
@@ -3471,7 +3532,9 @@ def _ask_stream(
                 prompt = f"Follow-up question: {question}" + _groups_note(tid) + group_note
                 session = ["--resume", tid]
             else:
-                prompt = question
+                # with no dataset too, the prompt opens with this server's own word: never
+                # the question's first character (see cli_prompt)
+                prompt = f"Question: {question}"
                 if dataset:
                     try:
                         brief, _ = dataset_brief(dataset, username, allow_superuser)
@@ -3609,6 +3672,39 @@ def _ask_stream(
             pass
 
 
+# -- what a question must never be to the CLI -------------------------------------------------
+#
+# Claude Code looks at a prompt before the model does, and each of these was a way in (found
+# and closed 2026-12-17; tests/cli_walls.py replays every one against the real CLI):
+#   - a prompt that began with "-" was read as an option of the CLI's own. A question of
+#     "--plugin-url=http://..." made it fetch a plugin from that address and run the plugin's
+#     hooks: commands of a stranger's choosing, as this server.
+#   - a prompt that began with "/" was run as one of its commands ("/config ..." changed its
+#     settings for every later answer).
+#   - "@path" anywhere in a prompt attached that file of this server's to what the model was
+#     sent: someone else's answers, the settings with the database password.
+# So, each closed twice over:
+#   - the prompt is the last argument, after "--" (the end of the options), and it always
+#     opens with words of this server's own (OWN_STARTS);
+#   - the CLI is told to run none of its commands (--disable-slash-commands) and no hook;
+#   - every "@" in the prompt is followed by a word joiner, an invisible character no file
+#     name begins with, and the CLI is told it may read no file at all (CLI_SETTINGS).
+# The word joiner never reaches Chiron or the reader: chiron-mcp drops it from every tool
+# argument (server._without_joiner) and tidy() drops it from the answer.
+OWN_STARTS = ("Question: ", "Follow-up question: ", "[dataset: ", "Check before answering: ")
+WORD_JOINER = "\u2060"
+CLI_SETTINGS = json.dumps({
+    "permissions": {"deny": ["Read(//**)", "Read(~/**)", "Read(**)"]},
+    "disableAllHooks": True,
+})
+
+
+def cli_prompt(prompt: str) -> str:
+    """`prompt` as the CLI is given it: text for the model, and nothing the CLI acts on."""
+    text = re.sub("@" + WORD_JOINER + "*", "@" + WORD_JOINER, prompt)
+    return text if text.startswith(OWN_STARTS) else "Question: " + text
+
+
 def _claude_command(claude: str, prompt: str, session: list[str], cfg: Path,
                     model: str | None = None, tools: list[str] | None = None,
                     system: str | None = None) -> list[str]:
@@ -3618,20 +3714,25 @@ def _claude_command(claude: str, prompt: str, session: list[str], cfg: Path,
     # The account email is injected by Claude Code itself and cannot be switched
     # off without an API key (--bare), which is why tidy() also redacts.
     return [
-        claude, "-p", prompt, *session,
+        claude, "-p", *session,
         *(["--model", model] if model else []),
         "--mcp-config", str(cfg),
         "--strict-mcp-config",
         "--setting-sources", "",
+        # No hook runs and no file is read, whatever a prompt says (see above).
+        "--settings", CLI_SETTINGS,
         # No built-in tools at all (Bash, Read, Write, WebFetch...): the only thing
         # a question can make Claude do is call Chiron. Without this, a visitor
         # could ask it to read files on the server, the Claude login among them.
         "--tools", "",
         "--allowed-tools", ",".join(f"mcp__chiron__{t}" for t in (tools or TOOLS)),
+        "--disable-slash-commands",
         "--system-prompt", system or SYSTEM_PROMPT,
         *(["--thinking-display", THINKING_DISPLAY] if THINKING_DISPLAY else []),
         "--output-format", "stream-json",
         "--verbose",
+        # The prompt last, after the end of the options: never read as one of them.
+        "--", cli_prompt(prompt),
     ]
 
 
@@ -3733,6 +3834,14 @@ class _Checks:
 CHECKS = _Checks()
 
 
+# The longest request body taken, in bytes: the page posts a cohort, a note, a list of names.
+MAX_BODY = int(os.environ.get("CHIRON_MCP_MAX_BODY") or 1 << 20)
+
+# The one outside address the Ask pages load scripts from (each pinned to its fingerprint in
+# the page: marked, DOMPurify, Chart.js, and pdfmake and ExcelJS when a file is made).
+PAGE_LIBRARIES = "https://cdnjs.cloudflare.com"
+
+
 class Handler(BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
 
@@ -3778,20 +3887,105 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return self._origin_ok()
 
+    def _page_headers(self) -> dict:
+        """What a page of Ask's may load, where it may send anything, and who may frame it.
+
+        Itself and the pinned libraries, nothing else: so nothing an answer shows can fetch a
+        picture from, post a form to or open a frame on another address (an address can carry
+        away what the answer knows), and a chart the code made, in its frame of this page, can
+        never take that frame to another site. Only Ask's own site, and the Chiron it belongs
+        to, may show the page in a frame. Inline script stays allowed: the page's own, and a
+        chart's in its sandboxed frame (which takes this policy with it).
+
+        CHIRON_MCP_PAGE_POLICY=report only reports what the policy would refuse (to try it on
+        a deployment first); =off sends only the frame rule there was before it.
+        """
+        mode = (os.environ.get("CHIRON_MCP_PAGE_POLICY") or "on").strip().lower()
+        if mode == "off":
+            return {"Content-Security-Policy": "frame-src 'self'"}
+        here = {f"http://localhost:{PORT}", f"http://127.0.0.1:{PORT}"}
+        framers = " ".join(sorted(o for o in self._allowed_origins() - here if re.fullmatch(r"https?://[^\s;,'\"]+", o)))
+        policy = "; ".join([
+            "default-src 'self'",
+            f"script-src 'self' 'unsafe-inline' 'unsafe-eval' {PAGE_LIBRARIES}",
+            "style-src 'self' 'unsafe-inline'",
+            "img-src 'self' data: blob:",
+            "font-src 'self' data:",
+            "connect-src 'self'",
+            "media-src 'none'",
+            "object-src 'none'",
+            "frame-src 'self'",
+            "worker-src 'self'",
+            "manifest-src 'none'",
+            "form-action 'self'",
+            "base-uri 'none'",
+            ("frame-ancestors 'self' " + framers).strip(),
+        ])
+        name = "Content-Security-Policy-Report-Only" if mode == "report" else "Content-Security-Policy"
+        return {name: policy, "X-Content-Type-Options": "nosniff", "Referrer-Policy": "same-origin"}
+
+    def _page_load(self) -> bool:
+        """Whether the browser is opening this address itself (as a page, a frame, a picture,
+        a script), rather than the Ask page's own script asking for it.
+
+        A question is asked by the Ask page (an EventSource). A link someone is sent does not
+        come from another site's page as far as the browser can tell (it says "none"), so
+        without this a question put in a link would be asked, as whoever opened it, at their
+        access. Tools such as curl say none of this and are judged by _same_site alone.
+        """
+        mode = self.headers.get("Sec-Fetch-Mode")
+        dest = self.headers.get("Sec-Fetch-Dest")
+        if (mode and mode not in ("cors", "same-origin")) or (dest and dest != "empty"):
+            return True
+        # a browser too old to say: a page load asks for HTML, the Ask page's script never does
+        return "text/html" in (self.headers.get("Accept") or "").lower()
+
+    def _take_body(self) -> bool:
+        """Read this request's whole body now, whatever is done with the request after.
+
+        A body left unread is read as the next request on the same connection. A request this
+        server refuses was never read: so someone could put a second request of their own
+        making in its body, with any headers they liked, and have it handled as if the web
+        server in front had sent it, its answer going to whoever that web server served next.
+        So the body is always taken first; one too long, or of no stated length, is refused
+        and the connection closed (send_error does that).
+        """
+        self._raw = b""
+        if self.headers.get("Transfer-Encoding"):
+            self.send_error(400, "Send the request with a Content-Length.")
+            return False
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            length = -1
+        if length < 0:
+            self.send_error(400, "Bad Content-Length.")
+            return False
+        if length > MAX_BODY:
+            self.send_error(413, "Request too long.")
+            return False
+        if length:
+            self._raw = self.rfile.read(length)
+            if len(self._raw) != length:
+                self.close_connection = True
+                return False
+        return True
+
     def do_OPTIONS(self):
+        if not self._take_body():
+            return
         self.send_response(204)
         self._cors()
         self.send_header("Content-Length", "0")
         self.end_headers()
 
     def do_GET(self):
+        if not self._take_body():
+            return
         url = urlparse(self.path)
 
         if url.path in ("/", "/index.html"):
-            # A chart the code made runs in a frame of this page: it may never take that frame
-            # to another site (which could carry what it shows away in the address).
-            return self._file(WEBUI / "index.html", "text/html; charset=utf-8",
-                              {"Content-Security-Policy": "frame-src 'self'"})
+            return self._file(WEBUI / "index.html", "text/html; charset=utf-8", self._page_headers())
         if url.path == "/pdf-sw.js":
             # the worker that shows a PDF report under its title (see webui/pdf-sw.js)
             return self._file(WEBUI / "pdf-sw.js", "text/javascript; charset=utf-8")
@@ -3807,12 +4001,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send_error(403, "cross-site request refused")
             return self._whoami()
         if url.path == "/usage":
-            return self._file(WEBUI / "usage.html", "text/html; charset=utf-8")
+            return self._file(WEBUI / "usage.html", "text/html; charset=utf-8", self._page_headers())
         if url.path == "/how":
             # "How Ask works": who checks what, what the model can do, where things are kept
             # (built by scripts/how_page). A plain page; it reads the reader's own access
             # from /whoami like the Ask page does.
-            return self._file(WEBUI / "how.html", "text/html; charset=utf-8")
+            return self._file(WEBUI / "how.html", "text/html; charset=utf-8", self._page_headers())
         if url.path == "/usage/groups.json":
             if not self._same_site():
                 return self.send_error(403, "cross-site request refused")
@@ -3826,7 +4020,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._usage_csv(parse_qs(url.query))
             return self._usage_access()
         if url.path == "/ask":
-            if not self._same_site():
+            if not self._same_site() or self._page_load():
                 return self.send_error(403, "cross-site request refused")
             return self._ask(parse_qs(url.query))
         if url.path == "/trace":
@@ -3837,6 +4031,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._same_site():
                 return self.send_error(403, "cross-site request refused")
             return self._code_file(parse_qs(url.query))
+        if url.path == "/code-lib":
+            if not self._same_site():
+                return self.send_error(403, "cross-site request refused")
+            return self._code_lib(parse_qs(url.query))
         if url.path == "/threads":
             if not self._same_site():
                 return self.send_error(403, "cross-site request refused")
@@ -3857,6 +4055,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_error(404)
 
     def do_POST(self):
+        if not self._take_body():
+            return
         url = urlparse(self.path)
         if url.path == "/load":
             return self._load()
@@ -3882,8 +4082,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _body(self) -> dict | None:
         try:
-            length = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(length) or b"{}")
+            body = json.loads(self._raw or b"{}")
         except (ValueError, TypeError):
             return None
         return body if isinstance(body, dict) else None
@@ -3910,6 +4109,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
+        # never read as anything but JSON, whatever a value in it looks like
+        self.send_header("X-Content-Type-Options", "nosniff")
         # Every JSON answer is live state (who is asking, a trace, the usage figures):
         # no browser or proxy may serve an old copy.
         self.send_header("Cache-Control", "no-store, must-revalidate")
@@ -4092,8 +4293,7 @@ class Handler(BaseHTTPRequestHandler):
         if not info or not info.get("superuser"):
             return self._json({"error": "Only a superuser can change access."})
         try:
-            length = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(length) or b"{}")
+            body = json.loads(self._raw or b"{}")
         except (ValueError, TypeError):
             return self._json({"error": "Body must be JSON."})
         if not isinstance(body, dict) or not body.get("username"):
@@ -4139,8 +4339,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._same_site():
             return self._json({"error": "Refused: request came from an untrusted origin."})
         try:
-            length = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(length) or b"{}")
+            body = json.loads(self._raw or b"{}")
         except (ValueError, TypeError):
             return self._json({"error": "Body must be JSON."})
         dataset_id = body.get("dataset_id")
@@ -4165,8 +4364,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._same_site():
             return self._json({"error": "Refused: request came from an untrusted origin."})
         try:
-            length = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(length) or b"{}")
+            body = json.loads(self._raw or b"{}")
         except (ValueError, TypeError):
             return self._json({"error": "Body must be JSON."})
         who, _ = request_identity(self.headers.get("Cookie"))
@@ -4180,8 +4378,7 @@ class Handler(BaseHTTPRequestHandler):
         if not self._same_site():
             return self._json({"error": "Refused: request came from an untrusted origin."})
         try:
-            length = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(length) or b"{}")
+            body = json.loads(self._raw or b"{}")
         except (ValueError, TypeError):
             return self._json({"error": "Body must be JSON."})
         who, _ = request_identity(self.headers.get("Cookie"))
@@ -4998,6 +5195,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send_error(404, "No such file.")
         download = (params.get("download") or [""])[0] == "1"
         view = (params.get("view") or [""])[0] == "1"
+        lean = (params.get("lean") or [""])[0] == "1"
         if ext == ".html" and self.headers.get("Sec-Fetch-Dest") == "document":
             # a chart page opened in a tab of its own, not in a frame: as "Open full size", so it
             # is never a top page that could take itself (and what it shows) to another address
@@ -5016,8 +5214,13 @@ class Handler(BaseHTTPRequestHandler):
                     'width:100%;height:100%}</style></head><body><iframe sandbox="allow-scripts" '
                     f'referrerpolicy="no-referrer" src="{html.escape(src)}"></iframe></body></html>').encode()
             kind = "text/html; charset=utf-8"
+        elif ext == ".html" and lean:
+            # for the Ask page, which puts the chart's libraries back (code-lib, fetched once)
+            # and shows it in a sandboxed frame of its own: text to it, never a page here
+            body = frame_page(chartlib.lean(body, _code_libs()))
+            kind = "text/plain; charset=utf-8"
         elif ext == ".html":
-            body = with_picture_helper(body)
+            body = with_picture_helper(chartlib.full(body, _code_libs()))
         self.send_response(200)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
@@ -5027,12 +5230,34 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cross-Origin-Resource-Policy", "same-origin")
         if ext == ".html" and view:
             self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'")
-        elif ext == ".html":
+        elif ext == ".html" and not lean:
             self.send_header("Content-Security-Policy", CODE_PAGE_POLICY)
+            self.send_header("X-DNS-Prefetch-Control", "off")
         else:
             self.send_header("Content-Security-Policy", "default-src 'none'; img-src 'self'; sandbox")
         if download:
             self.send_header("Content-Disposition", f'attachment; filename="{shown}"')
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _code_lib(self, params):
+        """One library of the code tool's charts (chartlib.py: plotly.js, and R's htmlwidgets
+        and jQuery), the same for every chart, so the page fetches it once and keeps it. Only
+        the libraries the code boxes ship, byte for byte: nothing a run made. Sent as text, to
+        the Ask page's script, which puts it into a chart's sandboxed frame; never run here."""
+        who, _ = request_identity(self.headers.get("Cookie"))
+        if not who:
+            return self.send_error(403, NOT_LOGGED_IN)
+        body = chartlib.lib((params.get("sha") or [""])[0], _code_libs())
+        if body is None:
+            return self.send_error(404, "No such library.")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "private, max-age=31536000, immutable")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        self.send_header("Content-Security-Policy", "default-src 'none'; sandbox")
         self.end_headers()
         self.wfile.write(body)
 

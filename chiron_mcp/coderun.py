@@ -38,7 +38,7 @@ import tarfile
 import time
 from pathlib import Path
 
-from chiron_mcp import identity
+from chiron_mcp import chartlib, identity
 from chiron_mcp.identity import AccessError
 
 TABLES_MAX = 6                   # tables one run may ask for
@@ -373,6 +373,11 @@ def _keep(files: list[dict]) -> tuple[str | None, list[dict]]:
             item["bytes"] = len(data)
             if kind == "table":
                 item["rows"] = max(0, min(len(lines) - 1, OUT_ROWS))
+        elif kind == "page":
+            # an interactive chart: its libraries (plotly.js, about 4 MB) kept once, not in
+            # every chart (chartlib.py); the page puts them back as it shows the chart
+            data = chartlib.lean(data)
+            item["bytes"] = len(data)
         stored = f"{run_id}-{name}"
         p = d / stored
         p.write_bytes(data)

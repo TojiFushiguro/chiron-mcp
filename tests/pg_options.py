@@ -38,13 +38,24 @@ from chiron_mcp import django_settings as DS  # noqa: E402
 
 from urllib.parse import parse_qs, urlsplit  # noqa: E402
 
+# The check interval is 2 s unless the operator set another (a Postgres on a Mac needs 0:
+# CHIRON_MCP_PG_CHECK_INTERVAL). What is checked is that every connection carries the one
+# configured here, and that it is 2 s when nothing is set.
+_set = os.environ.pop("CHIRON_MCP_PG_CHECK_INTERVAL", None)
+check("with nothing set, the client connection check is every 2 s", DS._check_interval_ms() == 2000,
+      DS._check_interval_ms())
+if _set is not None:
+    os.environ["CHIRON_MCP_PG_CHECK_INTERVAL"] = _set
+INTERVAL = DS._check_interval_ms()
+SHOWN = "0" if INTERVAL == 0 else f"{INTERVAL // 1000}s" if INTERVAL % 1000 == 0 else f"{INTERVAL}ms"
+
 url_options = parse_qs(urlsplit(DS._with_pg_options("postgresql://u@h/db")).query).get("options", [""])[0]
 check("the URL options carry the timeout and the check interval",
-      url_options == "-c client_connection_check_interval=2000 -c statement_timeout=7000", url_options)
+      url_options == f"-c client_connection_check_interval={INTERVAL} -c statement_timeout=7000", url_options)
 check("a URL that sets its own options is left alone",
       DS._with_pg_options("postgresql://u@h/db?options=-c%20x%3D1") == "postgresql://u@h/db?options=-c%20x%3D1")
 check("Chiron's site connection options carry the same two settings",
-      settings.CHIRON_PG_CONN_OPTIONS_SITE == {"statement_timeout": 7000, "client_connection_check_interval": 2000},
+      settings.CHIRON_PG_CONN_OPTIONS_SITE == {"statement_timeout": 7000, "client_connection_check_interval": INTERVAL},
       str(settings.CHIRON_PG_CONN_OPTIONS_SITE))
 check("Chiron's management-command connections keep Chiron's default (an ETL may run long)",
       not hasattr(settings, "CHIRON_PG_CONN_OPTIONS_MGMT"))
@@ -62,7 +73,8 @@ else:
         interval = c.exec_driver_sql("SHOW client_connection_check_interval").scalar()
         path = c.exec_driver_sql("SHOW search_path").scalar()
     check("Chiron's engine: statement_timeout is ours, not 30 minutes", timeout == "7s", timeout)
-    check("Chiron's engine: client_connection_check_interval is 2 s", interval == "2s", interval)
+    check(f"Chiron's engine: client_connection_check_interval is the one configured ({SHOWN}; 2 s unless set)",
+          interval == SHOWN, interval)
     check("Chiron's engine: the dataset's schema is still the search_path", path == "synthea_100k", path)
 
 print()

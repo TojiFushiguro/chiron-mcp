@@ -42,6 +42,42 @@ else:
     mcp = MCPServer("chiron")
 
 
+# Ask puts a word joiner (U+2060, invisible) after every "@" of a prompt, so that the CLI
+# never takes "@path" for a file of the server's to attach (webapp.cli_prompt). A model may
+# copy it into what it passes a tool ("@\u2060gmail.com"), where it would match nothing: no
+# tool argument keeps one. It is no part of any value, name or code in Chiron.
+_JOINER = "\u2060"
+
+
+def _without_joiner(value):
+    if isinstance(value, str):
+        return value.replace(_JOINER, "") if _JOINER in value else value
+    if isinstance(value, dict):
+        return {_without_joiner(k): _without_joiner(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return type(value)(_without_joiner(v) for v in value)
+    return value
+
+
+def _clean_tool_arguments() -> None:
+    """Every tool call's arguments pass _without_joiner first. Done where the library hands
+    a call to its tool (its manager), so no tool, present or future, is left out;
+    tests/cli_walls.py calls one through the real transport to prove it still holds."""
+    manager = mcp._tool_manager
+    if getattr(manager, "_chiron_clean", False):
+        return
+    inner = manager.call_tool
+
+    async def call_tool(name, arguments, *args, **kwargs):
+        return await inner(name, _without_joiner(arguments), *args, **kwargs)
+
+    manager.call_tool = call_tool
+    manager._chiron_clean = True
+
+
+_clean_tool_arguments()
+
+
 # --- helpers -----------------------------------------------------------------
 
 

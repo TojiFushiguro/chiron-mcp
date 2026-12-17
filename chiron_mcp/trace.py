@@ -606,12 +606,19 @@ class Trace:
         self._guard(self._launched, cmd, prompt, system_prompt, resume)
 
     def _launched(self, cmd, prompt, system_prompt, resume):
+        # The prompt is the last argument, after "--" (webapp._claude_command); it and the
+        # system prompt are shown below the command, not in it.
         shown, skip = [], False
         for i, part in enumerate(cmd):
             if skip:
                 skip = False
                 continue
-            if part in ("-p", "--system-prompt"):
+            if part == "--":
+                shown += [part, "<below>"]
+                break
+            if part == "--system-prompt" or (
+                    part == "-p" and i + 1 < len(cmd) and not str(cmd[i + 1]).startswith("-")):
+                # (a prompt straight after -p, as commands were built before: hidden too)
                 shown += [part, "<below>"]
                 skip = True
             elif i == 0 or "/" in part:

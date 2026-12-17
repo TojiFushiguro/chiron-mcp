@@ -71,7 +71,7 @@ def main() -> int:
               "Contact ops@example.org, see /Users/someone/secret.txt")
     tr = T.Trace(question="How many patients have asthma but not COPD?", dataset=DS, user="alice",
                  thread="thread-1", followup=False, redact=webapp._redact)
-    tr.launched(["/opt/bin/claude", "-p", "Q", "--system-prompt", "SP", "--mcp-config", "/tmp/x.json"],
+    tr.launched(["/opt/bin/claude", "-p", "--system-prompt", "SP", "--mcp-config", "/tmp/x.json", "--", "Q"],
                 "Question: How many patients have asthma?", "SP", False)
     run(tr, [
         {"type": "system", "subtype": "init", "model": "test-model", "claude_code_version": "9.9",
@@ -161,7 +161,13 @@ def main() -> int:
     text = json.dumps(snap)
     check("no operator email in the trace", "ops@example.org" not in text)
     check("no local paths in the trace", "/Users/" not in text and "/opt/bin" not in text)
-    check("the command hides the prompt", snap["command"][:3] == ["claude", "-p", "<below>"], snap["command"][:3])
+    check("the command hides the prompt", snap["command"][:2] == ["claude", "-p"]
+          and snap["command"][-2:] == ["--", "<below>"] and "Q" not in snap["command"]
+          and "SP" not in snap["command"], snap["command"])
+    old = T.Trace(question="q", dataset="d", user="u", thread="t-old", followup=False)
+    old.launched(["/opt/bin/claude", "-p", "Q", "--system-prompt", "SP"], "Q", "SP", False)
+    check("a prompt straight after -p is hidden too", old.snapshot()["command"] == ["claude", "-p", "<below>", "--system-prompt", "<below>"],
+          old.snapshot()["command"])
     live = tr.drain()
     check("drained steps carry no full outputs", all("output" not in s and "output_numbers" not in s for s in live))
 
