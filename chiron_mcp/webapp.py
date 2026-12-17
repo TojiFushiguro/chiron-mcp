@@ -14,6 +14,7 @@ Standard library only, so it adds no dependencies to the MCP server itself.
 
 from __future__ import annotations
 
+import html
 import json
 import os
 import re
@@ -23,8 +24,9 @@ import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, urlencode, urlparse
 
+from chiron_mcp import coderun
 from chiron_mcp import groups
 from chiron_mcp import library
 from chiron_mcp import trace as tracing
@@ -402,19 +404,19 @@ Answering. The reader wants the figure, not an essay.
   build a cohort from there", "want me to..."): the user knows they can ask.
 
 Suggested follow-ups: after an answer that gave figures or saved something, end with a
-fenced block tagged `followups` holding a JSON list of exactly 3 short questions the
+fenced block tagged `followups` holding a JSON list of exactly 2 short questions the
 user might ask next, for example:
 ```followups
-["How many of them are women?", "Break them down by race", "Save them as a report"]
+["How many of them are women?", "Break them down by race"]
 ```
-Make the three different kinds of next step: narrow the cohort with another filter,
+Make the two different kinds of next step: narrow the cohort with another filter,
 break it down by a category (gender, race, ethnicity, marital status) or age groups, rank what is
 common among these patients (conditions, medications, visit types), compare with
 another group, or save it as a report (after saving one: rename it, change its
 filters, or delete it). Each must be answerable with your tools on this dataset; never
 suggest averages, totals, costs or anything else they cannot do. Under 60
 characters each, phrased as the user would type them. After a PDF report, instead, each
-of the three starts with "Add" and names a part to add to that report ("Add a chart by
+of the two starts with "Add" and names a part to add to that report ("Add a chart by
 gender", "Add a short summary"). Leave the block out after a refusal or an error, and
 never mention it in the answer.
 
@@ -625,12 +627,12 @@ Answering. The reader wants the figure, not an essay.
   build a cohort from there", "want me to..."): the user knows they can ask.
 
 Suggested follow-ups: after an answer that gave figures or saved something, end with a
-fenced block tagged `followups` holding a JSON list of exactly 3 short questions the
+fenced block tagged `followups` holding a JSON list of exactly 2 short questions the
 user might ask next, for example:
 ```followups
-["How many of them are women?", "Break them down by race", "Save them as a report"]
+["How many of them are women?", "Break them down by race"]
 ```
-Make the three different kinds of next step: narrow the cohort with another filter,
+Make the two different kinds of next step: narrow the cohort with another filter,
 break it down by a category (gender, race, ethnicity, marital status) or age groups, rank what is
 common among these patients (conditions, medications, visit types), compare with
 another group, save it as a report (after saving one: rename it, change its filters,
@@ -638,7 +640,7 @@ or delete it), or, for one patient, their records over time ("Chart her blood pr
 over time", "List his visits"). Each must be answerable with your tools on this dataset;
 never suggest averages, totals, costs or anything else they cannot do.
 Under 60 characters each, phrased as the user would type them. After a PDF report,
-instead, each of the three starts with "Add" and names a part to add to that report ("Add
+instead, each of the two starts with "Add" and names a part to add to that report ("Add
 a chart by gender", "Add a short summary"). Leave the block out after a refusal or an
 error, and never mention it in the answer.
 
@@ -658,6 +660,32 @@ an account, a file path, or which account a tool acted as.
 """
 
 SYSTEM_PROMPT = SYSTEM_PROMPT_FULL if ASK_TOOLS == "full" else SYSTEM_PROMPT_SHORT
+
+# Added to the instructions when an answer is offered the code tool (coderun.py, runner.py).
+CODE_PROMPT = """
+
+You also have chiron_run_code: Python or R on this person's own data, in a locked box with
+no network. Use it only when the question needs what chiron_query cannot do: a statistical
+test (chi-square, t-test, Mann-Whitney, regression, odds ratios with confidence intervals,
+survival curves), exact percentages or rates across groups, clustering, a custom or
+interactive chart, or work across every patient's records. For a plain count, breakdown, top
+list or records, use chiron_query: it is faster and checked.
+- Load only the data the question needs (`tables`: the patients' own fields, and records of
+  one kind; a lab's name when it is one lab). Every file has a `patient` number to join on.
+  Ages come as `age` (and `age` at each record in records), never as birth dates.
+- Print the figures the answer needs, with labels. Make every chart interactive, one per HTML
+  file in the current folder: Python fig.write_html("name.html", include_plotlyjs=True) with
+  plotly; R htmlwidgets::saveWidget(p, "name.html", selfcontained = TRUE) with plot_ly or
+  ggplotly. A clear title and axis labels. Leave its size to the page (it fills its frame): no
+  width, and a height only when it needs more room (a heatmap with many rows). The page shows
+  it with plotly's toolbar. A PNG only when a static picture is asked for. Tables as CSV.
+- In the answer: the main figure first, the test or method and why, how many patients it
+  covers, and any caveat (small groups, missing values). Never paste the code or long tables
+  into the answer: the page shows the code, its output and its files under your answer.
+- If the code fails, read `errors`, fix it and run it again (at most 3 runs in all). Running
+  again is fine; the last run is the one shown open under your answer, so make it the
+  complete, correct analysis: it prints every figure your answer gives and makes the final
+  charts and files. Answer from that last run only, never from a run it replaced."""
 
 FILTER_REFERENCE = """Filter fields for chiron_edit_cohort (always type "add_entry" plus concept_id):
   Category  selected_categories: [every variant of the value]   exclude_selected: true inverts
@@ -994,14 +1022,16 @@ def request_identity(cookie_header: str | None) -> tuple[str, bool]:
     The person logged into Chiron, when their session cookie is valid: the chat must see
     exactly what they could see in Chiron, no more, and must save reports they can open.
     With no session (the page opened on its own, outside Chiron) it falls back to
-    CHIRON_MCP_USERNAME, and that configured service identity may not be a superuser.
+    CHIRON_MCP_USERNAME, and that configured service identity may not be a superuser
+    unless the operator says so with CHIRON_MCP_ALLOW_SUPERUSER=1 (an Ask on one's own
+    computer run as its admin). A deployment that requires a session never gets here.
     """
     who = session_username(cookie_header)
     if who:
         return who, True
     if REQUIRE_SESSION:
         return None, False
-    return CONFIG.username, False
+    return CONFIG.username, bool(CONFIG.allow_superuser)
 
 
 # On a public deployment nobody should get the fallback identity: every question must
@@ -1316,6 +1346,11 @@ def gated_turns(entry: dict, tid: str, viewer: str) -> tuple[list[dict], int]:
     out, withheld = [], 0
     for t in turns:
         by = t.get("by") or owner
+        if not dataset and not t.get("access_level") and by == viewer and not t.get("copied"):
+            # Asked with no dataset (the page opened without one): no dataset's access was held,
+            # so there is nothing to compare it with; its asker sees it as it was.
+            out.append(dict(t))
+            continue
         level = t.get("access_level") or access_now(by)[0]
         details = t.get("details") if t.get("details") is not None else access_now(by)[1]
         # One's own conversation is read under "at least" whatever the share rule: a
@@ -1348,6 +1383,122 @@ def gated_turns(entry: dict, tid: str, viewer: str) -> tuple[list[dict], int]:
             out.append({"id": t.get("id"), "at": t.get("at"), "withheld": WITHHELD_GROUPS if groups_only else WITHHELD,
                         "copied": bool(t.get("copied"))})
     return out, withheld
+
+
+# The files the code tool keeps with an answer, and how each is served (_code_file).
+CODE_FILE_TYPES = {
+    ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
+    ".csv": "text/csv; charset=utf-8", ".tsv": "text/tab-separated-values; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8",
+    ".json": "application/json; charset=utf-8", ".html": "text/html; charset=utf-8",
+}
+# An interactive chart the code made is a page with its own scripts: it runs in a sandbox
+# (an origin of its own, so no Ask cookies or pages), may reach nothing at all (no network:
+# it cannot send what it shows anywhere), and may be framed only by Ask's own page.
+CODE_PAGE_POLICY = ("sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; "
+                    "style-src 'unsafe-inline'; img-src data: blob:; font-src data:; connect-src 'none'; "
+                    "form-action 'none'; base-uri 'none'; frame-ancestors 'self'")
+
+
+# Added to an interactive chart as it is served:
+# - the chart fills its frame, whatever size it was made at (a fixed width or height came out
+#   cut off or "zoomed in" in the frame), and is drawn again when the frame changes size; a
+#   chart made taller than usual (a heatmap with many rows) asks the Ask page for a taller frame;
+# - the camera of plotly's toolbar (the modebar) saves the chart as a PNG, but the chart's frame
+#   may not download anything, so its click is taken here and the picture handed to the Ask
+#   page, which saves it (only right after a click in that chart, and only a real PNG);
+# - the Plotly logo, a link out of a frame that may not open one, is hidden.
+PICTURE_HELPER = b"""<script>/* added by Ask: the chart fills its frame; the toolbar's camera saves through the Ask page */
+(function () {
+  var P = function () { return window.Plotly; };
+  function hook(gd) {
+    if (gd.__askCamera) return;
+    gd.__askCamera = true;
+    gd.addEventListener('click', function (ev) {
+      var btn = ev.target && ev.target.closest ? ev.target.closest('.modebar-btn') : null;
+      if (!btn || !/^download plot/i.test(btn.getAttribute('data-title') || '')) return;
+      ev.stopPropagation();
+      ev.preventDefault();
+      if (!P() || !P().toImage) return;
+      P().toImage(gd, { format: 'png', width: Math.max(gd.offsetWidth || 900, 600),
+                        height: Math.max(gd.offsetHeight || 520, 400), scale: 2 })
+        .then(function (url) { window.parent.postMessage({ type: 'ask-picture', png: url }, '*'); });
+    }, true);
+  }
+  var styled = false, asked = false;
+  function fill() {
+    var ps = document.querySelectorAll('.js-plotly-plot');
+    if (!ps.length || !P() || !P().relayout) {
+      if (!styled) {
+        styled = true;
+        var c = document.createElement('style');
+        c.textContent = 'body{margin:8px}img,body>svg,body>div>svg{max-width:100%;height:auto}';
+        (document.head || document.documentElement).appendChild(c);
+      }
+      return;
+    }
+    if (!styled) {
+      styled = true;
+      var css = document.createElement('style');
+      css.textContent = 'html,body{margin:0!important;padding:0!important;height:100%!important;overflow:hidden!important}'
+        + '#htmlwidget_container,.html-widget{width:100%!important}.modebar-btn--logo{display:none!important}';
+      (document.head || document.documentElement).appendChild(css);
+    }
+    var vh = window.innerHeight || 460, n = ps.length;
+    for (var i = 0; i < n; i++) {
+      var gd = ps[i];
+      hook(gd);
+      if (!asked && n === 1) {
+        asked = true;
+        var want = gd.layout && gd.layout.height;
+        if (want && want > 0) window.parent.postMessage({ type: 'ask-chart-size', height: want }, '*');
+      }
+      gd.style.width = '100%';
+      gd.style.height = Math.floor(vh / n) + 'px';
+      try { P().relayout(gd, { autosize: true, width: null, height: null }); } catch (e) {}
+    }
+  }
+  var t = null;
+  window.addEventListener('resize', function () { clearTimeout(t); t = setTimeout(fill, 120); });
+  if (document.readyState === 'complete') fill(); else window.addEventListener('load', fill);
+  setTimeout(fill, 800);
+  setTimeout(fill, 2500);
+})();
+</script>"""
+
+
+def with_picture_helper(body: bytes) -> bytes:
+    """A chart page with PICTURE_HELPER at its end (before </body> when it has one)."""
+    low = body.lower()
+    at = low.rfind(b"</body>")
+    return body[:at] + PICTURE_HELPER + body[at:] if at >= 0 else body + PICTURE_HELPER
+
+
+def _code_answer(trace_id: str, who: str) -> dict | None:
+    """The answer (its trace) a code file belongs to, if `who` may read that answer now."""
+    data = tracing.find(_trace_root(), trace_id, who)
+    if data is not None:
+        # their own answer: readable while their access still allows what it was given at
+        level, details = access_of(data.get("dataset"), who)
+        mine = scope_of(data.get("dataset"), who)
+        given = data["scope"] if isinstance(data.get("scope"), dict) else mine
+        if data.get("access_level") and not may_view(data.get("access_level"), data.get("details"),
+                                                     level, details, None, given, mine):
+            return None
+        return data
+    data = tracing.find_any(_trace_root(), trace_id)
+    if not data:
+        return None
+    tid = data.get("thread")
+    entry = THREADS.entry(tid) if tid else None
+    if not entry:
+        return None
+    if groups.is_group(entry):
+        return data if group_trace(trace_id, who) is not None else None
+    if THREADS.role(tid, who) is None:
+        return None
+    turns, _ = gated_turns(entry, tid, who)
+    return data if any(t.get("id") == trace_id and not t.get("withheld") for t in turns) else None
 
 
 def seed_note(entry: dict) -> str:
@@ -1681,7 +1832,8 @@ def identity_headers(headers) -> dict:
 
 def _mcp_config(username: str, allow_superuser: bool, thread: str | None = None,
                 extra_tools: list[str] | None = None, cap: str | None = None,
-                names_off: bool = False, cap_owner: str | None = None) -> Path:
+                names_off: bool = False, cap_owner: str | None = None,
+                code_dir: str | None = None, code_thread: str | None = None) -> Path:
     """A per-request MCP config, so two people asking at once never swap identities.
 
     `thread` gives chiron_query a file for the conversation's groups (g1, g2, ...), so a
@@ -1709,6 +1861,16 @@ def _mcp_config(username: str, allow_superuser: bool, thread: str | None = None,
             env["CHIRON_MCP_CAP_OWNER"] = cap_owner
     if names_off:
         env["CHIRON_MCP_NAMES_OFF"] = "1"
+    if code_dir:
+        # the code tool for this answer (coderun.py): its runner, and the folder its files go in
+        env["CHIRON_MCP_CODE"] = "1"
+        env["CHIRON_MCP_CODE_DIR"] = code_dir
+        env["CHIRON_MCP_CODE_THREAD"] = code_thread or ""
+        env["CHIRON_MCP_CODE_SOCKET"] = str(coderun.socket_path())
+        if os.environ.get("CHIRON_MCP_CODE_USERS"):
+            env["CHIRON_MCP_CODE_USERS"] = os.environ["CHIRON_MCP_CODE_USERS"]
+    else:
+        env["CHIRON_MCP_CODE"] = "0"
     if CONFIG.metadata_db:
         env["CHIRON_MCP_METADATA_DB"] = CONFIG.metadata_db
     if CONFIG.warehouse_url:
@@ -1875,7 +2037,7 @@ def followup_audit(text: str) -> list[dict]:
                    else "longer than 90 characters" if len(q) > 90
                    else "asks for something the tools cannot do" if _UNANSWERABLE.search(q)
                    else "repeats another suggestion" if q.lower() in (f.lower() for f in shown)
-                   else "only 3 are shown" if len(shown) >= 3
+                   else "only 2 are shown" if len(shown) >= 2
                    else None)
             if not why:
                 shown.append(q)
@@ -1883,8 +2045,67 @@ def followup_audit(text: str) -> list[dict]:
     return out
 
 
+# A conversation's short name, written by the model on its first question (TITLE_NOTE).
+_TITLE = re.compile(r"```title\s*([\s\S]*?)```", re.I)
+TITLE_NOTE = (
+    "\n\n(This is the first question of a new conversation. At the very end of your reply, after any "
+    "followups block, add a fenced block tagged `title` holding a short name for this conversation, as a "
+    "person would name the chat: 2 to 5 words, at most 40 characters, in sentence case, naming the subject "
+    "(the condition, medication, group or comparison). No dataset name, no quotes, no full stop, nothing "
+    "else in the block. For example:\n```title\nHypertension by gender\n```\nOther good names: "
+    "\"Age at type 2 diabetes diagnosis\", \"Top asthma medications\", \"Metformin after diagnosis\", "
+    "\"Women with obesity\". Add it after a refusal too, and never mention it in the answer.)")
+
+
+def clean_title(raw) -> str | None:
+    """A title the model wrote, if usable: one line of a few words, without quotes,
+    markdown or a trailing full stop; None when it is empty, long or not words at all."""
+    t = " ".join(str(raw or "").split())
+    t = re.sub(r"^(title|name)\s*:\s*", "", t, flags=re.I)
+    t = t.strip().strip("\"'`*#_“”‘’ ").rstrip(".!?:;,").strip()
+    if not t or not re.search(r"[A-Za-z]", t) or len(t) > 48 or len(t.split()) > 7:
+        return None
+    return t[:1].upper() + t[1:]
+
+
+def title_without_dataset(title: str | None, dataset: str | None, names: tuple = ()) -> str | None:
+    """A conversation's name without its dataset ("Cancer patients in Synthea 10k" becomes
+    "Cancer patients"): every conversation is on one dataset, which the page shows anyway."""
+    if not title or not dataset:
+        return title
+    forms = {dataset, dataset.replace("-", " "), dataset.replace("_", " "), *[n for n in names if n]}
+    t = title
+    for f in sorted(forms, key=len, reverse=True):
+        name = re.escape(f).replace("\\ ", "[\\s_-]+")
+        t = re.sub(rf"\s*\b(in|for|on|from|across|within)\s+(the\s+)?{name}(\s+dataset)?\b", "", t, flags=re.I)
+        t = re.sub(rf"\b{name}(\s+dataset)?\b\s*[:,-]?\s*", "", t, flags=re.I)
+    return clean_title(t)
+
+
+def _dataset_name(dataset: str | None) -> str | None:
+    """A dataset's own name in Chiron ("Synthea 10k" for synthea-10k), or None."""
+    if not dataset:
+        return None
+    try:
+        from chiron import models
+
+        d = models.Dataset.objects.filter(unique_id=dataset).first()
+        return getattr(d, "name", None) or None
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def split_title(text: str) -> tuple[str, str | None]:
+    """The answer without any ```title block, and the first usable title in one. Every block
+    is taken out, so a name never shows in an answer; it is used only on a first question."""
+    found = None
+    for block in _TITLE.findall(text or ""):
+        found = found or clean_title(block)
+    return _TITLE.sub("", text or "").rstrip(), found
+
+
 def split_followups(text: str) -> tuple[str, list[str]]:
-    """The answer without its ```followups block, and up to 3 usable suggestions."""
+    """The answer without its ```followups block, and up to 2 usable suggestions."""
     found = [f["q"] for f in followup_audit(text) if f["shown"]]
     return _FOLLOWUPS.sub("", text or "").rstrip(), found
 
@@ -2085,6 +2306,19 @@ def _ttl_hours(raw: str | None) -> float | None:
 THREAD_TTL_HOURS = _ttl_hours(os.environ.get("CHIRON_MCP_THREAD_TTL_HOURS"))
 
 
+def _keep_chats(raw: str | None) -> int:
+    """How many of each person's own chats are kept on each dataset: the latest, by their last
+    question. A chat they saved, one shared with anyone and a group chat are kept whatever the
+    number. 0 or unset keeps every chat. Set CHIRON_MCP_KEEP_CHATS (Docker stack: ASK_KEEP_CHATS)."""
+    try:
+        return max(0, int(str(raw or "").strip() or 0))
+    except ValueError:
+        return 0
+
+
+KEEP_CHATS = _keep_chats(os.environ.get("CHIRON_MCP_KEEP_CHATS"))
+
+
 class _Threads:
     """Conversations that can be continued, and who they belong to.
 
@@ -2112,12 +2346,85 @@ class _Threads:
             self._data = json.loads(self._path.read_text())
         except (OSError, ValueError):
             self._data = {}
+        # chats removed by the KEEP_CHATS limit, per person: [thread, when], for 60 days, so the
+        # person's other browsers drop their copies too (removed_for)
+        self._removed_path = _state_dir() / "removed.json"
+        try:
+            self._removed = json.loads(self._removed_path.read_text())
+        except (OSError, ValueError):
+            self._removed = {}
 
     def _save(self) -> None:
         tmp = self._path.with_suffix(".tmp")
         tmp.write_text(json.dumps(self._data))
         tmp.chmod(0o600)
         tmp.replace(self._path)
+
+    def set_saved(self, tid: str, user: str, saved: bool) -> bool:
+        """Save a chat of one's own (kept whatever the number of chats, KEEP_CHATS), or unsave it."""
+        with self._guard:
+            t = self._data.get(tid)
+            if not t or t.get("user") != user or t.get("kind"):
+                return False
+            if saved:
+                t["saved"] = True
+            else:
+                t.pop("saved", None)
+            self._save()
+        return True
+
+    def _countable(self, user: str, dataset: str | None) -> list[tuple]:
+        """A person's chats on a dataset that count toward KEEP_CHATS, oldest first by their last
+        question: (last, id). Never one they saved, one shared with anyone (a colleague's
+        too, then), a group chat or a check. Call with the guard held."""
+        return sorted((t.get("last") or 0, tid) for tid, t in self._data.items()
+                      if t.get("user") == user and t.get("dataset") == dataset and not t.get("kind")
+                      and not t.get("saved") and not t.get("shared") and not t.get("writers"))
+
+    def going_next(self, user: str, dataset: str | None) -> set:
+        """The chats a new chat on this dataset would remove now (the page warns of them)."""
+        if not KEEP_CHATS:
+            return set()
+        with self._guard:
+            mine = self._countable(user, dataset)
+            n = len(mine) + 1 - KEEP_CHATS
+            return set([tid for _, tid in mine if tid not in self._running][:max(0, n)])
+
+    def trim(self, user: str, dataset: str | None) -> list[dict]:
+        """Keep a person's KEEP_CHATS latest chats on a dataset, by their last question, and
+        delete older ones as if the person had deleted them (see _countable for the ones never
+        removed; one being answered counts, but the next oldest goes instead). What was
+        removed: [{thread, title}]."""
+        import time
+
+        if not KEEP_CHATS:
+            return []
+        with self._guard:
+            mine = self._countable(user, dataset)
+            over = len(mine) - KEEP_CHATS
+            gone = [tid for _, tid in mine if tid not in self._running][:max(0, over)]
+            titles = {tid: (self._data.get(tid) or {}).get("title") for tid in gone}
+            for tid in gone:
+                self._data.pop(tid, None)
+            if gone:
+                self._save()
+                now = time.time()
+                rec = [r for r in self._removed.get(user) or [] if r[1] >= now - 60 * 86400]
+                self._removed[user] = (rec + [[tid, now] for tid in gone])[-500:]
+                tmp = self._removed_path.with_suffix(".tmp")
+                tmp.write_text(json.dumps(self._removed))
+                tmp.chmod(0o600)
+                tmp.replace(self._removed_path)
+        for tid in gone:
+            self._delete_transcript(tid)
+            print(f"keep chats: removed {tid}, {user}'s oldest unsaved chat on {dataset} beyond {KEEP_CHATS}",
+                  file=sys.stderr, flush=True)
+        return [{"thread": tid, "title": titles.get(tid)} for tid in gone]
+
+    def removed_for(self, user: str) -> list[str]:
+        """The chats of `user` the KEEP_CHATS limit removed lately (see trim)."""
+        with self._guard:
+            return [r[0] for r in self._removed.get(user) or []]
 
     def role(self, tid: str | None, user: str, dataset: str | None = None) -> str | None:
         """What `user` is to a conversation: "owner", "writer" (a colleague who may continue
@@ -2187,9 +2494,27 @@ class _Threads:
             self._data[tid] = entry
             self._save()
 
+    def name(self, tid: str, title: str, question: str | None) -> bool:
+        """A conversation's short name, from the model on its first question (split_title).
+        Kept only while its title is still that question, so a name given since, a copy's
+        "Copy of ..." or a group chat's name is never replaced. Whether it was kept."""
+        with self._guard:
+            e = self._data.get(tid)
+            if not e or e.get("kind") or e.get("seed") or e.get("cloned_from"):
+                return False
+            current = (e.get("title") or "").strip()
+            if current and current != (question or "").strip()[:160]:
+                return False
+            e["title"] = title[:160]
+            e["named"] = True
+            self._save()
+            return True
+
     def mine(self, user: str, dataset: str | None = None) -> list[dict]:
         """A person's own conversations, newest first, from the registry alone."""
         import time
+
+        going = self.going_next(user, dataset) if dataset else set()
 
         with self._guard:
             items = [(tid, dict(t)) for tid, t in self._data.items()
@@ -2208,6 +2533,7 @@ class _Threads:
                             self._save()
             out.append({"thread": tid, "dataset": t.get("dataset"), "title": t.get("title"),
                         "turns": int(t.get("turns") or 0), "last": t.get("last"), "first": t.get("first") or t.get("last"),
+                        "saved": bool(t.get("saved")), "goes_next": tid in going,
                         "shared_with": self._people(t, tid),
                         "cloned_from": t.get("cloned_from"), "busy": self.busy(tid),
                         "expired": bool(THREAD_TTL_HOURS is not None
@@ -2713,7 +3039,10 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
                     continue
                 # The suggested follow-ups travel separately; everything below judges
                 # the answer itself, never numbers that only appear in a suggestion.
-                text, followups = split_followups(ev.get("result", ""))
+                raw, named = split_title(ev.get("result", ""))
+                if named:
+                    outcome["title"] = named
+                text, followups = split_followups(raw)
                 # The answer's lead figure must be one a tool returned (plan P7). When it is
                 # not, the answer is held back and the caller asks once for a checked one.
                 lead = headline_figure(text)
@@ -2810,6 +3139,12 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
                 trace.post("tidy", _tidy_audit(text, answer))
                 trace.answer(answer)
                 yield from _drain(trace)
+                runs = tracing.code_runs(trace.snapshot()) if trace.data.get("code_dir") else []
+                if runs:
+                    # the code it ran, its output and its files, under the answer; saved first,
+                    # because the page asks for the files at once and code-file reads the trace
+                    trace.save(_trace_root())
+                    yield "code", {"trace": trace.id, "runs": runs}
                 yield "answer", answer
                 outcome["answered"] = True
         proc.wait(timeout=10)
@@ -2986,13 +3321,26 @@ def _ask_stream(
     # the asker's own access.
     level, details = access_of(dataset, username) if dataset else (None, False)
     offered = TOOLS + [t for t in _tools_for(level) if t not in TOOLS]
+    # The code tool (coderun.py), where the deployment switched it on: in a person's own
+    # conversation (not a group chat or someone else's, yet), for an account that sees patient
+    # rows, and only with traces on: its files are kept beside the answer's trace and shown
+    # under the same checks as the answer.
+    code_key = None
+    if (coderun.enabled() and TRACE and dataset and level in ("deid", "phi") and not group and not shared
+            and coderun.allowed(username)):
+        code_key = uuid.uuid4().hex
+        offered = offered + ["chiron_run_code"]
+    system = SYSTEM_PROMPT + (CODE_PROMPT if code_key else "")
     cfg = _mcp_config(username, allow_superuser, thread=tid, extra_tools=offered,
+                      code_dir=str(coderun.runs_folder(_trace_root(), tracing._safe(tid), code_key)) if code_key else None,
+                      code_thread=tid,
                       cap=group.get("level") if group else (shared or {}).get("level"),
                       names_off=(bool(group) and not group.get("names"))
                       or (bool(shared) and not shared.get("names")),
                       cap_owner=(shared or {}).get("owner_name"))
     trace = tracing.OFF
     outcome: dict = {}
+    named_title = None
     try:
         yield "thread", tid
         if TRACE:
@@ -3003,6 +3351,9 @@ def _ask_stream(
                 groups=_groups_dict(tid) if resume else None, access_level=level, details=details,
                 scope=(group.get("scope") if group else scope_of(dataset, username)) if dataset else None)
             trace.data["source"] = source
+            if code_key:
+                # where this answer's code files are kept (beside its trace), for code-file
+                trace.data["code_dir"] = f"code-{code_key}"
             if group:
                 # the group's id travels with the answer: the usage ledger's group column,
                 # and the check that lets the group's members read this trace
@@ -3046,16 +3397,21 @@ def _ask_stream(
                 if entry and entry.get("seed"):
                     prompt += "\n\n" + seed_note(entry)
                 prompt += group_note
+                if not group and not (entry and entry.get("seed")):
+                    # a new conversation of one's own: Ask names it (a copy keeps "Copy of ...",
+                    # a group chat the name its people gave it)
+                    prompt += TITLE_NOTE
                 session = ["--session-id", tid]
 
             inherited = THREADS.cohort(tid) if resume else None
             for _flag in range(2):
-                cmd = _claude_command(claude, prompt, session, cfg, model, tools=offered)
+                cmd = _claude_command(claude, prompt, session, cfg, model, tools=offered, system=system)
                 outcome = {}
-                trace.launched(cmd, prompt, SYSTEM_PROMPT, resume)
+                trace.launched(cmd, prompt, system, resume)
                 yield from _saving(_claude_turn(cmd, username, allow_superuser, outcome, inherited, tid, trace,
                                                 known=_numbers_in(question) | _group_counts(tid), env=env,
                                                 model=model), trace)
+                named_title = named_title or outcome.get("title")
                 if outcome.get("answered") or not _thinking_flag_refused(outcome):
                     break
                 # A Claude Code too old for --thinking-display: ask again without it, and
@@ -3120,11 +3476,12 @@ def _ask_stream(
                 note = (f"Check before answering: a tool returned the count {outcome['nodigits']:,}, but your "
                         "answer states no figure in digits. Give the whole answer again with the figure "
                         "in digits (20, not \"twenty\").")
-            cmd = _claude_command(claude, note, ["--resume", tid], cfg, model, tools=offered)
+            cmd = _claude_command(claude, note, ["--resume", tid], cfg, model, tools=offered, system=system)
             outcome = {}
             trace.launched(cmd, note, SYSTEM_PROMPT, True)
             yield from _saving(_claude_turn(cmd, username, allow_superuser, outcome,
                                             THREADS.cohort(tid), tid, trace, env=env, model=model), trace)
+            named_title = named_title or outcome.get("title")
         if group and not groups.is_group(THREADS.entry(tid)):
             # The group chat was deleted while this answer was written: it is not brought
             # back as anyone's conversation, and what this answer left goes too.
@@ -3132,6 +3489,16 @@ def _ask_stream(
         else:
             THREADS.touch(tid, username, dataset, outcome.get("cohort"), question=question,
                           kind="check" if source == "check" else None)
+            named_title = title_without_dataset(named_title, dataset, (_dataset_name(dataset),))
+            if named_title and not resume and not group and source != "check" and THREADS.name(tid, named_title, question):
+                # the conversation's short name, from its first answer: in the list at once
+                trace.post("title", named_title)
+                yield "title", named_title
+            if not resume and not group and not shared and source != "check" and KEEP_CHATS:
+                # a new chat of one's own: the oldest beyond the limit goes (see trim)
+                gone = THREADS.trim(username, dataset)
+                if gone:
+                    yield "removed", gone
         if TRACE:
             trace.finish(outcome.get("rc"), outcome.get("stderr", ""))
             trace.save(_trace_root())
@@ -3158,7 +3525,8 @@ def _ask_stream(
 
 
 def _claude_command(claude: str, prompt: str, session: list[str], cfg: Path,
-                    model: str | None = None, tools: list[str] | None = None) -> list[str]:
+                    model: str | None = None, tools: list[str] | None = None,
+                    system: str | None = None) -> list[str]:
     # Isolate the headless session from the operator's own Claude Code setup.
     # Without this it inherits their git identity, project files, memory and
     # every other MCP server they have configured, and repeats them in answers.
@@ -3175,7 +3543,7 @@ def _claude_command(claude: str, prompt: str, session: list[str], cfg: Path,
         # could ask it to read files on the server, the Claude login among them.
         "--tools", "",
         "--allowed-tools", ",".join(f"mcp__chiron__{t}" for t in (tools or TOOLS)),
-        "--system-prompt", SYSTEM_PROMPT,
+        "--system-prompt", system or SYSTEM_PROMPT,
         *(["--thinking-display", THINKING_DISPLAY] if THINKING_DISPLAY else []),
         "--output-format", "stream-json",
         "--verbose",
@@ -3335,7 +3703,10 @@ class Handler(BaseHTTPRequestHandler):
         url = urlparse(self.path)
 
         if url.path in ("/", "/index.html"):
-            return self._file(WEBUI / "index.html", "text/html; charset=utf-8")
+            # A chart the code made runs in a frame of this page: it may never take that frame
+            # to another site (which could carry what it shows away in the address).
+            return self._file(WEBUI / "index.html", "text/html; charset=utf-8",
+                              {"Content-Security-Policy": "frame-src 'self'"})
         if url.path == "/pdf-sw.js":
             # the worker that shows a PDF report under its title (see webui/pdf-sw.js)
             return self._file(WEBUI / "pdf-sw.js", "text/javascript; charset=utf-8")
@@ -3377,6 +3748,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._same_site():
                 return self.send_error(403, "cross-site request refused")
             return self._trace(parse_qs(url.query))
+        if url.path == "/code-file":
+            if not self._same_site():
+                return self.send_error(403, "cross-site request refused")
+            return self._code_file(parse_qs(url.query))
         if url.path == "/threads":
             if not self._same_site():
                 return self.send_error(403, "cross-site request refused")
@@ -3398,6 +3773,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._load()
         if url.path == "/forget":
             return self._forget()
+        if url.path == "/save":
+            return self._save_chat()
         if url.path == "/share":
             return self._share()
         if url.path == "/clone":
@@ -3422,13 +3799,15 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return body if isinstance(body, dict) else None
 
-    def _file(self, path: Path, ctype: str):
+    def _file(self, path: Path, ctype: str, headers: dict | None = None):
         if not path.exists():
             return self.send_error(404)
         body = path.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(len(body)))
+        for k, v in (headers or {}).items():
+            self.send_header(k, v)
         # The page is read from disk on every request, so never let a browser hold on
         # to an old copy: an edit here should show up on reload, not after a hard
         # refresh someone has to know to do.
@@ -3473,6 +3852,10 @@ class Handler(BaseHTTPRequestHandler):
                 match = next((d for d in out["datasets"] if d["id"] == dataset), None)
                 out["access_level"] = match["access_level"] if match else None
                 out["names"] = bool(access_of(dataset, who)[1]) if match else False
+                # whether this person's questions here may run code (coderun.py): the page offers
+                # Opus 5.5 for such a question only where code can run at all
+                out["code"] = bool(match and match["access_level"] in ("phi", "deid")
+                                   and coderun.enabled() and coderun.allowed(who))
                 gid = (parse_qs(urlparse(self.path).query).get("group") or [None])[0]
                 gentry = THREADS.entry(gid) if gid and groups.enabled() else None
                 if groups.is_group(gentry) and who in groups.members(gentry) and gentry.get("dataset") == dataset:
@@ -3688,6 +4071,21 @@ class Handler(BaseHTTPRequestHandler):
         result["browser_user"] = who
         return self._json(result)
 
+    def _save_chat(self):
+        """Save one's own chat (kept whatever the number of chats, KEEP_CHATS), or unsave it."""
+        if not self._same_site():
+            return self._json({"error": "Refused: request came from an untrusted origin."})
+        try:
+            length = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(length) or b"{}")
+        except (ValueError, TypeError):
+            return self._json({"error": "Body must be JSON."})
+        who, _ = request_identity(self.headers.get("Cookie"))
+        tid, saved = str(body.get("thread") or ""), bool(body.get("saved"))
+        if not who or not tid or not THREADS.set_saved(tid, who, saved):
+            return self._json({"error": "No such chat of yours."})
+        return self._json({"thread": tid, "saved": saved})
+
     def _forget(self):
         """A conversation deleted in the page: drop it and delete its transcript now."""
         if not self._same_site():
@@ -3759,6 +4157,7 @@ class Handler(BaseHTTPRequestHandler):
                     mine_groups.append(s)
             mine_groups.sort(key=lambda x: -(x["last"] or 0))
         return self._json({"identity": who, "ttl_hours": THREAD_TTL_HOURS, "share_rule": SHARE_RULE,
+                           "keep": KEEP_CHATS, "removed": THREADS.removed_for(who),
                            "threads": THREADS.mine(who, dataset), "shared": shared, "groups": mine_groups,
                            "group_chats": groups.enabled()})
 
@@ -4443,6 +4842,72 @@ class Handler(BaseHTTPRequestHandler):
                                         "dataset now (or for patients or variables your permission groups do "
                                         "not include), so its trace is not shown."})
         return self._json(data)
+
+    def _code_file(self, params):
+        """A file the code tool made for an answer (coderun.py), for whoever may read that
+        answer now: its asker (as /trace), a colleague the conversation is shared with (as
+        the conversation's own turns, gated_turns), a member of a group chat (as
+        group_trace). Served so it cannot act in Ask's name: an interactive chart runs in a
+        sandbox with no network and no access to Ask, the rest is never run at all."""
+        who, _ = request_identity(self.headers.get("Cookie"))
+        trace_id = (params.get("trace") or [""])[0]
+        name = (params.get("name") or [""])[0]
+        if not who:
+            return self.send_error(403, NOT_LOGGED_IN)
+        if not re.fullmatch(r"[0-9a-f]{32}", trace_id) or not coderun.STORED.match(name):
+            return self.send_error(404, "No such file.")
+        data = _code_answer(trace_id, who)
+        folder = (data or {}).get("code_dir") or ""
+        if not data or not re.fullmatch(r"code-[0-9a-f]{32}", folder):
+            return self.send_error(404, "No such file, or not for you.")
+        path = _trace_root() / tracing._safe(data.get("thread") or "") / folder / name
+        try:
+            body = path.read_bytes()
+        except OSError:
+            return self.send_error(404, "No such file.")
+        ext = os.path.splitext(name)[1].lower()
+        kind = CODE_FILE_TYPES.get(ext)
+        if not kind:
+            return self.send_error(404, "No such file.")
+        download = (params.get("download") or [""])[0] == "1"
+        view = (params.get("view") or [""])[0] == "1"
+        if ext == ".html" and self.headers.get("Sec-Fetch-Dest") == "document":
+            # a chart page opened in a tab of its own, not in a frame: as "Open full size", so it
+            # is never a top page that could take itself (and what it shows) to another address
+            view = True
+        shown = name.split("-", 1)[1]
+        if ext == ".html" and download:
+            # An interactive chart is not handed out as a file: opened from a computer it would
+            # run outside every lock here. Its picture (Download picture) and its data are.
+            return self.send_error(404, "Interactive charts are not downloaded; download its picture instead.")
+        if ext == ".html" and view:
+            # "Open full size": the chart in a frame of a page of Ask's own, which keeps the frame
+            # on this address, as the Ask page does
+            src = "code-file?" + urlencode({"trace": trace_id, "name": name})
+            body = (f'<!doctype html><html><head><meta charset="utf-8"><title>{html.escape(shown)}</title>'
+                    '<style>html,body{margin:0;height:100%;background:#fff}iframe{display:block;border:0;'
+                    'width:100%;height:100%}</style></head><body><iframe sandbox="allow-scripts" '
+                    f'referrerpolicy="no-referrer" src="{html.escape(src)}"></iframe></body></html>').encode()
+            kind = "text/html; charset=utf-8"
+        elif ext == ".html":
+            body = with_picture_helper(body)
+        self.send_response(200)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+        if ext == ".html" and view:
+            self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-src 'self'")
+        elif ext == ".html":
+            self.send_header("Content-Security-Policy", CODE_PAGE_POLICY)
+        else:
+            self.send_header("Content-Security-Policy", "default-src 'none'; img-src 'self'; sandbox")
+        if download:
+            self.send_header("Content-Disposition", f'attachment; filename="{shown}"')
+        self.end_headers()
+        self.wfile.write(body)
 
     def _ask(self, params):
         question = (params.get("q") or [""])[0].strip()

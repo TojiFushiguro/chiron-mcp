@@ -56,7 +56,7 @@ TOOL_LABELS = {
     "run_saved_report": "Running a report", "open_in_ui": "Saving to Chiron",
     "update_report": "Updating the report", "delete_report": "Deleting the report",
     "results": "Reading your results", "update_results": "Updating your results",
-    "column_options": "Checking column options",
+    "column_options": "Checking column options", "run_code": "Running code",
 }
 
 # What a model call chose, as a verb: "Model call 1: finds variables, counts patients".
@@ -69,7 +69,7 @@ TOOL_VERBS = {
     "run_saved_report": "runs a report", "open_in_ui": "saves to Chiron",
     "update_report": "updates the report", "delete_report": "deletes the report",
     "results": "reads your results", "update_results": "updates your results",
-    "column_options": "checks column options",
+    "column_options": "checks column options", "run_code": "runs code",
 }
 
 # Tools that run a cohort the model hands them. Their cohort_def should always be one
@@ -1812,12 +1812,37 @@ def turns(root: Path, thread: str, user) -> list[dict]:
             "access_level": data.get("access_level"), "details": data.get("details"),
             "scope": data.get("scope"),
             "by": data.get("user"),
+            "code": code_runs(data) or None,
             "trace": {"id": data.get("id"), "ms": data.get("ended"), "model": data.get("model"),
                       "n": len(steps),
                       "fail": sum(1 for c in checks if c.get("level") == "fail"),
                       "warn": sum(1 for c in checks if c.get("level") == "warn")},
         })
     return sorted(out, key=lambda t: t["at"])
+
+
+def code_runs(data: dict) -> list[dict]:
+    """The code tool's runs in one answer, for the page: the language, the code, what it
+    printed, its errors and the files it made (served by the web server's code-file, under
+    the same checks as the answer). [] when the answer ran no code."""
+    out = []
+    for s in data.get("steps") or []:
+        if s.get("kind") != "tool" or s.get("short") != "run_code":
+            continue
+        args = s.get("input") or {}
+        res = s.get("output") if isinstance(s.get("output"), dict) else {}
+        out.append({
+            "run": res.get("run"), "language": res.get("language") or args.get("language"),
+            "code": args.get("code") if isinstance(args.get("code"), str) else None,
+            "ok": bool(res.get("ok")), "seconds": res.get("seconds"),
+            "printed": res.get("printed") or "", "errors": res.get("errors") or "",
+            "problem": res.get("problem") or res.get("error") or "",
+            "patients": res.get("patients"),
+            "files": [{k: f.get(k) for k in ("name", "kind", "bytes", "rows", "cut", "stored")}
+                      for f in res.get("files") or [] if isinstance(f, dict) and f.get("stored")],
+            "not_kept": res.get("not_kept") or [],
+        })
+    return out
 
 
 REDACTED_OWNER = "[email]"

@@ -1136,6 +1136,64 @@ def chiron_query(
 
 
 @mcp.tool()
+def chiron_run_code(
+    dataset: str,
+    language: str,
+    code: str,
+    tables: list | None = None,
+    where: list[dict] | None = None,
+    match: str = "all",
+    start_from: str | None = None,
+) -> dict:
+    """Run Python or R on this person's own data, in a locked box: statistical tests
+    (chi-square, t-test, regression, odds ratios, survival curves), exact percentages and
+    rates, clustering, charts chiron_query cannot give (interactive ones too), and heavy
+    per-patient work. Use chiron_query for counts, breakdowns, top lists and records; use
+    this when the question needs a test, a model, a custom chart or work across every
+    patient's records.
+
+    dataset: as in chiron_query.
+    language: "python" (pandas, numpy, scipy, statsmodels, scikit-learn, lifelines,
+        matplotlib, seaborn, plotly) or "r" (survival, ggplot2, plotly, htmlwidgets, dplyr,
+        tidyr, broom, readr, jsonlite).
+    code: the whole program. The data is in the folder in/ (the CSV files of `tables`, and
+        in/tables.json describing them). Save charts and files in the current folder. Every
+        chart interactive, one HTML file each: Python fig.write_html("name.html",
+        include_plotlyjs=True) with plotly; R htmlwidgets::saveWidget(p, "name.html",
+        selfcontained = TRUE) with plot_ly or ggplotly. No fixed width: the page fits it. A PNG
+        only when a static picture is asked for; CSV for a table. Print the figures the answer needs. There is no network,
+        so nothing can be downloaded or installed. Limits: 60 seconds, 768 MB, 1 CPU.
+    tables: the data to load, each a CSV file in in/ named after its "of" exactly as you
+        write it ("condition" is in/condition.csv, "patients" in/patients.csv, {"lab": "HbA1c"}
+        in/lab.csv) or after its "name", each with a 'patient' column, a number of this run
+        that joins the tables (not a real id):
+          {"of": "patients", "fields": ["gender", "age", "died", "income"]}
+                                    one row per patient; every field this account may see
+                                    when none are named. "age" is worked out for each patient
+                                    (whole years today, or at death), "died" is 1 or 0
+          {"of": "condition"}      every condition record of these patients (date, name)
+          {"of": {"lab": "HbA1c"}, "fields": ["date", "value", "age"]}
+                                    records as in chiron_query's show.records ("age" is the
+                                    patient's age at each record); "latest": 1 per patient
+          {"of": {"medication": "any"}, "name": "meds.csv"}
+        Default: the patients' own fields. Fields that identify people (names, ids,
+        addresses, postcodes, and any the dictionary marks as PHI, such as a birth date) are
+        never given: use "age" instead of a birth date.
+    where, match, start_from: which patients, as in chiron_query; all of them by default.
+
+    Returns printed (what the code printed), errors, problem (a time, memory or box problem),
+    files (what it made; the page shows them under the answer), patients and data (each
+    file's rows and columns).
+    """
+    from chiron_mcp import coderun
+
+    try:
+        return coderun.run(dataset, language, code, tables, where, match, start_from)
+    except Exception as exc:  # noqa: BLE001
+        return _err(exc)
+
+
+@mcp.tool()
 def chiron_event_rule_options(dataset_id: str, cohort_def: list, entry_id: str) -> dict:
     """List the event-rule (date/age restriction) options available for one criteria set.
 
@@ -2558,6 +2616,12 @@ def limit_tools(names: str | None = None) -> list[str]:
         for name in list(mcp._tool_manager._tools):
             if name not in keep:
                 mcp.remove_tool(name)
+    from chiron_mcp import coderun
+
+    if not coderun.enabled() and "chiron_run_code" in mcp._tool_manager._tools:
+        # Code runs only where the deployment switched it on (CHIRON_MCP_CODE=1, with a runner):
+        # elsewhere the tool is not even listed.
+        mcp.remove_tool("chiron_run_code")
     return sorted(mcp._tool_manager._tools)
 
 

@@ -248,12 +248,18 @@ def live() -> None:
     before, _ = totals(me, "demouser")
     ev = E.ask("How many patients have asthma?", me, E.DS)
     tid = ev.get("thread")
+
+    def named(title) -> bool:
+        # Ask names a new conversation on its first answer (a few words, since 16 December
+        # 2026); without a usable name the question itself stays the title. Never a follow-up.
+        return bool(title) and (title == "How many patients have asthma?" or (len(title) <= 48 and "women" not in title.lower()))
+
     trace_id = (ev.get("trace_start") or {}).get("id")
     check(f"{tag} the question was answered with a figure", bool(E.numbers(ev.get("answer") or "")) and tid, (ev.get("error") or ev.get("answer") or "")[:100])
     listed = E.get_json(f"{E.ASK}/threads?dataset={E.DS}", me)
     mine = [t for t in listed.get("threads") or [] if t["thread"] == tid]
     check(f"{tag} /threads lists the conversation with its title and one answer",
-          len(mine) == 1 and mine[0]["title"] == "How many patients have asthma?" and mine[0]["turns"] == 1 and not mine[0]["expired"], mine)
+          len(mine) == 1 and named(mine[0]["title"]) and mine[0]["turns"] == 1 and not mine[0]["expired"], mine)
     check(f"{tag} /threads says there is no retention limit", listed.get("ttl_hours") is None, listed.get("ttl_hours"))
     after, recent = totals(me, "demouser")
     check(f"{tag} the usage total grew by one answer with a cost that is a number",
@@ -309,7 +315,7 @@ def live() -> None:
     others = E.get_json(f"{E.ASK}/threads?dataset={E.DS}", other)
     shared = [t for t in others.get("shared") or [] if t["thread"] == tid]
     check(f"{tag} the other account now lists it under shared, with the owner named",
-          len(shared) == 1 and shared[0]["owner"] == "demouser" and shared[0]["title"] == "How many patients have asthma?", shared)
+          len(shared) == 1 and shared[0]["owner"] == "demouser" and named(shared[0]["title"]), shared)
     r = E.get_json(f"{E.ASK}/threads?thread={tid}", other)
     shown = [t for t in r.get("turns") or [] if t.get("answer")]
     held = [t for t in r.get("turns") or [] if t.get("withheld")]

@@ -78,7 +78,7 @@ def main() -> int:
               "\"Make that a PDF\" or \"also a PDF\" asks for what the answer before it gave" in flat
               and "the patients one per row with that report's columns" in flat and "follows nothing" in flat)
         check(f"{name}: saving a report in Chiron is not a PDF", "saving a report in Chiron is" in " ".join(rule.split()))
-        check(f"{name}: follow-ups after a PDF offer parts to add", "After a PDF report, instead, each of the three starts with \"Add\"" in " ".join(sp.split()))
+        check(f"{name}: follow-ups after a PDF offer parts to add", "After a PDF report, instead, each of the two starts with \"Add\"" in " ".join(sp.split()))
         example = rule[rule.find("{"): rule.find("The title names")].strip().replace("{<a chart as above>}", "{}")
         try:
             spec = json.loads(example)

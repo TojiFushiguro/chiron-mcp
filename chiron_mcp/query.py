@@ -2522,7 +2522,8 @@ RECORDS_HELP = (
     "columns), 'limit': N (rows, 200 by default, 500 at most), 'order': 'newest'.")
 
 
-def _records(ident, S, cd, show: dict, count: int, notes: list) -> dict:
+def _records(ident, S, cd, show: dict, count: int, notes: list, caps: tuple | None = None,
+             keys: bool = False) -> dict:
     """One row per record of one kind, for the cohort's patients, every column paired as
     recorded: a lab's date and value, a visit's start, stop and type, a diagnosis and its
     dates. For values over time, timelines, latest and first results.
@@ -2538,7 +2539,12 @@ def _records(ident, S, cd, show: dict, count: int, notes: list) -> dict:
     back as a year, as in Chiron), the explicit filters of `of`, and the permission
     clause again. Identifying columns are never in the default set and refused when asked
     for. Records are for one patient or a small group, never a silent sample: more
-    patients than the cap is refused with the alternatives."""
+    patients than the cap is refused with the alternatives.
+
+    The code tool (coderun.py) reads its tables through here too, with its own `caps`
+    (patients, patients with latest/earliest, rows) and `keys`: each row then starts with
+    the patient's internal row id, which the tool swaps for a number of its own, instead of
+    the shown patient column."""
     from sqlalchemy import distinct, func, select
 
     from chiron import models
@@ -2568,12 +2574,15 @@ def _records(ident, S, cd, show: dict, count: int, notes: list) -> dict:
         limit = int(_num(spec.get("limit", RECORD_LIMIT)))
     except AccessError:
         raise AccessError("'limit' is a number of rows.") from None
-    limit = max(1, min(limit, RECORD_MAX))
+    limit = max(1, min(limit, caps[2] if caps else RECORD_MAX))
     order = str(spec.get("order") or "oldest").strip().lower()
     if order not in ("oldest", "newest", "asc", "desc", "date", "date desc"):
         raise AccessError("'order' is 'oldest' (the default) or 'newest'.")
     newest = order in ("newest", "desc", "date desc")
-    cap = RECORD_PATIENTS_PER if per else RECORD_PATIENTS
+    if caps:
+        cap = caps[1] if per else caps[0]
+    else:
+        cap = RECORD_PATIENTS_PER if per else RECORD_PATIENTS
     kind = _record_kind(coll, clause)
     if count > cap:
         raise AccessError(
@@ -2687,9 +2696,9 @@ def _records(ident, S, cd, show: dict, count: int, notes: list) -> dict:
     kinds = [None] * (skip + 1) + [v.kind for v in fields] + (["number"] if want_age else [])
     out_rows = []
     for r in rows:
-        row = []
+        row = [r[0]] if keys else []
         for i, v in enumerate(list(r)):
-            if i < skip:
+            if i < skip or (keys and i == skip):
                 continue
             fn = after[i]
             val = _plain_value(fn(v) if fn and v is not None else v)
@@ -2716,6 +2725,147 @@ def _records(ident, S, cd, show: dict, count: int, notes: list) -> dict:
         result["records_distinct"] = int(distinct_records)
         notes.append(f"{int(total):,} rows for {int(distinct_records):,} records: a record with several values "
                      "of one column appears once per value. Count records, not rows.")
+    return result
+
+
+CODE_DERIVED = ("age", "died")  # the patients' own fields the code tool works out (code_patients)
+
+
+def code_patients(ident, S, ids: list, asked, limit: int) -> dict:
+    """The patients' own fields for the code tool (coderun.py): one row per patient (and per
+    value, for a field with several), each row starting with the patient's internal row id,
+    which the tool swaps for a number of its own. The fields asked for, or every field this
+    account may see ("all", or none named). Read as records are: Chiron's query builder with
+    an empty cohort and the permission clause, each column through Chiron's display processor.
+
+    A field that identifies a person is never included, whatever the names switch says:
+    names, ids, addresses, postcodes, and every field the dictionary marks as PHI (a birth
+    date, a city). In their place the tool works out `age` (whole years today, or at death
+    for a patient who died) and `died` (1 when a death date is recorded), in the database, at
+    the account's own view of the dates: from the birth year alone when it sees years only,
+    as the age breakdowns do."""
+    from sqlalchemy import case, func, literal, select
+
+    from chiron.query_definition import Cohort
+    from chiron.query_engine.postgres.database import get_sql_alchemy_db_engine
+    from chiron.query_engine.postgres.sql_alchemy_queries.query_builder import SqlAlchemyQueryBuilder
+
+    cu = identity.checked_chironuser(ident)
+    pool = [v for v in _vars(ident, "subject")
+            if v.concept.get_display_processor(cu) is not None and not _identifying(v)]
+    birth = _var(ident, "subject", "birthdate")
+    death = _var(ident, "subject", "deathdate")
+    if birth is not None and birth.concept.get_display_processor(cu) is None:
+        birth = None
+    if death is not None and death.concept.get_display_processor(cu) is None:
+        death = None
+    derived_ok = [d for d in CODE_DERIVED if (d == "age" and birth is not None) or (d == "died" and death is not None)]
+    if asked in (None, "", []) or (isinstance(asked, str) and D.norm(asked) in ("all", "everything", "every field")):
+        fields = sorted(pool, key=lambda v: float(v.concept.order or 0))
+        derived = list(derived_ok)
+    else:
+        fields, derived = [], []
+        for name in (asked if isinstance(asked, list) else [asked]):
+            n = D.norm(str(name))
+            if n in AGE_WORDS or n in ("age", "age at death", "current age", "age today"):
+                if "age" not in derived_ok:
+                    raise AccessError("This dataset has no birth date this account may use, so no age.")
+                if "age" not in derived:
+                    derived.append("age")
+                continue
+            if n in ("died", "dead", "deceased", "death", "has died"):
+                if "died" not in derived_ok:
+                    raise AccessError("This dataset has no death date this account may use.")
+                if "died" not in derived:
+                    derived.append("died")
+                continue
+            var = resolve_field(ident, str(name), "subject")
+            if _identifying(var):
+                instead = (" Ask for 'age' (and 'died') instead: worked out for each patient, never the date itself."
+                           if var.short in ("birthdate", "deathdate") else "")
+                raise AccessError(f"{var.label()} identifies people, so it is never given to code.{instead}")
+            if var.concept.get_display_processor(cu) is None:
+                raise AccessError(f"{var.label()} cannot be used by this account.")
+            if var.cid not in [f.cid for f in fields]:
+                fields.append(var)
+    if not fields and not derived:
+        raise AccessError("This account may see none of the patients' own fields here.")
+
+    b = SqlAlchemyQueryBuilder(cu, Cohort(cu, []))
+    info = b.query_info
+    subject = info.get_sql_alchemy_table_for_subject()
+    root = getattr(ident.dataset.root_collection, "permanent_id", None)
+    core = set(info.get_core_lookup_tables().get(root, []))
+    joins: list = []
+    seen: set = set()
+
+    def table_for(v: Var):
+        t = info.get_sql_alchemy_table_for_concept(v.concept)
+        if t is not subject and t not in core and id(t) not in seen:
+            joins.append((t, subject.c._id == t.c._collection_id))
+            seen.add(id(t))
+        return t
+
+    columns = [subject.c._id.label("_patient")]
+    after: list = [None]
+    for v in fields:
+        dp = v.concept.get_display_processor(cu)
+        columns.append(dp.sql_alchemy_map_in_query(getattr(table_for(v).c, v.cid)).label(f"f{len(columns)}"))
+        after.append(dp.sql_alchemy_map_after_query)
+    by_year = False
+    for d in derived:
+        if d == "age":
+            bk, bexpr = _date_expr(cu, birth, getattr(table_for(birth).c, birth.cid))
+            by_year = bk == "year"
+            age = _years_between(bk, bexpr, "date", func.current_date())
+            if death is not None:
+                dcol = getattr(table_for(death).c, death.cid)
+                dk, dexpr = _date_expr(cu, death, dcol)
+                by_year = by_year or dk == "year"
+                age = case((dcol.isnot(None), _years_between(bk, bexpr, dk, dexpr)), else_=age)
+            columns.append(age.label(f"f{len(columns)}"))
+        else:
+            dcol = getattr(table_for(death).c, death.cid)
+            columns.append(case((dcol.isnot(None), literal(1)), else_=literal(0)).label(f"f{len(columns)}"))
+        after.append(None)
+    stmt = select(*columns)
+    stmt = b.from_builder.modify_statement(stmt)
+    stmt = b.where_builder.modify_statement(stmt)
+    for t, on in joins:
+        stmt = stmt.outerjoin(t, on)
+    stmt = stmt.where(subject.c._id.in_(list(ids))).order_by(subject.c._id).limit(limit + 1)
+    with get_sql_alchemy_db_engine(cu.dataset).connect() as conn:
+        rows = conn.execute(stmt).fetchall()
+    truncated = len(rows) > limit
+    rows = rows[:limit]
+    kinds = [None] + [v.kind for v in fields] + ["number"] * len(derived)
+    out_rows = []
+    years = set()
+    for r in rows:
+        row = [r[0]]
+        for i, v in enumerate(list(r)[1:], start=1):
+            fn = after[i]
+            val = _plain_value(fn(v) if fn and v is not None else v)
+            if isinstance(val, float) and val.is_integer() and kinds[i] in ("date", "year", "number"):
+                val = int(val)
+            if kinds[i] == "date" and isinstance(val, int):
+                years.add(i)
+            row.append(val)
+        out_rows.append(row)
+    labels = [_record_label(v) for v in fields] + derived
+    result = {"of": "patients", "columns": ["patient"] + labels, "rows": out_rows,
+              "total": len(out_rows) + (1 if truncated else 0), "truncated": truncated}
+    notes = []
+    if years:
+        notes.append("given as years only for this account (as in Chiron): " + ", ".join(labels[i - 1] for i in sorted(years)))
+    if "age" in derived:
+        notes.append("age is whole years today, or at death for a patient who died"
+                     + (", worked out from the birth year (this account sees years only), so it can be a year off"
+                        if by_year else ""))
+    if len({r[0] for r in out_rows}) < len(out_rows):
+        notes.append("a patient with several values of a field has one row per value")
+    if notes:
+        result["note"] = "; ".join(notes)
     return result
 
 

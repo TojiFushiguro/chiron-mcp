@@ -94,6 +94,27 @@
   }
   .chat-item:hover .del, .chat-item.active .del, .chat-item .del:focus-visible { opacity: 1; }
   .chat-item .del:hover { background: #e2e6e9; color: var(--danger); }
+  /* Save: a saved chat is kept whatever the number of chats (KEEP_CHATS) */
+  .chat-item .save {
+    position: absolute; right: 34px; top: 50%; transform: translateY(-50%);
+    width: 26px; height: 26px; border-radius: 7px; border: 0; background: none; cursor: pointer;
+    color: var(--faint); display: grid; place-items: center; opacity: 0; transition: opacity .12s;
+  }
+  .chat-item:hover .save, .chat-item.active .save, .chat-item .save:focus-visible, .chat-item .save.on { opacity: 1; }
+  .chat-item .save:hover { background: #e2e6e9; color: var(--accent-strong); }
+  .chat-item .save.on { color: var(--accent); }
+  .chat-item .save.on svg { fill: currentColor; }
+  .chat-item.has-save > button.open { padding-right: 62px; }
+  .chat-item.goes-next .save { opacity: 1; }
+  .chat-item .meta .goes { color: var(--warn, #8a5300); }
+  .keep-note { font-size: 11.5px; color: var(--faint); padding: 14px 10px 6px; line-height: 1.45; }
+  .removed-note {
+    display: flex; align-items: flex-start; gap: 8px; margin: 6px 4px 4px; padding: 8px 8px 8px 10px;
+    border-radius: 9px; background: var(--warn-bg, #fff6e5); color: var(--ink-2); font-size: 12.5px; line-height: 1.45;
+  }
+  .removed-note span { flex: 1; min-width: 0; }
+  .removed-note button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 4px; border-radius: 6px; }
+  .removed-note button:hover { background: rgba(0, 0, 0, .06); color: var(--ink); }
   .chat-item .live {
     position: absolute; right: 12px; top: 50%; width: 8px; height: 8px; margin-top: -4px;
     border-radius: 50%; background: var(--accent); animation: pulse 1.1s ease-in-out infinite;
@@ -305,6 +326,32 @@
     border-radius: 10px; overflow-x: auto;
   }
   .answer pre code { background: none; border: 0; padding: 0; }
+
+  /* ------------------------------------------------- code the answer ran (chiron_run_code) */
+  .code-runs { display: flex; flex-direction: column; gap: 10px; margin: 4px 0 6px; }
+  .code-run { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); overflow: hidden; min-width: 0; }
+  .code-run .cr-head {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 6px 8px 6px 12px;
+    background: var(--panel); border-bottom: 1px solid var(--line-2); font-size: 12.5px; color: var(--muted);
+  }
+  .code-run .cr-head b { color: var(--ink-2); font-weight: 600; }
+  .code-run .cr-head .sp { flex: 1; }
+  .code-run .cr-fail { color: var(--danger); font-weight: 500; }
+  .code-run .cr-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .code-run img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line-2); border-radius: 8px; background: #fff; }
+  .code-run iframe { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; min-height: 320px; max-height: 560px;
+                    border: 1px solid var(--line-2); border-radius: 8px; background: #fff; }
+  .code-run pre {
+    margin: 0; background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; padding: 10px 12px;
+    font-family: var(--mono); font-size: 12.5px; line-height: 1.5; overflow: auto; max-height: 320px; white-space: pre;
+  }
+  .code-run pre.cr-code { max-height: 420px; background: var(--bg); }
+  .code-run pre.err { background: var(--danger-bg); border-color: var(--danger-line); color: var(--danger); white-space: pre-wrap; }
+  .code-run .cr-out { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .code-run .cr-files { display: flex; flex-wrap: wrap; gap: 6px; }
+  .code-run .cr-files a { text-decoration: none; }
+  .code-run .cr-note { font-size: 12.5px; color: var(--muted); }
+  .code-run.closed .cr-head { border-bottom: 0; }
 
   .table-wrap {
     overflow-x: auto; margin: 2px 0 12px; border: 1px solid var(--line); border-radius: 10px;
@@ -854,6 +901,15 @@
   .group-people .person.more { padding: 0 10px; color: var(--ink-2); }
   /* a colleague's answer in flight: the box stays open, Send waits, this line says why */
   .composer-note { max-width: 752px; margin: 6px auto 0; font-size: 12px; color: var(--muted); text-align: center; }
+  /* "Switch to Opus 5.5?" before a PDF or code question goes to another model */
+  .opus-offer {
+    max-width: 752px; margin: 0 auto 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
+    padding: 10px 12px; border: 1px solid var(--accent-line); background: var(--accent-soft); border-radius: var(--radius);
+    font-size: 13.5px; color: var(--ink-2);
+  }
+  .opus-offer .txt { flex: 1 1 260px; min-width: 0; }
+  .opus-offer .btns { display: flex; gap: 6px; flex: none; }
+  .turn .switched { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
   .group-warn { display: flex; align-items: flex-start; gap: 6px; color: #8a5300; flex-basis: 100%; }
   .group-warn svg { flex: none; margin-top: 3px; }
   .hero .group-warn {
@@ -1090,6 +1146,13 @@
     <button class="to-bottom" id="to-bottom" type="button" aria-label="Scroll to the latest answer" hidden>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
     </button>
+    <div class="opus-offer" id="opus-offer" role="group" aria-label="Switch to Opus 5.5" hidden>
+      <span class="txt" id="opus-offer-text"></span>
+      <span class="btns">
+        <button type="button" class="mini-btn primary" id="opus-yes">Switch to Opus 5.5</button>
+        <button type="button" class="mini-btn" id="opus-no">Keep</button>
+      </span>
+    </div>
     <form class="composer" id="composer">
       <textarea id="q" rows="1" placeholder="Ask about this dataset…" aria-label="Your question"></textarea>
       <div class="composer-bar">
@@ -1134,10 +1197,11 @@ const STEP_LABELS = {
   update_report: 'Updating the report', delete_report: 'Deleting the report',
   results: 'Reading your results', update_results: 'Updating your results',
   column_options: 'Checking column options', retrying: 'Claude is busy, retrying',
+  run_code: 'Running code',
 };
 const SEND_ICON = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
 const STOP_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>';
-const MAX_CHATS = 50, MAX_TURNS = 40;
+const MAX_CHATS = 50, MAX_TURNS = 40;   // chats whose answers this browser keeps; turns per chat
 
 function el(tag, cls, text) {
   const n = document.createElement(tag);
@@ -1224,18 +1288,19 @@ window.addEventListener('storage', e => {
 function save() {
   chats = mergeStored(chats);
   chats.sort((a, b) => b.updated - a.updated);
-  let keep = chats.slice(0, MAX_CHATS);
-  chats.slice(MAX_CHATS).forEach(forgetOnServer);
-  chats = keep;
-  // localStorage is small; when it fills up, drop the oldest conversations first.
-  for (;;) {
+  // This browser keeps the answers of its latest chats (MAX_CHATS; its storage is small). Older
+  // ones, and any that do not fit, stay in the list as entries the server fills in when they are
+  // opened. The page never deletes a chat on the server by itself: only the person (the bin) or
+  // the server's own rules (KEEP_CHATS: never a saved, shared or group chat) do.
+  const listed = c => c.thread
+    ? { id: c.id, title: c.title, created: c.created, updated: c.updated, thread: c.thread, turns: [],
+        count: (c.turns && c.turns.length) || c.count || 0, remote: true, expired: c.expired,
+        saved: c.saved, goesNext: c.goesNext, sharedWith: c.sharedWith }
+    : null;   // never answered: nothing on the server to read back, nothing worth keeping
+  for (let full = MAX_CHATS; ; full = full > 8 ? Math.floor(full / 2) : full - 1) {
+    const keep = chats.map((c, i) => (i < full ? c : listed(c))).filter(Boolean);
     try { localStorage.setItem(storeKey(), JSON.stringify({ chats: keep, active: activeId })); return; }
-    catch (_) {
-      if (!keep.length) return;
-      forgetOnServer(keep[keep.length - 1]);
-      keep = keep.slice(0, -1);
-      chats = keep;
-    }
+    catch (_) { if (full <= 0) return; }
   }
 }
 
@@ -1254,9 +1319,27 @@ function migrateV1() {
   try { localStorage.removeItem(oldKey); localStorage.removeItem(oldKey + ':thread'); } catch (_) {}
 }
 
+// A chat's name. Ask names a new chat itself on its first answer (a few words, sent as
+// "title"); until then, and for chats from before, the first question stands in, tidied:
+// without "can you", "please" or "using R", its first sentence when that is short, else
+// cut at a word.
 function titleFor(q) {
-  const t = (q || '').replace(/\s+/g, ' ').trim();
-  return t.length > 64 ? t.slice(0, 61).trimEnd() + '…' : (t || 'New chat');
+  let t = (q || '').replace(/\s+/g, ' ').trim();
+  if (!t) return 'New chat';
+  if (t.length <= 48) return t;
+  const FILLER = /^(hi|hey|hello|please|can you|could you|would you|will you|i want to know|i'd like to know|i would like to know|tell me|show me|give me|let me know|using r|using python)\b[\s,!.]*/i;
+  for (let i = 0; i < 6 && FILLER.test(t); i++) t = t.replace(FILLER, '');
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  const first = t.split(/(?<=[.?!])\s/)[0].replace(/[.?!]+$/, '');
+  if (first.length >= 12 && first.length <= 48) return first;
+  t = t.replace(/[.?!]+$/, '');
+  if (t.length <= 48) return t;
+  let cut = t.slice(0, 46);
+  const sp = cut.lastIndexOf(' ');
+  cut = (sp > 24 ? cut.slice(0, sp) : cut).replace(/[\s,;:.]+$/, '');
+  // never end on a little word ("…and…", "…of the…")
+  cut = cut.replace(/(\s+(and|or|but|the|a|an|of|in|on|at|to|for|with|by|from|who|that|which|their|its))+$/i, '');
+  return cut + '…';
 }
 
 // Six starter questions for a new chat, each showing a different Ask feature. The
@@ -1320,9 +1403,20 @@ function renderSidebar() {
       ? 'No conversations match.'
       : 'Your conversations will appear here. Each one remembers its own follow-ups.'));
   }
+  if (REMOVED_NOTE.length && !term) {
+    // what the limit just removed, said once, until dismissed
+    const box = el('div', 'removed-note');
+    const names = REMOVED_NOTE.map(t => '"' + t + '"').join(', ');
+    box.appendChild(el('span', null, (REMOVED_NOTE.length === 1 ? 'Deleted your oldest chat, ' : 'Deleted your oldest chats, ')
+      + names + `, to keep your ${KEEP_CHATS} latest. Save a chat to keep it.`));
+    const x = el('button', null, '×'); x.type = 'button'; x.setAttribute('aria-label', 'Dismiss');
+    x.onclick = () => { REMOVED_NOTE = []; renderSidebar(); };
+    box.appendChild(x);
+    chatsEl.appendChild(box);
+  }
   let lastGroup = null;
-  shown.forEach(c => {
-    const g = groupOf(c.updated);
+  shown.filter(c => c.saved).concat(shown.filter(c => !c.saved)).forEach(c => {
+    const g = c.saved ? 'Saved' : groupOf(c.updated);
     if (g !== lastGroup) { chatsEl.appendChild(el('div', 'group-label', g)); lastGroup = g; }
     const item = el('div', 'chat-item' + (c.id === activeId ? ' active' : '') + (c.expired ? ' expired' : ''));
     if (confirming === c.id) {
@@ -1338,15 +1432,33 @@ function renderSidebar() {
       const open = el('button', 'open'); open.type = 'button';
       open.appendChild(el('span', 'title', c.title));
       const n = c.turns.length || c.count || 0;
-      open.appendChild(el('span', 'meta', c.expired
+      const meta = el('span', 'meta', c.expired
         ? `${when(c.updated)} · expired: a follow-up starts a new conversation`
-        : `${when(c.updated)} · ${n} question${n === 1 ? '' : 's'}`));
+        : `${when(c.updated)} · ${n} question${n === 1 ? '' : 's'}`);
+      if (c.goesNext && !c.saved && !c.expired) {
+        // at the limit: this one is deleted when a new chat starts, unless saved or used again
+        meta.textContent = when(c.updated) + ' · ';
+        meta.appendChild(el('span', 'goes', 'deleted with your next new chat'));
+      }
+      open.appendChild(meta);
       open.onclick = () => selectChat(c.id);
       if (c.id === activeId) open.setAttribute('aria-current', 'true');
       item.appendChild(open);
       if (busy && busy.chatId === c.id) {
         item.appendChild(el('span', 'live'));
       } else {
+        if (c.thread) {
+          const sv = el('button', 'save' + (c.saved ? ' on' : '')); sv.type = 'button';
+          sv.setAttribute('aria-pressed', String(!!c.saved));
+          sv.setAttribute('aria-label', c.saved ? 'Saved chat: unsave' : 'Save chat');
+          sv.title = c.saved ? 'Saved: Ask keeps it however many chats you have. Click to unsave.'
+                             : 'Save this chat: Ask keeps it however many chats you have';
+          if (c.goesNext && !c.saved) item.classList.add('goes-next');
+          sv.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
+          sv.onclick = e => { e.stopPropagation(); toggleSaved(c); };
+          item.appendChild(sv);
+          item.classList.add('has-save');
+        }
         const del = el('button', 'del'); del.type = 'button';
         del.setAttribute('aria-label', 'Delete chat');
         del.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>';
@@ -1356,6 +1468,10 @@ function renderSidebar() {
     }
     chatsEl.appendChild(item);
   });
+  if (KEEP_CHATS > 0 && chats.length && !term) {
+    chatsEl.appendChild(el('div', 'keep-note',
+      `Ask keeps your ${KEEP_CHATS} latest chats here. Saved, shared and group chats are always kept.`));
+  }
   const sharedShown = SHARED.filter(c => !c.view && (!term || (c.title || '').toLowerCase().includes(term)));
   if (sharedShown.length) {
     chatsEl.appendChild(el('div', 'group-label', 'Shared with me'));
@@ -1583,6 +1699,8 @@ async function syncThreads() {
   if (!d || d.error || !Array.isArray(d.threads)) return;
   const known = new Map(d.threads.map(t => [t.thread, t]));
   let changed = false;
+  if (KEEP_CHATS !== (d.keep || 0)) { KEEP_CHATS = d.keep || 0; changed = true; }
+  if (dropRemoved(d.removed)) changed = true;
   chats.forEach(c => {
     if (!c.thread) return;
     const t = known.get(c.thread);
@@ -1597,13 +1715,16 @@ async function syncThreads() {
     if (have) {
       const mine = JSON.stringify(have.sharedWith || []), theirs = JSON.stringify(t.shared_with || []);
       if (mine !== theirs) { have.sharedWith = t.shared_with || []; changed = true; }
+      if (!!have.saved !== !!t.saved) { have.saved = !!t.saved; changed = true; }
+      if (!!have.goesNext !== !!t.goes_next) { have.goesNext = !!t.goes_next; changed = true; }
       const b = t.busy && t.busy.user !== ME ? t.busy : null;
       if (JSON.stringify(have.busy || null) !== JSON.stringify(b)) { have.busy = b; changed = true; }
       return;
     }
     chats.push({ id: uid(), title: titleFor(t.title || 'Conversation'), created: (t.first || t.last || 0) * 1000,
                  updated: (t.last || 0) * 1000, thread: t.thread, turns: [], count: t.turns || 0,
-                 remote: true, expired: !!t.expired, sharedWith: t.shared_with || [] });
+                 remote: true, expired: !!t.expired, sharedWith: t.shared_with || [], saved: !!t.saved,
+                 goesNext: !!t.goes_next });
     changed = true;
   });
   chats.sort((a, b) => (b.updated || 0) - (a.updated || 0));
@@ -1686,6 +1807,7 @@ async function refreshTurns(chat) {
              link: local ? local.link : null, error: t.error || '', steps: [], pending: false, at: t.at || chat.updated,
              fresh: !!t.fresh, trace: t.trace || (local && local.trace) || null, restored: !local,
              followups: local ? local.followups : null, flagged: local ? local.flagged : null,
+             code: Array.isArray(t.code) && t.code.length ? { trace: t.id, runs: t.code } : (local && local.code) || null,
              by: t.by || mineBy, byName: t.by_name || (t.by ? null : mineName), copied: !!t.copied, level: t.access_level || null,
              // still being answered for whoever asked it (an answer stops at 4 minutes; older is not in flight)
              inflight: !t.done && !t.answer && !t.error && Date.now() - (t.at || 0) < INFLIGHT_MS };
@@ -1711,8 +1833,8 @@ async function refreshTurns(chat) {
     + JSON.stringify([chat.blocked || '', d.group ? !!d.can_write : !!chat.write, chat.loaded || false]);
   const first = chat.turns.find(t => !t.withheld);
   if (d.group) chat.title = titleFor(d.title || chat.title);
+  else if (d.title) chat.title = titleFor(d.title);   // Ask's short name, or the first question
   else if (first && !chat.clonedFrom && !d.cloned_from) chat.title = titleFor(first.q);
-  else if (d.title) chat.title = titleFor(d.title);
   chat.role = d.role || (d.mine ? 'owner' : 'reader');
   chat.readonly = chat.role !== 'owner' || !!chat.view;
   chat.write = d.group ? !!d.can_write : chat.role === 'writer';
@@ -1752,6 +1874,34 @@ function newChat() {
   updateComposer();
   qBox.focus();
 }
+// Save a chat (kept whatever the number of chats) or unsave it; the server keeps the mark.
+async function toggleSaved(c) {
+  const want = !c.saved;
+  c.saved = want; save(); renderSidebar();
+  let r = null;
+  try {
+    r = await fetch('save', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                              body: JSON.stringify({ thread: c.thread, saved: want }) }).then(x => x.json());
+  } catch (_) { r = null; }
+  if (!r || r.error) { c.saved = !want; save(); renderSidebar(); }
+  renderTopTools();
+  syncThreads();
+}
+// Chats the server removed for the limit (each person's KEEP_CHATS latest are kept): this
+// browser's copies go too. Whether any did.
+function dropRemoved(threads) {
+  const gone = new Set((Array.isArray(threads) ? threads : []).map(x => (x && typeof x === 'object') ? x.thread : x).filter(Boolean));
+  if (!gone.size) return false;
+  const before = chats.length;
+  const titles = chats.filter(c => c.thread && gone.has(c.thread)).map(c => c.title);
+  chats = chats.filter(c => !(c.thread && gone.has(c.thread)));
+  if (chats.length === before) return false;
+  REMOVED_NOTE = REMOVED_NOTE.concat(titles.filter(t => t && !REMOVED_NOTE.includes(t)));
+  if (activeId && !chats.some(c => c.id === activeId) && !/^(group|shared|view):/.test(String(activeId))) {
+    activeId = null; pickStarters(); renderThread(); updateComposer();
+  }
+  return true;
+}
 function deleteChat(id) {
   const c = chats.find(x => x.id === id);
   DELETED.add(id);
@@ -1776,6 +1926,9 @@ $('scrim').onclick = closeSidebar;
 // in it now; nothing of a group is kept in this browser.
 let GROUPS = [];
 let GROUP_CHATS = false, GROUP_MAX = 50, CEILING = 'deid', MY_NAMES = false, MODELS_ALL = [], DEFAULT_MODEL = '';
+let CODE_ON = false;   // this person's questions on this dataset may run code (the server says)
+let KEEP_CHATS = 0;    // each person's latest chats kept on a dataset (0: all); saved, shared, group chats always
+let REMOVED_NOTE = []; // titles of chats the limit just removed, said in the sidebar until dismissed
 const LEVEL_WORD = { agg: 'Aggregate', deid: 'De-identified', phi: 'Full access' };
 const LEVEL_RANK = { agg: 0, deid: 1, phi: 2 };
 const ROLE_WORD = { owner: 'Owner', admin: 'Admin', member: 'Member', viewer: 'Viewer' };
@@ -2296,6 +2449,7 @@ setInterval(() => {
 // --- the conversation --------------------------------------------------------------
 function renderThread() {
   threadEl.textContent = '';
+  hideOpusOffer();   // an offer belongs to the chat it was made in
   const chat = activeChat();
   $('chat-title').textContent = chat ? chat.title : 'New chat';
   renderTopTools();
@@ -2543,6 +2697,7 @@ function paintBot(body, turn) {
     body.appendChild(steps);
     return;
   }
+  if (turn.switched) body.appendChild(el('div', 'switched', 'Switched to ' + turn.switched + ' for this answer.'));
   if (turn.fresh) {
     body.appendChild(el('div', 'note',
       'This conversation had expired, so this was answered on its own, without the earlier questions.'));
@@ -2555,6 +2710,7 @@ function paintBot(body, turn) {
     render(a, turn.answer, { question: turn.q, at: turn.at, level: turn.level, asked });
     body.appendChild(a);
   }
+  if (turn.code && turn.code.trace && turn.code.runs && turn.code.runs.length) body.appendChild(codeBlock(turn.code));
   if (turn.error) body.appendChild(el('div', 'err', turn.error));
   if (!turn.answer && !turn.error) body.appendChild(el('div', 'err', 'No answer was recorded.'));
   if (turn.link || turn.cohort) {
@@ -2575,6 +2731,131 @@ function paintBot(body, turn) {
     body.appendChild(box);
   }
   body.appendChild(traceSlot(turn));   // the Trace and Report a problem buttons, and the trace panel
+}
+
+// --- code the answer ran (chiron_run_code) ---------------------------------------------
+// The answer's final run under it: its charts (an interactive one in a sandboxed frame, with
+// no network and no access to Ask), its files to download, and what it printed and the code
+// itself behind Show output and Show code. Runs before it (ones Ask fixed or redid) are not
+// shown here; the answer's Trace keeps every one. The files come from code-file, under the
+// same checks as the answer.
+// The camera of an interactive chart's toolbar (plotly's modebar): the chart's frame may not
+// download anything, so the chart hands its picture to this page, which saves it. Taken only
+// right after a click in that very chart (the click puts the focus in its frame), one every
+// two seconds at most, and only a real PNG.
+// A chart made taller than usual (a heatmap with many rows) asks for a taller frame, once; it
+// gets that height, within bounds, and fills it.
+window.addEventListener('message', e => {
+  const d = e.data;
+  if (!d || d.type !== 'ask-chart-size' || typeof d.height !== 'number') return;
+  const frame = Array.from(document.querySelectorAll('.code-run iframe')).find(f => f.contentWindow === e.source);
+  if (!frame || frame.dataset.sized) return;
+  frame.dataset.sized = '1';
+  const h = Math.round(Math.min(Math.max(d.height + 12, 320), 820));
+  if (h > frame.getBoundingClientRect().height + 20) { frame.style.maxHeight = 'none'; frame.style.aspectRatio = 'auto'; frame.style.height = h + 'px'; }
+});
+window.addEventListener('message', e => {
+  const d = e.data;
+  if (!d || d.type !== 'ask-picture') return;
+  const frame = Array.from(document.querySelectorAll('.code-run iframe')).find(f => f.contentWindow === e.source);
+  if (!frame || document.activeElement !== frame) return;
+  const now = Date.now();
+  if (now - (frame._pictureAt || 0) < 2000) return;
+  frame._pictureAt = now;
+  const png = typeof d.png === 'string' && /^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(d.png) && d.png.length < 40e6 ? d.png : null;
+  let real = false;
+  try { const b = atob(png ? png.slice(22, 34) : ''); real = b.charCodeAt(0) === 0x89 && b.slice(1, 4) === 'PNG'; } catch (_) {}
+  if (!png || !real) return;
+  const a = document.createElement('a'); a.href = png;
+  a.download = (frame.dataset.name || 'chart').replace(/\.html?$/i, '') + '.png';
+  document.body.appendChild(a); a.click(); a.remove();
+});
+function codeFileUrl(code, f, download) {
+  return 'code-file?trace=' + encodeURIComponent(code.trace) + '&name=' + encodeURIComponent(f.stored)
+    + (download ? '&download=1' : '');
+}
+function codeBlock(code) {
+  const box = el('div', 'code-runs');
+  code.runs.slice(-1).forEach(r => {   // the final run only
+    const run = el('div', 'code-run');
+    const head = el('div', 'cr-head');
+    head.appendChild(el('b', null, r.language === 'r' ? 'R' : 'Python'));
+    const secs = typeof r.seconds === 'number' ? (Math.round(r.seconds * 10) / 10) + ' s' : '';
+    head.appendChild(el('span', null, ['ran' + (secs ? ' in ' + secs : ''),
+      r.patients ? 'on ' + Number(r.patients).toLocaleString() + ' patients' : ''].filter(Boolean).join(' ')));
+    if (!r.ok) head.appendChild(el('span', 'cr-fail', r.problem ? 'stopped' : 'failed'));
+    head.appendChild(el('span', 'sp'));
+    run.appendChild(head);
+    // Under the answer: its charts. What the code printed, and the code itself, wait behind
+    // their buttons in the header; files to download stay in view.
+    const body = el('div', 'cr-body');
+    const files = r.files || [];
+    files.filter(f => f.kind === 'image').forEach(f => {
+      const img = el('img'); img.loading = 'lazy'; img.alt = f.name; img.src = codeFileUrl(code, f);
+      body.appendChild(img);
+    });
+    files.filter(f => f.kind === 'page').forEach(f => {
+      // an interactive chart, with plotly's own toolbar (its camera saves through this page)
+      const fr = el('iframe'); fr.setAttribute('sandbox', 'allow-scripts'); fr.setAttribute('referrerpolicy', 'no-referrer');
+      fr.loading = 'lazy'; fr.title = f.name; fr.dataset.name = f.name; fr.src = codeFileUrl(code, f);
+      body.appendChild(fr);
+    });
+    const refresh = () => {
+      body.hidden = !Array.from(body.children).some(c => !c.hidden);
+      run.classList.toggle('closed', body.hidden);
+    };
+    const panel = (label, node, extra) => {
+      const btn = el('button', 'mini-btn', 'Show ' + label); btn.type = 'button'; btn.setAttribute('aria-expanded', 'false');
+      node.hidden = true;
+      btn.onclick = () => {
+        const open = node.hidden;
+        node.hidden = !open;
+        if (extra) extra.hidden = !open;
+        btn.textContent = (open ? 'Hide ' : 'Show ') + label; btn.setAttribute('aria-expanded', String(open));
+        refresh();
+      };
+      return btn;
+    };
+    const printed = (r.printed || '').replace(/\s+$/, '');
+    const err = [r.problem || '', !r.ok ? (r.errors || '') : ''].filter(x => x.trim()).join('\n').trim();
+    let outBtn = null, codeBtn = null, copy = null;
+    if (printed || err) {
+      const out = el('div', 'cr-out');
+      if (printed) out.appendChild(el('pre', null, printed));
+      if (err) out.appendChild(el('pre', 'err', err));
+      body.appendChild(out);
+      outBtn = panel('output', out);
+    }
+    if (r.code) {
+      const pre = el('pre', 'cr-code'); pre.textContent = r.code;
+      copy = el('button', 'mini-btn quiet', 'Copy'); copy.type = 'button'; copy.hidden = true;
+      copy.onclick = async () => {
+        try { await navigator.clipboard.writeText(r.code); copy.textContent = 'Copied'; }
+        catch (_) { const sel = window.getSelection(), rg = document.createRange(); rg.selectNodeContents(pre); sel.removeAllRanges(); sel.addRange(rg); copy.textContent = 'Selected'; }
+        setTimeout(() => { copy.textContent = 'Copy'; }, 1500);
+      };
+      body.appendChild(pre);
+      codeBtn = panel('code', pre, copy);
+    }
+    const more = files.filter(f => f.kind !== 'image' && f.kind !== 'page');
+    if (more.length) {
+      const row = el('div', 'cr-files');
+      more.forEach(f => {
+        const a = el('a', 'mini-btn');
+        a.href = codeFileUrl(code, f, true); a.setAttribute('download', f.name);
+        a.textContent = 'Download ' + f.name + (f.rows != null ? ' (' + f.rows + (f.rows === 1 ? ' row)' : ' rows)') : '');
+        row.appendChild(a);
+      });
+      body.appendChild(row);
+      more.filter(f => f.cut).forEach(f => body.appendChild(el('div', 'cr-note', f.name + ': ' + f.cut + '.')));
+    }
+    if (r.not_kept && r.not_kept.length) body.appendChild(el('div', 'cr-note', 'Not kept: ' + r.not_kept.join('; ')));
+    head.append(...[copy, outBtn, codeBtn].filter(Boolean));
+    run.appendChild(body);
+    refresh();
+    box.appendChild(run);
+  });
+  return box;
 }
 
 // "Report a problem" under an answer: the question, the answer and the trace id go to
@@ -2680,7 +2961,7 @@ function updateComposer() {
   renderTopTools();
 }
 function autosize() { qBox.style.height = 'auto'; qBox.style.height = Math.min(qBox.scrollHeight, 200) + 'px'; }
-qBox.addEventListener('input', () => { autosize(); updateComposer(); });
+qBox.addEventListener('input', () => { autosize(); updateComposer(); hideOpusOffer(); });
 qBox.addEventListener('keydown', e => {
   if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); ask(); }
 });
@@ -2689,11 +2970,60 @@ $('composer').addEventListener('submit', e => {
   if (busy && busy.chatId === activeId && busy.stop) busy.stop(); else ask();
 });
 
+// --- Opus 5.5 for PDFs and code -------------------------------------------------------
+// A PDF report, and a question for the code tool (a statistical test, a model, clustering, a
+// survival curve, a custom chart, R or Python), come out better with Opus 5.5. Before such a
+// question goes to another model, Ask offers to switch, and the person says OK or no. The
+// choice holds for the rest of that chat: once OK, its PDF or code questions go to Opus 5.5
+// by themselves; once no, it does not ask again there.
+const PDF_ASK = /\bpdfs?\b/i;
+const CODE_ASK = new RegExp('\\b(' + [
+  'statistic(al|ally|s)?', 'significan(t|ce|tly)', 'p[- ]?values?', 't[- ]?tests?', 'chi[- ]?squared?', 'anova',
+  'kruskal', 'wilcoxon', 'mann[- ]?whitney', 'fisher', 'regressions?', 'odds ratios?', 'hazard ratios?',
+  'confidence intervals?', 'correlat(e|ed|es|ion|ions)', 'spearman', 'pearson', 'cluster(s|ed|ing)?',
+  'survival', 'kaplan', 'log[- ]?rank', 'heat ?maps?', 'scatter ?(plots?|charts?)?', 'box ?plots?', 'histograms?',
+  'interactive', 'predict(s|ors?|ive|ion)?', 'standard deviations?', 'using r', 'in r', 'with r', 'python',
+  'run (some |the )?code', 'write (some |the )?code', 'with code', 'using code',
+].join('|') + ')\\b', 'i');
+function opusModel() { return MODELS_ALL.find(m => /opus/i.test(m.id) && !m.server) || null; }
+// Which kind of question this is ('pdf', 'code'), when Opus 5.5 should be offered or used for it.
+function opusKind(q, chat) {
+  const opus = opusModel();
+  if (!opus || /opus/i.test(MODEL || '') || (chat && chat.group)) return null;
+  if (PDF_ASK.test(q)) return 'pdf';
+  if (CODE_ON && !(chat && (chat.readonly || chat.write || chat.view)) && CODE_ASK.test(q)) return 'code';
+  return null;
+}
+function hideOpusOffer() { $('opus-offer').hidden = true; }
+function offerOpus(q, kind, opts) {
+  const cur = MODELS_ALL.find(m => m.id === MODEL);
+  $('opus-offer-text').textContent = kind === 'pdf'
+    ? 'PDF reports come out better with Opus 5.5. Switch to Opus 5.5 for this answer?'
+    : 'This question needs code (a test, a model or a custom chart). Opus 5.5 checks its work more carefully. Switch to Opus 5.5 for this answer?';
+  $('opus-no').textContent = 'Keep ' + ((cur && cur.label) || 'my model');
+  $('opus-yes').onclick = () => { hideOpusOffer(); ask(q, Object.assign({}, opts, { opus: 'yes', opusKind: kind })); };
+  $('opus-no').onclick = () => { hideOpusOffer(); ask(q, Object.assign({}, opts, { opus: 'no', opusKind: kind })); };
+  $('opus-offer').hidden = false;
+  $('opus-yes').focus();
+}
+
 function ask(text, opts) {
   const q = (text !== undefined ? text : qBox.value).trim();
   if (!q || busy) return;
   if (activeChat() && !canWrite(activeChat())) return;
   if (activeChat() && activeChat().busy && activeChat().busy.user !== ME) return;
+
+  // A PDF or code question while another model is picked: offer Opus 5.5 first, once per chat
+  // and kind (the question stays in the box until OK or no).
+  const kind = opusKind(q, activeChat());
+  const said = kind && ((opts && opts.opusKind === kind && opts.opus) || (activeChat() && (activeChat().opus || {})[kind]));
+  if (kind && !said) {
+    if (text !== undefined && qBox.value.trim() !== q) { qBox.value = q; autosize(); }
+    offerOpus(q, kind, opts);
+    return;
+  }
+  hideOpusOffer();
+  const useModel = kind && said === 'yes' ? opusModel().id : MODEL;
 
   let chat = activeChat();
   if (!chat) {
@@ -2710,6 +3040,10 @@ function ask(text, opts) {
   LIB_PICK = null;
   if (from) bumpLibraryUse(from);
   const turn = { id: uid(), q, answer: '', cohort: null, link: null, error: '', steps: [], pending: true, at: Date.now() };
+  if (kind && said) {
+    chat.opus = Object.assign({}, chat.opus || {}, { [kind]: said });
+    if (said === 'yes') turn.switched = opusModel().label || 'Opus 5.5';
+  }
   chat.turns.push(turn);
   if (chat.turns.length > MAX_TURNS) chat.turns.shift();
   chat.updated = Date.now();
@@ -2725,7 +3059,7 @@ function ask(text, opts) {
   const src = new EventSource(
     'ask?q=' + encodeURIComponent(q) + '&dataset=' + encodeURIComponent(DATASET) +
     (chat.thread ? '&thread=' + encodeURIComponent(chat.thread) : '') +
-    (MODEL ? '&model=' + encodeURIComponent(MODEL) : '') +
+    (useModel ? '&model=' + encodeURIComponent(useModel) : '') +
     (from ? '&from=' + encodeURIComponent(from) : ''));
   const parse = e => { try { return JSON.parse(e.data); } catch (_) { return null; } };
 
@@ -2793,9 +3127,20 @@ function ask(text, opts) {
     repaintTrace(turn);
   });
   src.addEventListener('link', e => { turn.link = parse(e); });
+  src.addEventListener('removed', e => { if (dropRemoved(parse(e))) { save(); renderSidebar(); } });
+  // the chat's short name, from its first answer
+  src.addEventListener('title', e => {
+    const t = parse(e);
+    if (!t || chat.group) return;
+    chat.title = titleFor(t); chat.named = true;
+    save(); renderSidebar();
+    if (chat.id === activeId && $('chat-title')) $('chat-title').textContent = chat.title;
+  });
   src.addEventListener('deleted', e => { retireReport(parse(e)); });
   src.addEventListener('cohort', e => { turn.cohort = parse(e); });
   src.addEventListener('followups', e => { const f = parse(e); if (Array.isArray(f)) turn.followups = f; });
+  // the code the answer ran, its output and its files (shown under the answer)
+  src.addEventListener('code', e => { const c = parse(e); if (c && c.trace && Array.isArray(c.runs)) turn.code = c; });
   src.addEventListener('answer', e => {
     turn.answer = parse(e) || '';
     turn.pending = false;
@@ -2841,6 +3186,7 @@ function ask(text, opts) {
     refreshMyUsage();
     if (chat.id === activeId) qBox.focus();
     if (chat.readonly || chat.clonedFrom) setTimeout(() => refreshTurns(chat), 1500);
+    if (KEEP_CHATS) setTimeout(syncThreads, 800);   // which chat goes next may have changed
   }
 }
 
@@ -4485,7 +4831,7 @@ const OLD_VERBS = {
   'reading reports': 'reads reports', 'running a report': 'runs a report', 'saving to chiron': 'saves to Chiron',
   'updating the report': 'updates the report', 'deleting the report': 'deletes the report',
   'reading your results': 'reads your results', 'updating your results': 'updates your results',
-  'checking column options': 'checks column options',
+  'checking column options': 'checks column options', 'running code': 'runs code',
 };
 function stepName(label) {
   const s = String(label == null ? '' : label), m = /^Model #(\d+)(?: \u2192 (.*))?$/.exec(s);
@@ -5728,8 +6074,14 @@ function start(d) {
   GROUP_MAX = (d && d.group_max) || GROUP_MAX;
   CEILING = (d && d.ceiling) || CEILING;
   MY_NAMES = !!(d && d.names);
+  CODE_ON = !!(d && d.code);
   setupModels(d);
   applyModels.key = MODELS_ALL.map(m => m.id).join(',');
+  if (!DATASET && !VIEW_THREAD && !PARAMS.get('group') && ME && ((d && d.datasets) || []).length) {
+    pickDataset(d.datasets);   // the page reloads on a dataset
+    return;
+  }
+  if (DATASET) { try { localStorage.setItem('chiron-ask:last-dataset', DATASET); } catch (_) {} }
   const match = d && (d.datasets || []).find(x => x.id === DATASET);
   DATASET_NAME = (match && match.name) || DATASET || 'this dataset';
   DATASET_LEVEL = (match && match.access_level) || '';
@@ -5748,6 +6100,27 @@ function start(d) {
   renderThread();
   updateComposer();
   syncThreads().then(() => { const c = activeChat(); if (c && c.thread && c.turns.length) refreshTurns(c); });
+}
+// Opened with no dataset in its address (Chiron always gives one; someone may open Ask by
+// itself): a chat is always about one dataset (its access, its tools, the code tool among
+// them, and the checks on its answers all start there), so the page settles on one: the last
+// one used in this browser, else that of the person's latest conversation, else the first one
+// they may ask patient questions about.
+async function pickDataset(mine) {
+  let last = '';
+  try { last = localStorage.getItem('chiron-ask:last-dataset') || ''; } catch (_) {}
+  let pick = mine.find(x => x.id === last);
+  if (!pick) {
+    try {
+      const t = await fetch('threads', { cache: 'no-store' }).then(r => r.json());
+      const recent = ((t && t.threads) || []).find(x => x.dataset && mine.some(m => m.id === x.dataset));
+      if (recent) pick = mine.find(m => m.id === recent.dataset);
+    } catch (_) { /* below */ }
+  }
+  pick = pick || mine.find(x => x.access_level === 'phi' || x.access_level === 'deid') || mine[0];
+  const p = new URLSearchParams(location.search);
+  p.set('dataset', pick.id);
+  location.replace(location.pathname + '?' + p.toString() + location.hash);
 }
 // One conversation, read-only, by itself: the printable copy behind Export PDF, and the
 // page a shared link opens. Nothing of it is kept in this browser.
