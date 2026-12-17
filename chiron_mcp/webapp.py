@@ -22,6 +22,7 @@ import shutil
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlencode, urlparse
@@ -1238,6 +1239,12 @@ def identical_access(dataset: str | None, a: str | None, b: str | None) -> bool:
 
 
 def continue_access(dataset: str | None, owner: str | None, other: str | None) -> tuple[bool, str]:
+    """continue_check without its code."""
+    ok, why, _code = continue_check(dataset, owner, other)
+    return ok, why
+
+
+def continue_check(dataset: str | None, owner: str | None, other: str | None) -> tuple[bool, str, str | None]:
     """Whether `other` may continue `owner`'s conversation, and if not, why (in words for
     the owner: "their access ... yours"). Their access must cover the owner's: at least the
     same level, the identifying-columns right when the owner has it, and the very same
@@ -1245,26 +1252,43 @@ def continue_access(dataset: str | None, owner: str | None, other: str | None) -
     variables, so those must match). Whatever more they have is not used there: every
     question they ask in it runs at the owner's access (continue_cap), so the owner and
     everyone else it is shared with can read every answer, and the model's context never
-    holds anything above the owner's access."""
+    holds anything above the owner's access.
+
+    The third value is the reason as a word for the page: "none" (they have no access on the
+    dataset), "owner_none", "level", "names", "more" (their permission groups allow patients
+    or variables the owner's do not, and their questions would include them), "less" (they
+    miss some of the owner's), "different" (both); None when they may."""
     from chiron_mcp.config import ACCESS_ORDER
 
     lo, do = access_of(dataset, owner)
     lt, dt = access_of(dataset, other)
     if lt not in ACCESS_ORDER:
-        return False, "they have no access to this dataset"
+        return False, "they have no access to this dataset", "none"
     if lo not in ACCESS_ORDER:
-        return False, "the conversation's owner has no access to this dataset now"
+        return False, "the conversation's owner has no access to this dataset now", "owner_none"
     if ACCESS_ORDER.index(lt) < ACCESS_ORDER.index(lo):
-        return False, f"their access on this dataset is {groups.words(lt)}, below yours ({groups.words(lo)})"
+        return False, f"their access on this dataset is {groups.words(lt)}, below yours ({groups.words(lo)})", "level"
     if do and not dt:
-        return False, "you may see identifying columns on this dataset and they may not"
+        return False, "you may see identifying columns on this dataset and they may not", "names"
     so, st = scope_of(dataset, owner), scope_of(dataset, other)
     if so is None or st is None or not scope_covers(st, so, "identical"):
-        return False, "their permission groups (the patients and variables they may see) differ from yours"
-    return True, ""
+        if so is not None and st is not None and scope_covers(st, so, "at_least"):
+            return False, ("their permission groups let them see patients or variables you can't, and their "
+                           "questions would include them"), "more"
+        if so is not None and st is not None and scope_covers(so, st, "at_least"):
+            return False, ("their permission groups miss some of the patients or variables you can see, and the "
+                           "answers here may include them"), "less"
+        return False, "their permission groups (the patients and variables they may see) differ from yours", "different"
+    return True, "", None
 
 
 def may_continue(entry: dict, tid: str | None, user: str, owner_held=None) -> tuple[bool, str]:
+    """may_continue_check without its code."""
+    ok, why, _code = may_continue_check(entry, tid, user, owner_held)
+    return ok, why
+
+
+def may_continue_check(entry: dict, tid: str | None, user: str, owner_held=None) -> tuple[bool, str, str | None]:
     """continue_access for one conversation: also refused while the conversation holds an
     answer its owner may not read now (their access was lowered since). A colleague with
     more access would ask there at the owner's lowered access with those answers in the
@@ -1272,17 +1296,18 @@ def may_continue(entry: dict, tid: str | None, user: str, owner_held=None) -> tu
     colleague's access differs from the owner's: with the same access, the asker's own
     check before every question (gated_turns) is the same check. `owner_held`: a function
     giving how many answers the owner may not read, when the caller keeps it for several
-    people (reading them means reading every trace of the conversation)."""
+    people (reading them means reading every trace of the conversation). The third value
+    is continue_check's code, or "held" for this."""
     dataset, owner = entry.get("dataset"), entry.get("user")
-    ok, why = continue_access(dataset, owner, user)
+    ok, why, code = continue_check(dataset, owner, user)
     if not ok or not tid:
-        return ok, why
+        return ok, why, code
     lo, do = access_of(dataset, owner)
     lt, dt = access_of(dataset, user)
     if (lt != lo or bool(dt) != bool(do)) and (owner_held() if owner_held else gated_turns(entry, tid, owner)[1]):
         return False, ("some answers in it were given at a higher access level than yours now, and every question "
-                       "asked there would run at your access with those answers in the model's context")
-    return True, ""
+                       "asked there would run at your access with those answers in the model's context"), "held"
+    return True, "", None
 
 
 def continue_cap(entry: dict | None, username: str | None) -> dict | None:
@@ -1576,6 +1601,7 @@ def group_summary(tid: str, entry: dict, viewer: str, stand: dict | None = None)
             "level": g.get("level"), "names": bool(g.get("names")), "server_models": bool(g.get("server_models")),
             "role": groups.role_of(entry, viewer), "people": len(groups.members(entry)),
             "can_read": bool(stand.get("read")), "can_ask": ok, "orphaned": bool(g.get("orphaned")),
+            "why_code": None if ok else stand.get("code"),
             "unread": groups.unread(entry, viewer), "turns": int(entry.get("turns") or 0),
             "last": entry.get("last"), "first": entry.get("first") or entry.get("last"),
             "owner": entry.get("user"), "owner_name": display_name(entry.get("user")),
@@ -1585,6 +1611,56 @@ def group_summary(tid: str, entry: dict, viewer: str, stand: dict | None = None)
 _PREVIEWS: dict = {}   # (group, viewer) -> (what it was worked out from, the line)
 _PREVIEWS_LOCK = threading.Lock()
 PREVIEW_CHARS = 140
+
+# Who is typing a question in a group chat, for the line above the others' question box
+# ("Sam is typing"). Kept in memory only, a few seconds at a time; nothing is written down.
+# The page tells it at most every 3 seconds while its person types, and asks every 3.
+TYPING_SECONDS = 6.0
+_TYPING: dict[str, dict[str, float]] = {}            # group -> {username: until}
+_TYPING_READ: dict[tuple[str, str], tuple[float, bool]] = {}   # (group, viewer) -> (until, may read)
+_TYPING_LOCK = threading.Lock()
+
+
+def typing_set(tid: str, username: str, on: bool) -> None:
+    """Mark `username` as typing in group chat `tid` for TYPING_SECONDS, or as done."""
+    now = time.time()
+    with _TYPING_LOCK:
+        room = _TYPING.setdefault(tid, {})
+        if on:
+            room[username] = now + TYPING_SECONDS
+        else:
+            room.pop(username, None)
+        for gid in list(_TYPING):
+            live = {u: t for u, t in _TYPING[gid].items() if t > now}
+            if live:
+                _TYPING[gid] = live
+            else:
+                _TYPING.pop(gid, None)
+
+
+def typing_names(tid: str, entry: dict, viewer: str) -> list[str]:
+    """The names of the group's members other than `viewer` typing in it now."""
+    now = time.time()
+    with _TYPING_LOCK:
+        room = dict(_TYPING.get(tid) or {})
+    members = groups.members(entry)
+    return sorted(display_name(u) for u, t in room.items() if t > now and u != viewer and u in members)
+
+
+def typing_may_read(tid: str, entry: dict, viewer: str) -> bool:
+    """Whether `viewer` may read the group now, worked out at most every 30 seconds (the
+    line is asked for every few seconds; every answer is still checked in full)."""
+    now = time.time()
+    with _TYPING_LOCK:
+        hit = _TYPING_READ.get((tid, viewer))
+    if hit and hit[0] > now:
+        return hit[1]
+    ok = bool(group_standing(entry, viewer)["read"])
+    with _TYPING_LOCK:
+        if len(_TYPING_READ) > 2000:
+            _TYPING_READ.clear()
+        _TYPING_READ[(tid, viewer)] = (now + 30, ok)
+    return ok
 
 
 def group_preview(gid: str, entry: dict, viewer: str, access=None) -> dict | None:
@@ -1626,11 +1702,11 @@ def group_people(entry: dict, viewer: str) -> list[dict]:
     for u, info in sorted(groups.members(entry).items(),
                           key=lambda kv: (groups.ROLES.index(kv[1].get("role", "viewer")), kv[1].get("since") or 0)):
         item = {"username": u, "name": display_name(u), "role": info.get("role"), "you": u == viewer,
-                "since": info.get("since")}
+                "since": info.get("since"), "can_change": groups.may_change(entry, viewer, u)}
         if manage or u == viewer:
             st = group_standing(entry, u)
             item.update(level=st.get("level"), details=st.get("details"), can_read=st["read"],
-                        can_ask=st["ask"], why=st.get("why"))
+                        can_ask=st["ask"], why=st.get("why"), why_code=st.get("code"))
         out.append(item)
     return out
 
@@ -2565,8 +2641,8 @@ class _Threads:
                     "added_by_name": "you" if by == (viewer or owner) else display_name(by),
                     "can_remove": as_owner or by == viewer}
             if as_owner:
-                ok, why = may_continue(t, tid, u, owner_held)
-                item.update(can_continue=ok, identical=ok, why=why)
+                ok, why, code = may_continue_check(t, tid, u, owner_held)
+                item.update(can_continue=ok, identical=ok, why=why, why_code=code)
             else:
                 # others see only whether the owner lets this person continue it, and they can
                 item["can_continue"] = u in writers and may_continue(t, tid, u, owner_held)[0]
@@ -3194,6 +3270,8 @@ def ask_stream(
     shared conversation with more access than its owner is capped the same way, at the
     owner's access (continue_cap)."""
     entry = THREADS.entry(thread) if thread else None
+    if groups.is_group(entry):
+        typing_set(thread, username, False)   # the question is sent: no longer typing it
     if not groups.is_group(entry):
         # A colleague continuing someone's conversation with more access than its owner asks
         # at the owner's access, in their tools and in every check made here: the owner, and
@@ -3363,6 +3441,13 @@ def _ask_stream(
                 # no cost (Claude Code's price list only knows Claude).
                 trace.data["server"] = urlparse(SERVER_URL).netloc or SERVER_URL
             yield "trace_start", trace.head()
+            if group:
+                # the others in the group see the question, and that it is being answered,
+                # at once ("Answering Sam"), not only once the first save comes, 5 seconds in
+                try:
+                    trace.save(_trace_root())
+                except Exception:  # noqa: BLE001
+                    pass
         # In a group chat the model is told so: a refusal for the level or names is the
         # group's, not the asker's own account's, and it should be said that way.
         group_note = ("" if not group else
@@ -3756,6 +3841,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._same_site():
                 return self.send_error(403, "cross-site request refused")
             return self._threads(parse_qs(url.query))
+        if url.path == "/typing":
+            if not self._same_site():
+                return self.send_error(403, "cross-site request refused")
+            return self._typing(parse_qs(url.query))
         if url.path in ("/questions", "/questions/admin.json", "/questions/expected"):
             if not self._same_site():
                 return self.send_error(403, "cross-site request refused")
@@ -4177,7 +4266,8 @@ class Handler(BaseHTTPRequestHandler):
                "people": group_people(entry, who), "share_rule": SHARE_RULE}
         if not stand["read"]:
             out.update(turns=[], withheld=0, read_only=True, can_write=False,
-                       blocked=group_notice(entry, stand))
+                       blocked=group_notice(entry, stand), blocked_code=stand.get("code"),
+                       my_level=stand.get("level"))
             return out
         turns, withheld = gated_turns(entry, tid, who)
         for t in turns:
@@ -4190,6 +4280,31 @@ class Handler(BaseHTTPRequestHandler):
             except groups.GroupError:
                 pass
         return out
+
+    def _typing(self, params) -> None:
+        """GET /typing?thread=: who else is typing a question in a group chat now, for a
+        member who may read it now; an empty list for anyone else, whatever the reason.
+        For that member also whether an answer is being worked out in it, and when its
+        newest turn came ("busy", "last", "turns"): the page asks every 3 seconds and reads
+        the chat again as soon as these change, so a fast answer shows "Answering Sam" too."""
+        who, _allow_su = request_identity(self.headers.get("Cookie"))
+        tid = str((params.get("thread") or [""])[0])
+        entry = THREADS.entry(tid) if tid else None
+        if (not who or not groups.enabled() or not groups.is_group(entry)
+                or who not in groups.members(entry) or not typing_may_read(tid, entry, who)):
+            return self._json({"typing": []})
+        return self._json({"typing": typing_names(tid, entry, who), "busy": bool(THREADS.busy(tid)),
+                           "last": entry.get("last"), "turns": int(entry.get("turns") or 0)})
+
+    def _group_typing(self, tid: str, entry: dict, who: str, body: dict) -> dict:
+        """POST /group/typing {thread, on}: this member is typing a question, or stopped.
+        Only someone who may ask in the group now is ever shown as typing."""
+        on = body.get("on", True) is not False
+        if on and not group_standing(entry, who)["ask"]:
+            typing_set(tid, who, False)
+            return {"ok": False}
+        typing_set(tid, who, on)
+        return {"ok": True}
 
     def _group_post(self, action: str):
         """POST /group/<action>: make a group chat, or change one. Same origin and login checks
@@ -4216,6 +4331,8 @@ class Handler(BaseHTTPRequestHandler):
             superuser = bool((user_info(who, allow_su) or {}).get("superuser")) if action == "delete" else False
             if who not in groups.members(entry) and not (action == "delete" and superuser):
                 return self._json({"error": "No such group chat."})
+            if action == "typing":
+                return self._json(self._group_typing(tid, entry, who, body))
             return self._json(self._group_change(action, tid, entry, who, body, superuser))
         except groups.GroupError as exc:
             return self._json({"error": str(exc)})
@@ -4237,7 +4354,7 @@ class Handler(BaseHTTPRequestHandler):
     def _hypothetical(dataset: str, owner: str, level: str, names: bool) -> dict:
         """A group not made yet, for checking people in the New group chat window."""
         return {"kind": "group", "user": owner, "dataset": dataset,
-                "group": {"level": level, "names": bool(names), "scope": scope_of(dataset, owner)},
+                "group": {"level": level, "names": bool(names) and level != "agg", "scope": scope_of(dataset, owner)},
                 "members": {owner: {"role": "owner"}}}
 
     def _group_check(self, who: str, body: dict) -> dict:
@@ -4259,7 +4376,8 @@ class Handler(BaseHTTPRequestHandler):
             raise groups.GroupError("That is you: you are the group's owner.")
         st = group_standing(self._hypothetical(dataset, who, level, bool(body.get("names"))), account.username)
         return {"username": account.username, "name": display_name(account.username),
-                "level": st.get("level"), "can_read": st["read"], "can_ask": st["ask"], "why": st.get("why")}
+                "level": st.get("level"), "can_read": st["read"], "can_ask": st["ask"], "why": st.get("why"),
+                "why_code": st.get("code")}
 
     def _group_new(self, who: str, body: dict) -> dict:
         """{"dataset", "name", "level", "names", "people": [{"who", "role"}]}: a new group chat,
@@ -4268,7 +4386,8 @@ class Handler(BaseHTTPRequestHandler):
 
         dataset = str(body.get("dataset") or "")
         level = str(body.get("level") or "")
-        names = bool(body.get("names"))
+        # An aggregate answer has no patient rows, so no names: the names right would only keep people out.
+        names = bool(body.get("names")) and level != "agg"
         mine, my_details = access_of(dataset, who)
         if not dataset or mine is None:
             raise groups.GroupError("You have no access on this dataset, so you cannot make a group chat on it.")
@@ -4394,8 +4513,12 @@ class Handler(BaseHTTPRequestHandler):
                 raise groups.GroupError("Only the group's owner can delete it.")
             n = len(groups.members(entry))
             if not body.get("confirm"):
-                return {"confirm": f"Delete this group chat for everyone? {n} {'person loses' if n == 1 else 'people lose'} "
-                                   "it: its questions, answers and traces. This cannot be undone."}
+                if n <= 1:
+                    return {"confirm": "Delete this group chat? Its questions, answers and traces go for good. "
+                                       "This can't be undone."}
+                return {"confirm": "Delete this group chat for everyone? "
+                                   + ("Both of you lose it" if n == 2 else f"All {n} people lose it")
+                                   + ": its questions, answers and traces. This can't be undone."}
             THREADS.group_delete(tid)
             usage.group_event(tid, dataset, who, "deleted", None,
                               "by the owner" if groups.role_of(entry, who) == "owner" else "by a superuser")
@@ -4504,6 +4627,10 @@ class Handler(BaseHTTPRequestHandler):
         entry = THREADS.entry(tid)
         if not role or not entry:
             return self._json({"error": "No such conversation of yours."})
+        if groups.is_group(entry):
+            # A group chat's answers stay in the group: no copies outside it, which would
+            # outlive the group and anyone's removal from it.
+            return self._json({"error": "A group chat cannot be copied. Its answers stay in the group."})
         turns, _withheld = gated_turns(entry, tid, who)
         seed = []
         for t in turns:

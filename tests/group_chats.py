@@ -105,7 +105,7 @@ def err(fn, *a, **k) -> str:
 def rules() -> None:
     cov = W.scope_covers
     g = {"level": "deid", "names": False, "scope": ALL}
-    check("deid person reads and asks in a deid group", G.standing(g, "deid", False, ALL, cov) == {"read": True, "ask": True, "why": None})
+    check("deid person reads and asks in a deid group", G.standing(g, "deid", False, ALL, cov) == {"read": True, "ask": True, "code": None, "why": None})
     check("phi person (capped) reads and asks in a deid group", G.standing(g, "phi", True, ALL, cov)["ask"])
     st = G.standing(g, "agg", False, ALL, cov)
     check("agg person cannot join a deid group, with the reason", not st["read"] and "aggregate" in st["why"], st["why"])
@@ -118,6 +118,16 @@ def rules() -> None:
     check("wider permission groups: read, not ask", st["read"] and not st["ask"], st["why"])
     check("narrower permission groups: cannot join", not G.standing(gs, "deid", False, NARROW, cov)["read"])
     check("identical permission groups: ask", G.standing(gs, "deid", False, dict(ONE), cov)["ask"])
+    codes = {"none": G.standing(g, None, False, None, cov), "level": G.standing(g, "agg", False, ALL, cov),
+             "names": G.standing(gn, "deid", False, ALL, cov), "scope": G.standing(gs, "deid", False, NARROW, cov),
+             "more": G.standing(gs, "deid", False, WIDE, cov)}
+    check("each reason has its code", all(st.get("code") == c for c, st in codes.items()),
+          {c: st.get("code") for c, st in codes.items()})
+    check("may ask: no code", G.standing(gs, "deid", False, dict(ONE), cov)["code"] is None)
+    more = G.you(codes["more"]["why"])
+    check("the reason for reading only says why, to the person it is about",
+          more.startswith("your permission groups let you see") and "your questions would include them" in more
+          and "their" not in more, more)
     ga = {"level": "agg", "names": False, "scope": ALL}
     check("every level can be in an aggregate group", all(G.standing(ga, lv, False, ALL, cov)["ask"] for lv in ("agg", "deid", "phi")))
 
@@ -138,6 +148,21 @@ def rules() -> None:
     check("the owner cannot be removed", "owner cannot be removed" in err(G.remove, e, "ana", "priya"))
     check("an admin removes a member", not err(G.remove, e, "ana", "pat") and "pat" not in e["members"])
     check("a member cannot change roles", "owner and admins" in err(G.set_role, e, "dana", "lee", "member"))
+    # Only the owner changes or removes an admin (user's decision, 17 Dec 2026).
+    check("an admin may make a member an admin", not err(G.set_role, e, "ana", "dana", "admin") and G.role_of(e, "dana") == "admin")
+    check("an admin cannot make another admin a member", "Only the owner can change an admin" in err(G.set_role, e, "ana", "dana", "member")
+          and G.role_of(e, "dana") == "admin")
+    check("an admin cannot remove another admin", "Only the owner can remove an admin" in err(G.remove, e, "ana", "dana")
+          and "dana" in e["members"])
+    check("an admin cannot change their own role", "Only the owner" in err(G.set_role, e, "ana", "ana", "member"))
+    check("nor take themselves off: that is leaving", "Leave the group" in err(G.remove, e, "ana", "ana") and "ana" in e["members"])
+    check("the owner changes an admin's role", not err(G.set_role, e, "priya", "dana", "member") and G.role_of(e, "dana") == "member")
+    check("who may change whom", G.may_change(e, "priya", "ana") and G.may_change(e, "ana", "dana") and G.may_change(e, "ana", "lee")
+          and not G.may_change(e, "ana", "priya") and not G.may_change(e, "ana", "ana") and not G.may_change(e, "dana", "lee")
+          and not G.may_change(e, "priya", "priya") and not G.may_change(e, "priya", "nobody"))
+    G.set_role(e, "priya", "lee", "admin")
+    check("an admin may not change another admin", not G.may_change(e, "ana", "lee") and G.may_change(e, "priya", "lee"))
+    G.set_role(e, "priya", "lee", "viewer")
     check("ownership is not a role to set", "hand over" in err(G.set_role, e, "priya", "dana", "owner"))
     check("only the owner hands over", "Only the owner" in err(G.hand_over, e, "ana", "dana"))
     check("not to a viewer", "viewer cannot own" in err(G.hand_over, e, "priya", "lee"))
@@ -214,11 +239,20 @@ def making() -> str:
     check("checking a person for the window: below the level", not c["can_read"] and "aggregate" in c["why"], c)
     c = H._group_check("priya", {"dataset": DS, "level": "agg", "who": "sam"})
     check("checking a person: at aggregate they may read, but their wider patients stop them asking",
-          c["can_read"] and not c["can_ask"] and "more patients" in c["why"], c)
+          c["can_read"] and not c["can_ask"] and c.get("why_code") == "more" and "would include them" in c["why"], c)
     SCOPES["sam"] = dict(ONE)
     c = H._group_check("priya", {"dataset": DS, "level": "agg", "who": "sam"})
     check("checking a person: fine at aggregate with the same patients", c["can_read"] and c["can_ask"], c)
     SCOPES["sam"] = ALL
+    c = H._group_check("priya", {"dataset": DS, "level": "deid", "who": "sam"})
+    check("checking a person: the reason's code for the window", c.get("why_code") == "level", c)
+    c = H._group_check("priya", {"dataset": DS, "level": "agg", "names": True, "who": "dana"})
+    check("checking a person: names are not asked for at aggregate (no patient rows)", c["can_read"] and c["can_ask"], c)
+    agg = H._group_new("priya", dict(body, level="agg", names=True, people=[{"who": "dana"}]))
+    ae = W.THREADS.entry(agg.get("thread"))
+    check("an aggregate group is made with names off, so nobody is kept out for names",
+          G.is_group(ae) and ae["group"]["names"] is False and G.role_of(ae, "dana") == "member", agg)
+    W.THREADS.group_delete(agg.get("thread"))
     check("checking yourself is refused", "That is you" in err(H._group_check, "priya", {"dataset": DS, "level": "deid", "who": "priya"}))
     check("nobody checks people for a group above their own access", "could make" in err(H._group_check, "sam", {"dataset": DS, "level": "deid", "who": "dana"}))
     check("nor on a dataset they may not open", "could make" in err(H._group_check, "nora", {"dataset": DS, "level": "agg", "who": "dana"}))
@@ -239,6 +273,25 @@ def changing(tid: str) -> None:
     check("making a wider-scope viewer a member is refused", "only read" in err(ch, "role", "priya", username="lee", role="member"))
     check("handing over to someone who cannot ask is refused", "cannot own" in err(ch, "handover", "priya", username="lee"))
     check("an admin cannot remove the owner", "cannot be removed" in err(ch, "remove", "ana", username="priya"))
+    out = ch("role", "ana", username="olga", role="admin")
+    check("an admin makes a member an admin", G.role_of(e(), "olga") == "admin", out)
+    check("then cannot take that admin off", "Only the owner can remove an admin" in err(ch, "remove", "ana", username="olga")
+          and "olga" in e()["members"])
+    check("nor make them a member again", "Only the owner can change an admin" in err(ch, "role", "ana", username="olga", role="member")
+          and G.role_of(e(), "olga") == "admin")
+    ppl = {p["username"]: p for p in H._group_view(tid, "ana")["people"]}
+    check("an admin's panel lets them change members and viewers only",
+          ppl["dana"]["can_change"] and ppl["lee"]["can_change"] and not ppl["olga"]["can_change"]
+          and not ppl["priya"]["can_change"] and not ppl["ana"]["can_change"], {u: p["can_change"] for u, p in ppl.items()})
+    check("and says why someone can only read, as a code", ppl["lee"].get("why_code") == "more", ppl["lee"])
+    ppl = {p["username"]: p for p in H._group_view(tid, "priya")["people"]}
+    check("the owner's panel lets them change everyone but themselves",
+          all(p["can_change"] == (u != "priya") for u, p in ppl.items()), {u: p["can_change"] for u, p in ppl.items()})
+    ppl = {p["username"]: p for p in H._group_view(tid, "dana")["people"]}
+    check("a member's panel changes nobody, and holds no one else's reasons",
+          not any(p["can_change"] for p in ppl.values()) and all("why_code" not in p for u, p in ppl.items() if u != "dana"), ppl)
+    out = ch("role", "priya", username="olga", role="member")
+    check("the owner makes the admin a member again", G.role_of(e(), "olga") == "member", out)
     out = ch("rename", "ana", name="HF cohort")
     check("an admin renames it", e()["title"] == "HF cohort", out)
     check("a member cannot rename it", "owner and admins" in err(ch, "rename", "dana", name="x"))
@@ -251,7 +304,7 @@ def changing(tid: str) -> None:
     check("a member leaves", out.get("left") and "olga" not in e()["members"], out)
     check("an admin cannot delete it", "Only the group's owner" in err(ch, "delete", "ana"))
     out = ch("delete", "priya")
-    check("deleting asks first, and says how many lose it", "4 people lose" in (out.get("confirm") or ""), out)
+    check("deleting asks first, and says how many lose it", "All 4 people lose it" in (out.get("confirm") or ""), out)
     check("nothing deleted yet", G.is_group(e()))
     check("a group cannot be shared as a conversation", W.THREADS.share(tid, "priya", "sam") is None)
     check("nor deleted as one", W.THREADS.forget(tid, "priya") is False and G.is_group(e()))
@@ -309,10 +362,12 @@ def reading(tid: str) -> None:
     v = H._group_view(tid, "lee")
     check("access below the level: a notice, no answers", v.get("blocked") and not v["turns"]
           and "aggregate" in v["blocked"], v.get("blocked"))
+    check("with the reason's code and their level, for the page's words",
+          v.get("blocked_code") == "level" and v.get("my_level") == "agg", v)
     check("and no traces", W.group_trace(t2, "lee") is None)
     check("still in the group", "lee" in W.THREADS.entry(tid)["members"])
     s = W.group_summary(tid, W.THREADS.entry(tid), "lee")
-    check("listed as no access now", not s["can_read"] and not s["can_ask"], s)
+    check("listed as no access now", not s["can_read"] and not s["can_ask"] and s.get("why_code") == "level", s)
     ACCESS["lee"] = ("deid", True)
     check("access back: it opens again", H._group_view(tid, "lee")["turns"])
 
@@ -459,13 +514,26 @@ def continuing() -> None:
         ok, why = W.continue_access(DS, "dana", "ana")
         check("[continue] other permission groups, not (a question cannot be held to another's patients)",
               not ok and "permission groups" in why, why)
+        check("[continue] fewer patients than the owner: code less", W.continue_check(DS, "dana", "ana")[2] == "less")
+        SCOPES["ana"], SCOPES["dana"] = ALL, ONE
+        ok, why, code = W.continue_check(DS, "dana", "ana")
+        check("[continue] more patients than the owner: code more, and why", not ok and code == "more"
+              and "would include them" in why, (why, code))
+        SCOPES["ana"] = {"subjects": ["s2"], "variables": ["category:1"]}
+        check("[continue] some more, some fewer: code different", W.continue_check(DS, "dana", "ana")[2] == "different")
+        SCOPES["dana"] = ALL
+        check("[continue] codes for level, names and no access",
+              [W.continue_check(DS, *x)[2] for x in (("dana", "sam"), ("ana", "dana"), ("dana", "nora"), ("nora", "dana"))]
+              == ["level", "names", "none", "owner_none"])
         SCOPES["ana"] = ALL
+        check("[continue] may: no code", W.continue_check(DS, "dana", "ana") == (True, "", None))
         check("[continue] a colleague with more access is a writer", W.THREADS.role(tid, "ana") == "writer")
         check("[continue] one ticked but with less access is a reader", W.THREADS.role(tid, "sam") == "reader")
         people = {x["username"]: x for x in W.THREADS._people(W.THREADS.entry(tid))}
         check("[continue] the owner's share box says who can continue, and why not",
               people["ana"]["can_continue"] and people["priya"]["can_continue"] and people["dora"]["can_continue"]
-              and not people["sam"]["can_continue"] and "aggregate" in people["sam"]["why"], people)
+              and not people["sam"]["can_continue"] and "aggregate" in people["sam"]["why"]
+              and people["sam"]["why_code"] == "level" and people["ana"]["why_code"] is None, people)
         mine = {x["thread"]: x for x in W.THREADS.shared_with("ana")}
         check("[continue] the colleague's list says their questions there use the owner's access",
               mine[tid]["can_write"] and mine[tid]["capped_to"] == "de-identified, no names", mine.get(tid))
@@ -492,7 +560,8 @@ def continuing() -> None:
                   W.THREADS.role(tid, "ana") == "reader")
             people = {x["username"]: x for x in W.THREADS._people(W.THREADS.entry(tid), tid)}
             check("[continue] and the owner's share box says why",
-                  not people["ana"]["can_continue"] and "higher access level" in people["ana"]["why"], people.get("ana"))
+                  not people["ana"]["can_continue"] and "higher access level" in people["ana"]["why"]
+                  and people["ana"]["why_code"] == "held", people.get("ana"))
             mine = {x["thread"]: x for x in W.THREADS.shared_with("ana")}
             check("[continue] nor does the colleague's own list offer it", not mine[tid]["can_write"], mine.get(tid))
             list(W.ask_stream("q", DS, "ana", False, tid))
@@ -651,7 +720,7 @@ def sharing_on() -> None:
         check("[share on] and is named as who added them", r["olga"]["added_by"] == "lee" and r["olga"]["added_by_name"] == "you")
         check("[share on] they may take off whom they added, not themselves or the owner's", r["olga"]["can_remove"]
               and not r["lee"]["can_remove"])
-        check("[share on] the owner's reasons stay the owner's", all("why" not in x for x in r.values()), r)
+        check("[share on] the owner's reasons stay the owner's", all("why" not in x and "why_code" not in x for x in r.values()), r)
         check("[share on] the shared person is a reader", W.THREADS.role(tid, "olga") == "reader")
         e = W.THREADS.entry(tid)
         check("[share on] the owner sees who added whom", ppl(W.THREADS._people(e, tid))["olga"]["added_by_name"] == "Lee")
@@ -717,7 +786,7 @@ def sharing_on() -> None:
         check("[share on] /share by someone it is not shared with: refused", out.get("error") == "No such conversation of yours.", out)
         v = as_user("lee", H._threads, {"thread": [tid]})
         check("[share on] a reader's view lists who has it and may share", v.get("can_share") and
-              "olga" in ppl(v.get("shared_with") or []) and all("why" not in x for x in v["shared_with"]), v)
+              "olga" in ppl(v.get("shared_with") or []) and all("why" not in x and "why_code" not in x for x in v["shared_with"]), v)
         s = next((x for x in as_user("olga", H._threads, {"dataset": [DS]}).get("shared") or [] if x["thread"] == tid), None)
         check("[share on] the sidebar says a shared conversation can be shared on", s and s.get("can_share"), s)
         gv = as_user("dana", H._threads, {"thread": [tid]})
@@ -726,6 +795,115 @@ def sharing_on() -> None:
         W.THREADS._data.pop(tid, None)
         ACCESS.clear()
         ACCESS.update(saved)
+
+
+def typing_line() -> None:
+    """Who is typing in a group chat ("Sam is typing"): members who may ask are marked, members
+    who may read see the names, nobody else sees anything; a mark goes after a few seconds
+    without word, when its person stops, sends, or loses the right to ask, or leaves."""
+    SCOPES["priya"] = SCOPES["dana"] = SCOPES["ana"] = dict(ONE)
+    SCOPES["lee"] = WIDE
+    ACCESS.update(priya=("deid", True), dana=("deid", False), ana=("deid", True), lee=("deid", True))
+    out = H._group_new("priya", {"dataset": DS, "name": "Typing check", "level": "deid", "names": False,
+                                 "people": [{"who": "dana"}, {"who": "ana", "role": "admin"}, {"who": "lee"}]})
+    gid = out.get("thread")
+    check("typing: a group to try it in", bool(gid), out)
+    e = lambda: W.THREADS.entry(gid)  # noqa: E731
+
+    def tell(user, on=True):
+        BODY[0] = {"thread": gid, "on": on}
+        return as_user(user, H._group_post, "typing")
+
+    def seen(user, thread=None):
+        W._TYPING_READ.clear()   # the 30-second read check, worked out afresh each time here
+        return as_user(user, H._typing, {"thread": [thread or gid]}).get("typing")
+
+    check("typing: lee joins as a viewer (wider permission groups)", G.role_of(e(), "lee") == "viewer", G.role_of(e(), "lee"))
+    r = tell("dana")
+    check("typing: a member who may ask is marked as typing", r == {"ok": True}, r)
+    check("typing: the others see her name", seen("priya") == ["Dana"] and seen("ana") == ["Dana"], (seen("priya"), seen("ana")))
+    check("typing: a viewer may read the group, so sees it too", seen("lee") == ["Dana"], seen("lee"))
+    check("typing: never one's own name", seen("dana") == [], seen("dana"))
+    r = tell("lee")
+    check("typing: a viewer is never shown as typing", r == {"ok": False} and seen("priya") == ["Dana"], (r, seen("priya")))
+    r = tell("olga")
+    check("typing: someone outside the group: refused, as any group change", r.get("error") == "No such group chat.", r)
+    check("typing: people outside the group see nobody typing", seen("olga") == [] and seen("sam") == [], (seen("olga"), seen("sam")))
+    check("typing: no thread, or a thread that is no group: nothing",
+          seen("priya", thread="nope") == [] and as_user("priya", H._typing, {}).get("typing") == [])
+    def busy(user):
+        W._TYPING_READ.clear()
+        return as_user(user, H._typing, {"thread": [gid]}).get("busy")
+
+    W.THREADS.claim(gid, "dana")
+    try:
+        check("typing: members are told an answer is being worked out", busy("priya") is True and busy("lee") is True,
+              (busy("priya"), busy("lee")))
+        check("typing: people outside the group are not", busy("olga") is None and busy("sam") is None)
+    finally:
+        W.THREADS.claim(gid, None)
+    check("typing: and when it ends", busy("priya") is False)
+    tell("ana")
+    check("typing: two at once, by name", seen("priya") == ["Ana", "Dana"], seen("priya"))
+    tell("ana", on=False)
+    check("typing: stopping takes the name away at once", seen("priya") == ["Dana"], seen("priya"))
+
+    def fake(question, dataset, username, allow_superuser, thread=None, model=None, source="live", group=None,
+             shared=None):
+        yield "answer", "ok"
+
+    real_ask = W._ask_stream
+    W._ask_stream = fake
+    try:
+        r = list(W.ask_stream("q", DS, "dana", False, gid))
+    finally:
+        W._ask_stream = real_ask
+    check("typing: sending the question ends it", r == [("answer", "ok")] and seen("priya") == [], (r, seen("priya")))
+
+    real_secs = W.TYPING_SECONDS
+    W.TYPING_SECONDS = 0.2
+    try:
+        tell("dana")
+        before = seen("priya")
+        time.sleep(0.35)
+        after = seen("priya")
+    finally:
+        W.TYPING_SECONDS = real_secs
+    check("typing: gone after a few seconds without word", before == ["Dana"] and after == [], (before, after))
+
+    tell("dana")
+    was = ACCESS["priya"]
+    ACCESS["priya"] = (None, False)
+    try:
+        check("typing: a member with no access now sees nobody typing", seen("priya") == [], seen("priya"))
+    finally:
+        ACCESS["priya"] = was
+    ACCESS["dana"] = ("agg", False)
+    try:
+        r = tell("dana")
+    finally:
+        ACCESS["dana"] = ("deid", False)
+    check("typing: a member whose access fell below the group's level: not marked, and the mark goes",
+          r == {"ok": False} and seen("priya") == [], (r, seen("priya")))
+    tell("dana")
+    H._group_change("remove", gid, e(), "priya", {"thread": gid, "username": "dana"}, False)
+    check("typing: someone removed from the group drops out at once", seen("priya") == [], seen("priya"))
+    H._origin_ok = lambda: False
+    try:
+        r = tell("ana")
+    finally:
+        H._origin_ok = lambda: True
+    check("typing: a request from another site: refused", "untrusted origin" in (r.get("error") or ""), r)
+    check("typing: nothing written down", not any("typing" in p.name.lower() for p in Path(STATE).rglob("*")))
+    # no copies of a group chat: its answers stay in the group, for every role
+    before = len([t for t in W.THREADS.all_groups()]), sum(1 for _ in W.THREADS._data)
+    BODY[0] = {"thread": gid}
+    for user in ("priya", "ana", "lee"):
+        r = as_user(user, H._clone)
+        check(f"no Clone of a group chat ({user})", "cannot be copied" in (r.get("error") or ""), r)
+    check("and nothing was copied", sum(1 for _ in W.THREADS._data) == before[1])
+    H._group_change("delete", gid, e(), "priya", {"thread": gid, "confirm": True}, False)
+    check("typing: a deleted group: nobody typing", seen("ana", thread=gid) == [])
 
 
 def main() -> int:
@@ -740,6 +918,7 @@ def main() -> int:
     ownership(tid)
     ledger(tid)
     deleting(tid)
+    typing_line()
     print()
     print("ALL PASS" if not fails else f"{len(fails)} FAILED: " + "; ".join(fails))
     return 1 if fails else 0

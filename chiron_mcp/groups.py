@@ -96,33 +96,41 @@ def standing(group: dict, level: str | None, details: bool, scope: dict | None, 
     the deployment's ceiling applied, and their permission-group scope) may read the group
     and may ask in it. `covers(viewer_scope, group_scope, rule)` is webapp.scope_covers.
 
-    {"read": bool, "ask": bool, "why": reason they may not read, or may read but not ask}"""
+    {"read": bool, "ask": bool, "why": reason they may not read, or may read but not ask,
+     "code": the same reason as a word the page words for itself: "none" (no access on the
+     dataset), "level", "names", "scope" (their permission groups miss some of the group's
+     patients or variables), "more" (they allow more, so reading only); None when they may ask}"""
     name_needed = bool(group.get("names"))
     if level is None:
-        return {"read": False, "ask": False,
+        return {"read": False, "ask": False, "code": "none",
                 "why": "they have no access on this dataset yet"}
     if _rank(level) < _rank(group.get("level")):
-        return {"read": False, "ask": False,
+        return {"read": False, "ask": False, "code": "level",
                 "why": f"their access is {words(level)}, and this group is {words(group.get('level'))}"}
     if name_needed and not details:
-        return {"read": False, "ask": False,
+        return {"read": False, "ask": False, "code": "names",
                 "why": "this group shows names, and they may not see names on this dataset"}
     gscope = group.get("scope")
     if not covers(scope, gscope, "at_least"):
-        return {"read": False, "ask": False,
+        return {"read": False, "ask": False, "code": "scope",
                 "why": "their permission groups do not include all of this group's patients and variables"}
     if not covers(scope, gscope, "identical"):
-        return {"read": True, "ask": False,
-                "why": "their permission groups allow more patients or variables than this group's, "
-                       "so they can read it but not ask in it"}
-    return {"read": True, "ask": True, "why": None}
+        # A question searches every patient and variable its asker's permission groups
+        # allow, and everyone in the group reads the answer.
+        return {"read": True, "ask": False, "code": "more",
+                "why": "their permission groups let them see patients or variables the others here can't, "
+                       "and their questions would include them"}
+    return {"read": True, "ask": True, "code": None, "why": None}
 
 
 def you(why: str | None) -> str:
     """A reason from `standing`, said to the person it is about."""
     out = str(why or "")
     for a, b in (("they have no access", "you have no access"), ("their access is", "your access is"),
-                 ("they may not see names", "you may not see names"), ("their permission groups", "your permission groups"),
+                 ("they may not see names", "you may not see names"),
+                 ("their permission groups let them see", "your permission groups let you see"),
+                 ("their questions would include them", "your questions would include them"),
+                 ("their permission groups", "your permission groups"),
                  ("so they can read it", "so you can read it")):
         out = out.replace(a, b)
     return out
@@ -179,6 +187,16 @@ def _manager(entry: dict, actor: str) -> str:
     return r
 
 
+def may_change(entry: dict, actor: str, username: str) -> bool:
+    """Whether `actor` may change `username`'s role or take them off: the owner anyone but
+    themselves, an admin the members and viewers (an admin is the owner's to change, so two
+    admins never take each other off)."""
+    mine, theirs = role_of(entry, actor), role_of(entry, username)
+    if theirs is None or theirs == "owner" or username == actor:
+        return False
+    return mine == "owner" or (mine == "admin" and theirs in ("member", "viewer"))
+
+
 def add(entry: dict, actor: str, username: str, role: str, now: float | None = None) -> None:
     """Add a person; the caller has checked they qualify (and may ask, for a role that asks)."""
     _manager(entry, actor)
@@ -194,12 +212,16 @@ def add(entry: dict, actor: str, username: str, role: str, now: float | None = N
 
 
 def remove(entry: dict, actor: str, username: str) -> None:
-    _manager(entry, actor)
+    mine = _manager(entry, actor)
     r = role_of(entry, username)
     if r is None:
         raise GroupError("They are not in this group chat.")
     if r == "owner":
         raise GroupError("The owner cannot be removed. They can hand over ownership first.")
+    if username == actor:
+        raise GroupError("To leave the group, use Leave the group.")
+    if r == "admin" and mine != "owner":
+        raise GroupError("Only the owner can remove an admin.")
     entry["members"].pop(username, None)
 
 
@@ -208,11 +230,14 @@ def set_role(entry: dict, actor: str, username: str, role: str) -> None:
     _manager(entry, actor)
     if role not in ("admin", "member", "viewer"):
         raise GroupError("A role is admin, member or viewer. To make someone the owner, hand over ownership.")
+    mine = role_of(entry, actor)
     r = role_of(entry, username)
     if r is None:
         raise GroupError("They are not in this group chat.")
     if r == "owner":
         raise GroupError("The owner's role does not change. They can hand over ownership.")
+    if r == "admin" and mine != "owner":
+        raise GroupError("Only the owner can change an admin's role.")
     entry["members"][username]["role"] = role
 
 
