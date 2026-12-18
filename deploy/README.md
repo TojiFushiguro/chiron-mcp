@@ -299,10 +299,14 @@ and run `docker compose up -d ask`: the page stops offering it at once, and
   `ASK_CODE_AT_ONCE` and `ASK_CODE_FREE_MB` in `.env` change these. On a machine with 4 GB,
   `ASK_CODE_MEMORY=512m` leaves more room for answers; count about 300 MB for each answer
   in progress.
-- **The data on its way to a box.** A table has at most 300,000 rows (`ASK_CODE_ROWS`) and
-  takes about 1.1 MB of memory for each 1,000 rows while it is made. One answer makes its
-  tables at a time, and only while the machine has 600 MB free (`ASK_CODE_BUILD_MB`);
-  otherwise the run waits up to a minute, then says that the server is short of memory.
+- **The data on its way to a box.** A table has at most 1,000,000 rows (`ASK_CODE_ROWS`),
+  and all the tables of a run 80 MB. A table is read from the database and written a part
+  at a time, so making it takes little memory (about 90 MB for 350,000 rows). A table
+  with more rows than the limit ends with a whole patient, and the answer is told how
+  many patients it holds. One answer makes its tables at a time, and only while 300 MB is
+  free (`ASK_CODE_BUILD_MB`): on the machine, and under the Ask container's own memory
+  limit if you gave it one. Otherwise the run waits up to a minute, then says that the
+  server is short of memory.
   The runner itself is held to 768 MB (`ASK_CODE_RUNNER_MEMORY`).
 - **What a run may keep.** The files code makes are kept beside the answer: at most 12
   files of 12 MB from one run, 64 MB from one answer, and 512 MB across one person's

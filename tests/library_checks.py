@@ -15,6 +15,7 @@ import os
 import secrets
 import sys
 import tempfile
+import threading
 import time
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
@@ -39,12 +40,15 @@ def check(label: str, cond, detail="") -> None:
 DS = "synthea-small"
 NEXT: list[tuple] = []     # what the stand-in answers next: (answer or None, error or None)
 CALLS: list[dict] = []
+ANSWERS = threading.Event()  # set: the stand-in answers at once. Cleared: its answer waits
+ANSWERS.set()
 
 
 def stand_in(question, dataset, username, allow_superuser, thread=None, model=None, source="live"):
     """Answers like ask_stream does: a new conversation, a trace, the answer or an error,
     and the conversation registered (as a check when it is one)."""
     answer, error = NEXT.pop(0)
+    ANSWERS.wait(20)
     tid = "check-test-" + secrets.token_hex(6)
     CALLS.append({"q": question, "dataset": dataset, "user": username, "thread": thread,
                   "source": source, "tid": tid})
@@ -116,11 +120,16 @@ check("which stays in their own list", own in {x["thread"] for x in W.THREADS.mi
 W._forget_check(own)
 check("and _forget_check refuses it too", W.THREADS.entry(own) is not None)
 
-# the queue: once, then the worker runs it
+# the queue: once, then the worker runs it. The worker's answer is held back until both
+# requests are in: a check that had already finished could rightly be queued again, and on a
+# slow machine the worker can finish between two requests sent one after the other.
 NEXT.append(("**27** patients have asthma.", None))
+ANSWERS.clear()
 n1 = W.CHECKS.submit([mine["id"]], "admin", True)
 n2 = W.CHECKS.submit([mine["id"]], "admin", True)
-check("a check waits in the queue once", n1 == 1 and n2 == 0, (n1, n2))
+state = L.get(mine["id"])["check_state"]
+ANSWERS.set()
+check("a check waits in the queue once", n1 == 1 and n2 == 0 and state, (n1, n2, state))
 deadline = time.time() + 10
 while time.time() < deadline and L.get(mine["id"])["check_state"]:
     time.sleep(0.05)

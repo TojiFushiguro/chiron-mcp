@@ -82,9 +82,17 @@ only to an account that sees patient rows (never aggregate-only), and only to th
   dictionary marks as PHI (a birth date, a city). `age` and `died` are worked out for each
   patient instead, at the account's own view of the dates.
 - Each patient is a number of the run's own (1 to N), never an id.
+- A name or coded value recorded in several spellings ("Asthma", "ASTHMA", the cut-off
+  "Asthm"; "F" and "f") comes in one, the most common: the groups Ask's own counts use, so a
+  figure worked out in code agrees with a count. The reply lists what was merged. A table
+  asked for with `"as_recorded": true` keeps the recorded spellings.
+- What the code is told about a table counts the rows with no value in a column (a patient
+  with no recorded gender), which would otherwise fall out of a comparison without a word.
 - Tables and text files the code makes keep at most 500 rows (Ask's records limit).
-- A table given to code has at most 300,000 rows; one answer builds its tables at a time,
-  and only while the server has memory to spare.
+- A table given to code has at most 1,000,000 rows, and a run's tables 80 MB together. A
+  table with more rows ends with a whole patient: it holds every row of the patients in
+  it, and the answer is told how many patients that is. One answer builds its tables at a
+  time, a part at a time, and only while the server has memory to spare.
 
 ## What is kept
 

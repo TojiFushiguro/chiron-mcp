@@ -2550,6 +2550,7 @@ def _stats(ident, S, cd, show: dict) -> dict:
 # --- a patient's records, one row each (values over time, timelines) -----------------------------
 RECORD_LIMIT, RECORD_MAX = 200, 500            # rows returned by default, and at most
 RECORD_PATIENTS, RECORD_PATIENTS_PER = 100, 500  # patients a records call may span (plain; latest/earliest)
+STREAM_ROWS = 20_000                           # rows the code tool is handed at a time
 RECORDS_HELP = (
     "show={'records': {'of': {'lab': 'Diastolic Blood Pressure'}}} gives that lab's results of the "
     "patients in `where`, one row per result with its date, value and units; 'of' is a kind of record "
@@ -2560,7 +2561,7 @@ RECORDS_HELP = (
 
 
 def _records(ident, S, cd, show: dict, count: int, notes: list, caps: tuple | None = None,
-             keys: bool = False) -> dict:
+             keys: bool = False, sink=None) -> dict:
     """One row per record of one kind, for the cohort's patients, every column paired as
     recorded: a lab's date and value, a visit's start, stop and type, a diagnosis and its
     dates. For values over time, timelines, latest and first results.
@@ -2581,7 +2582,14 @@ def _records(ident, S, cd, show: dict, count: int, notes: list, caps: tuple | No
     The code tool (coderun.py) reads its tables through here too, with its own `caps`
     (patients, patients with latest/earliest, rows) and `keys`: each row then starts with
     the patient's internal row id, which the tool swaps for a number of its own, instead of
-    the shown patient column."""
+    the shown patient column, and the result names the variable behind each column
+    ("vars"), which the tool needs to give every name in one spelling.
+
+    With `sink` (the code tool again) the rows are not returned: they are read from the
+    database STREAM_ROWS at a time and handed to sink(columns, vars, rows) as they come, so
+    a table of a million rows takes the memory of one part. A table with more rows than
+    the limit then ends with a whole patient: the patient the limit falls in, and those
+    after, are left out ("returned" is the rows handed on, "truncated" says so)."""
     from sqlalchemy import distinct, func, select
 
     from chiron import models
@@ -2727,12 +2735,9 @@ def _records(ident, S, cd, show: dict, count: int, notes: list, caps: tuple | No
                     rec.c._id]
     paged = stmt.order_by(*order_by).limit(limit)
     engine = get_sql_alchemy_db_engine(cu.dataset)
-    with engine.connect() as conn:
-        total, patients, distinct_records = conn.execute(count_stmt).one()
-        rows = conn.execute(paged).fetchall()
     kinds = [None] * (skip + 1) + [v.kind for v in fields] + (["number"] if want_age else [])
-    out_rows = []
-    for r in rows:
+
+    def shown(r) -> list:
         row = [r[0]] if keys else []
         for i, v in enumerate(list(r)):
             if i < skip or (keys and i == skip):
@@ -2742,17 +2747,51 @@ def _records(ident, S, cd, show: dict, count: int, notes: list, caps: tuple | No
             if isinstance(val, float) and val.is_integer() and kinds[i] in ("date", "year"):
                 val = int(val)  # a date shown as its year (a PHI date for a de-identified account)
             row.append(val)
-        out_rows.append(row)
+        return row
+
+    returned = 0
+    with engine.connect() as conn:
+        total, patients, distinct_records = conn.execute(count_stmt).one()
+        if sink is None:
+            rows = conn.execute(paged).fetchall()
+        else:
+            # The code tool's tables run to hundreds of thousands of rows, and a row held here
+            # takes about a kilobyte. They are read with a cursor on the database's side and
+            # handed on a part at a time, so a table's memory does not grow with its length.
+            rows = []
+            if int(total) > limit:
+                # More rows than a table may have. Cut in the middle of a patient it would give
+                # wrong figures for that patient without a sign, so it ends with the last
+                # patient whose rows all fit: the patient the first row past the limit belongs
+                # to, and every patient after, are left out.
+                past = conn.execute(stmt.order_by(*order_by).offset(limit).limit(1)).first()
+                if past is not None:    # (None: the data changed under us; the plain limit stands)
+                    patient = sel._patient if sel is not None else subject.c._id
+                    paged = stmt.where(patient < past[0]).order_by(*order_by).limit(limit)
+            head, behind = ["patient"] + labels, [None] + list(fields) + ([None] if want_age else [])
+            # Every row of the cursor is read, so it is planned like a plain query: left alone,
+            # the database plans a cursor for a quick first row (a tenth of the rows), which
+            # made a lab's table four times slower.
+            conn.exec_driver_sql("set local cursor_tuple_fraction = 1.0")
+            stream = conn.execute(paged, execution_options={"stream_results": True, "max_row_buffer": STREAM_ROWS})
+            for part in stream.partitions(STREAM_ROWS):
+                returned += len(part)
+                sink(head, behind, [shown(r) for r in part])
+    out_rows = [shown(r) for r in rows]
+    if sink is None:
+        returned = len(out_rows)
     result = {
         "of": kind, "columns": ["patient"] + labels, "rows": out_rows,
-        "total": int(total), "returned": len(out_rows), "truncated": int(total) > len(out_rows),
+        "total": int(total), "returned": returned, "truncated": int(total) > returned,
         "patients": int(patients), "patients_in_group": count, "available_fields": available,
         "ordered": ("by patient, then " + ("newest" if newest else "oldest") + " first") if date_col is not None else "by patient",
     }
+    if keys:
+        result["vars"] = [None] + list(fields) + ([None] if want_age else [])
     if per:
         result["per_patient"] = f"{per[0]} {per[1]}"
     if result["truncated"]:
-        notes.append(f"Only the first {len(out_rows)} of {int(total):,} rows ({kind}) are here, ordered {result['ordered']}. "
+        notes.append(f"Only the first {returned} of {int(total):,} rows ({kind}) are here, ordered {result['ordered']}. "
                      "Say so in the answer's first sentence, with both figures; to see the rest, narrow the "
                      "group or the records (a lab's name, a date range), or ask for latest/earliest N per patient.")
     if int(patients) < count:
@@ -2891,7 +2930,8 @@ def code_patients(ident, S, ids: list, asked, limit: int) -> dict:
         out_rows.append(row)
     labels = [_record_label(v) for v in fields] + derived
     result = {"of": "patients", "columns": ["patient"] + labels, "rows": out_rows,
-              "total": len(out_rows) + (1 if truncated else 0), "truncated": truncated}
+              "total": len(out_rows) + (1 if truncated else 0), "truncated": truncated,
+              "vars": [None] + list(fields) + [None] * len(derived)}
     notes = []
     if years:
         notes.append("given as years only for this account (as in Chiron): " + ", ".join(labels[i - 1] for i in sorted(years)))

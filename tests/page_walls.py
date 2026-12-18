@@ -447,6 +447,14 @@ try:
 
     R = fresh.THREADS
     check("[load] the most answers one person may have being written at once is set", 0 < fresh.MAX_AT_ONCE <= 8, fresh.MAX_AT_ONCE)
+    words = getattr(fresh, "one_person_full", None)
+    if words is None:   # (the suite laid over an older version: its limit works, its words are off by a letter)
+        print("NOTE  [load] this version tells a person at a limit of one 'You already have 1 answers being written'")
+    else:
+        check("[load] a person at their limit is told so in plain words, also where the limit is one (a small server)",
+              words(1).startswith("You already have an answer being written. Wait for it")
+              and words(3).startswith("You already have 3 answers being written. Wait for one of them")
+              and "1 answers" not in words(1), words(1))
     if not hasattr(fresh, "MAX_TOTAL"):
         check("[load] there is a limit on answers across everyone together", False, "this code has none")
     else:

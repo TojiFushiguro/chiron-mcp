@@ -287,11 +287,16 @@ def part_reach() -> None:
           socks and all(m in ("coderun", "runner") and "socket.AF_UNIX" in text for m, text in socks), socks)
     used = {n.attr for n in ast.walk(TREE["coderun"])
             if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "runner"}
-    check("[reach] the code tool takes two things from the runner, its address and its reading of the machine's free memory "
-          "(it never starts a box itself)", used == {"default_socket", "free_mb"}, sorted(used))
-    free = functions("runner").get("free_mb", "")
-    check("[reach] that reading only reads: one file of the machine's own, nothing written, no program started",
-          "/proc/meminfo" in free and not FILE_WRITE.search(free) and not WAYS_OUT.search(free) and "socket" not in free, free[:200])
+    # (the reading is room_mb, which also reads the container's own limit; free_mb in versions before it)
+    check("[reach] the code tool takes two things from the runner, its address and its reading of the memory that is free "
+          "(it never starts a box itself)", used in ({"default_socket", "room_mb"}, {"default_socket", "free_mb"}), sorted(used))
+    readers = [name for name in ("room_mb", "free_mb", "container_left_mb") if name in functions("runner")]
+    free = "\n".join(functions("runner")[name] for name in readers)
+    check("[reach] that reading only reads: files of the machine's own (its memory, and this container's own limit where the "
+          "version reads it), nothing written, no program started",
+          "/proc/meminfo" in free and ("room_mb" not in readers or ("/sys/fs/cgroup" in free and "free_mb(), container_left_mb()" in free))
+          and (used - {"default_socket"}) <= set(readers)
+          and not FILE_WRITE.search(free) and not WAYS_OUT.search(free) and "socket" not in free, (readers, free[:160]))
     asked = [n for n in ast.walk(TREE["server"]) if isinstance(n, ast.Call)
              and getattr(n.func, "attr", getattr(n.func, "id", "")) in ("eval", "exec", "compile", "__import__")]
     check("[reach] no tool turns text into code on the Ask server", not asked, [n.lineno for n in asked])

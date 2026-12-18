@@ -660,11 +660,12 @@ def part1_keep() -> None:
         from chiron_mcp import runner as R
 
         lock = home / "build.lock"
-        was = (os.environ.get("CHIRON_MCP_CODE_LOCK"), C.BUILD_WAIT, C.BUILD_MB, R.free_mb)
+        was = (os.environ.get("CHIRON_MCP_CODE_LOCK"), C.BUILD_WAIT, C.BUILD_MB, R.free_mb, R.container_left_mb)
         holder = None
         try:
             os.environ.pop("CHIRON_MCP_CODE_LOCK", None)
             R.free_mb = lambda: None
+            R.container_left_mb = lambda *a: None      # (its own checks are below)
             t0 = time.time()
             with C._building():
                 pass
@@ -711,18 +712,73 @@ def part1_keep() -> None:
             with C._building():
                 pass
             check("[build] with memory to spare tables are built at once; BUILD_MB 0 never waits for memory", time.time() - t0 < 1)
+            # a container with a limit of its own: the machine has plenty, the container does not
+            R.free_mb, R.container_left_mb, C.BUILD_MB = (lambda: 4000), (lambda *a: 120), 300
+            t0 = time.time()
+            try:
+                with C._building():
+                    said = "built"
+            except C.AccessError as exc:
+                said = str(exc)
+            check("[build] a container near its own memory limit on a machine with plenty: the run waits, then is refused the same way",
+                  "short of memory" in said and 0.5 <= time.time() - t0 < 4, (said, round(time.time() - t0, 1)))
+            R.container_left_mb = lambda *a: 900
+            t0 = time.time()
+            with C._building():
+                pass
+            check("[build] and builds at once when the container has the room too", time.time() - t0 < 1)
         except C.AccessError as exc:
             check("[build] the turn to build is given back after a refusal", False, str(exc))
         finally:
             if holder is not None:
                 holder.kill()
-            R.free_mb, C.BUILD_MB, C.BUILD_WAIT = was[3], was[2], was[1]
+            R.free_mb, C.BUILD_MB, C.BUILD_WAIT, R.container_left_mb = was[3], was[2], was[1], was[4]
             if was[0] is None:
                 os.environ.pop("CHIRON_MCP_CODE_LOCK", None)
             else:
                 os.environ["CHIRON_MCP_CODE_LOCK"] = was[0]
-        check("[build] the most rows of one table is a setting (300,000 unless set, never under 1,000)",
-              C._setting("CHIRON_MCP_CODE_ROWS", 300_000, 1_000) == C.DATA_ROWS and C._setting("NO_SUCH_SETTING_X", 300_000, 1_000) == 300_000)
+        check("[build] the most rows of one table is a setting (1,000,000 unless set, never under 1,000)",
+              C._setting("CHIRON_MCP_CODE_ROWS", 1_000_000, 1_000) == C.DATA_ROWS and C._setting("NO_SUCH_SETTING_X", 1_000_000, 1_000) == 1_000_000
+              and C._setting("NO_SUCH_SETTING_X", 5, 1_000) == 1_000)
+        check("[build] the memory that must be free before tables are built is a setting (300 MB unless set)",
+              C._setting("CHIRON_MCP_CODE_BUILD_MB", 300) == C.BUILD_MB)
+        # this container's own limit, read from its control group
+        mb = 1024 * 1024
+        groups = Path(tempfile.mkdtemp(prefix="code-tool-cgroup-"))
+
+        def cgroup(name: str, files: dict) -> Path:
+            base = groups / name
+            for rel, text in files.items():
+                (base / rel).parent.mkdir(parents=True, exist_ok=True)
+                (base / rel).write_text(text)
+            base.mkdir(parents=True, exist_ok=True)
+            return base
+
+        new = cgroup("v2", {"memory.max": f"{1200 * mb}\n", "memory.current": f"{700 * mb}\n",
+                            "memory.stat": f"anon {500 * mb}\ninactive_file {150 * mb}\nactive_file 9\n"})
+        old_way = cgroup("v1", {"memory/memory.limit_in_bytes": f"{1200 * mb}\n", "memory/memory.usage_in_bytes": f"{900 * mb}\n",
+                                "memory/memory.stat": f"cache 5\ntotal_inactive_file {100 * mb}\n"})
+        check("[build] what is left under a container's own memory limit: the limit less what is in use, the file cache it can give back not counted",
+              R.container_left_mb(new) == 650 and R.container_left_mb(old_way) == 400, (R.container_left_mb(new), R.container_left_mb(old_way)))
+        check("[build] no limit of its own (\"max\", the number that stands for none, no such files, or not numbers): none is assumed",
+              R.container_left_mb(cgroup("free2", {"memory.max": "max\n", "memory.current": "5\n"})) is None
+              and R.container_left_mb(cgroup("free1", {"memory/memory.limit_in_bytes": "9223372036854771712\n",
+                                                       "memory/memory.usage_in_bytes": "5\n"})) is None
+              and R.container_left_mb(cgroup("none", {})) is None and R.container_left_mb(groups / "missing") is None
+              and R.container_left_mb(cgroup("odd", {"memory.max": "lots\n", "memory.current": "-3\n"})) is None)
+        check("[build] a container over its limit has nothing left, never less than nothing",
+              R.container_left_mb(cgroup("over", {"memory.max": f"{100 * mb}\n", "memory.current": f"{130 * mb}\n"})) == 0)
+        keep = (R.free_mb, R.container_left_mb)
+        try:
+            said = []
+            for free, left in ((2000, 450), (300, 900), (None, 450), (2000, None), (None, None)):
+                R.free_mb, R.container_left_mb = (lambda free=free: free), (lambda *a, left=left: left)
+                said.append(R.room_mb())
+        finally:
+            R.free_mb, R.container_left_mb = keep
+        check("[build] the room for a build is the smaller of the machine's free memory and the container's own, whichever can be read",
+              said == [450, 300, 450, 2000, None], said)
+        shutil.rmtree(groups, ignore_errors=True)
         check("[keep] a kept file's name must end where it ends (no line break after it)",
               not C.FILE_NAME.match("plot.png\n") and not C.STORED.match("r1-plot.png\n") and C.STORED.match("r1-plot.png")
               and C.FILE_NAME.match("plot.png"))
@@ -1246,6 +1302,229 @@ def part1_room() -> None:
         shutil.rmtree(tmp, ignore_errors=True)
 
 
+def part1_names() -> None:
+    """One spelling for every name and coded value in the tables code is handed
+    (coderun._one_spelling), with stand-ins for the variables and their groups."""
+    print("\n# Part 1, one spelling for a name")
+    from chiron_mcp import coderun as C
+
+    class V:
+        def __init__(self, kind, groups=(), fails=False, identifies=False):
+            self.kind, self.groups, self.fails, self.identifies = kind, list(groups), fails, identifies
+
+    asked: list = []
+
+    class Q:  # stands in for query: a variable's values over the whole dataset, spellings merged
+        @staticmethod
+        def _identifying(var):
+            return var.identifies
+
+        @staticmethod
+        def _groups(ident, var):
+            asked.append(var)
+            if var.fails:
+                raise RuntimeError("the lookup failed")
+            return var.groups, {}
+
+    EH = "Essential hypertension"
+    name = V("text", [{"label": EH, "values": [EH, "essential hypertension", "Essential hypertensio"], "approx": 2139},
+                      {"label": "Asthma", "values": ["Asthma", "ASTHMA", "Asthm"], "approx": 841},
+                      {"label": "Prediabetes", "values": ["Prediabetes"], "approx": 300}])
+    sex = V("category", [{"label": "F", "values": ["F", "f"], "approx": 5000}, {"label": "M", "values": ["M"], "approx": 4990}])
+    when, number = V("date"), V("number")
+
+    def table() -> dict:
+        return {"columns": ["patient", "condition", "gender", "start", "value"], "vars": [None, name, sex, when, number],
+                "rows": [[11, EH, "F", "2001-01-01", 1.5], [12, "essential hypertension", "f", "2002-02-02", 2],
+                         [13, "Essential hypertensio", "M", None, None], [14, "ASTHMA", "f", "2003", 3],
+                         [15, "Prediabetes", None, "2004", 4], [16, None, "F", "2005", 5],
+                         [17, "Essential hypertensio", "F", "2006", 6]]}
+
+    def col(t: dict, i: int) -> list:
+        return [r[i] for r in t["rows"]]
+
+    got = table()
+    merged, unread = C._one_spelling(None, Q, got)
+    check("[names] every spelling of a name becomes its most common one",
+          col(got, 1) == [EH, EH, EH, "Asthma", "Prediabetes", None, EH], col(got, 1))
+    check("[names] a coded value too", col(got, 2) == ["F", "F", "M", "F", None, "F", "F"], col(got, 2))
+    check("[names] nothing else in a row is touched: the patient, dates, numbers, empty cells",
+          col(got, 0) == col(table(), 0) and col(got, 3) == col(table(), 3) and col(got, 4) == col(table(), 4))
+    check("[names] what was merged is listed column by column: the rows changed, and each name with the spellings it took in, "
+          "the name with the most rows first",
+          merged == [{"column": "condition", "rows": 4, "names": {EH: ["Essential hypertensio", "essential hypertension"],
+                                                                 "Asthma": ["ASTHMA"]}},
+                     {"column": "gender", "rows": 2, "names": {"F": ["f"]}}]
+          and list(merged[0]["names"]) == [EH, "Asthma"] and unread == [], (merged, unread))
+    check("[names] only columns of names and coded values are looked up, never a date or a number", asked == [name, sex], len(asked))
+
+    only_cut = {"columns": ["patient", "condition"], "vars": [None, name], "rows": [[1, "Essential hypertensio"], [2, "Asthm"]]}
+    merged, _ = C._one_spelling(None, Q, only_cut)
+    check("[names] the spelling is the dataset's most common one, also when this table holds only another",
+          col(only_cut, 1) == [EH, "Asthma"] and merged[0]["rows"] == 2, col(only_cut, 1))
+    clean = {"columns": ["patient", "condition"], "vars": [None, name], "rows": [[1, EH], [2, "Prediabetes"], [3, "Something else"]]}
+    check("[names] a table with nothing to merge says nothing and is left as it is",
+          C._one_spelling(None, Q, clean) == ([], []) and col(clean, 1) == [EH, "Prediabetes", "Something else"])
+    an_id = V("text", [{"label": "45210", "values": ["45210", "4521"], "approx": 9}], identifies=True)
+    ids = {"columns": ["patient", "zip"], "vars": [None, an_id], "rows": [[1, "4521"], [2, "45210"]]}
+    before = len(asked)
+    check("[names] a field that identifies people (an id, a postcode) is never looked up and never changed",
+          C._one_spelling(None, Q, ids) == ([], []) and col(ids, 1) == ["4521", "45210"] and len(asked) == before)
+    bare = {"columns": ["patient", "condition"], "rows": [[1, "ASTHMA"]]}
+    check("[names] a table that names no variables is left alone", C._one_spelling(None, Q, bare) == ([], []) and bare["rows"] == [[1, "ASTHMA"]])
+    mixed = {"columns": ["patient", "code"], "vars": [None, V("text", [{"label": "7", "values": ["7", "07"], "approx": 9}])],
+             "rows": [[1, 7], [2, "07"], [3, 7.0]]}
+    C._one_spelling(None, Q, mixed)
+    check("[names] a cell that is not text is never changed", col(mixed, 1) == [7, "7", 7.0], col(mixed, 1))
+
+    broken = {"columns": ["patient", "condition", "gender"], "vars": [None, V("text", name.groups, fails=True), sex],
+              "rows": [[1, "ASTHMA", "f"], [2, EH, "F"]]}
+    merged, unread = C._one_spelling(None, Q, broken)
+    check("[names] a lookup that fails does not fail the run: that column stays as recorded and is named, the others are merged",
+          unread == ["condition"] and col(broken, 1) == ["ASTHMA", EH] and col(broken, 2) == ["F", "F"]
+          and [m["column"] for m in merged] == ["gender"], (merged, unread))
+
+    many = V("text", [{"label": f"Name {i:02d}", "values": [f"Name {i:02d}", f"NAME {i:02d}"], "approx": 10} for i in range(C.NAMES_LISTED + 7)])
+    lots = {"columns": ["patient", "condition"], "vars": [None, many],
+            "rows": [[i, f"NAME {i:02d}"] for i in range(C.NAMES_LISTED + 7)] + [[99, "NAME 03"]]}
+    merged, _ = C._one_spelling(None, Q, lots)
+    check(f"[names] at most {C.NAMES_LISTED} merged names of a column are listed; the rest are counted",
+          len(merged[0]["names"]) == C.NAMES_LISTED and merged[0]["more_names"] == 7 and merged[0]["rows"] == C.NAMES_LISTED + 8
+          and list(merged[0]["names"])[0] == "Name 03", (len(merged[0]["names"]), merged[0].get("more_names")))
+
+    kept, asked[:] = C.NAMES_MAX, []
+    C.NAMES_MAX = 3
+    try:
+        free = {"columns": ["patient", "note"], "vars": [None, name], "rows": [[i, f"free text {i}"] for i in range(5)] + [[9, "ASTHMA"]]}
+        out = C._one_spelling(None, Q, free)
+    finally:
+        C.NAMES_MAX = kept
+    check("[names] a column of free text or ids (more distinct values than a column of names has) is not looked up at all",
+          out == ([], []) and asked == [] and free["rows"][-1] == [9, "ASTHMA"], (out, len(asked)))
+
+    # rows with no value
+    check("[empty] what a table is said to hold counts the rows with no value, column by column, and lists no column that is full",
+          C._empty(["patient", "gender", "age", "race"], [[1, "F", 40, "white"], [2, None, 41, ""], [3, "", 42, "black"], [4, "M", 0, None]])
+          == {"gender": 2, "race": 2} and C._empty(["patient", "gender"], [[1, "F"]]) == {} and C._empty(["patient"], []) == {})
+    check("[empty] zero and false are values, and a patient's own number is never counted",
+          C._empty(["patient", "died", "n"], [[None, 0, 0.0], ["", False, 0]]) == {})
+
+    # the table spec, the reply and what the model is told
+    src = (ROOT / "chiron_mcp" / "coderun.py").read_text()
+    run_src = src[src.index("\ndef run("):src.index("\ndef _count_empty(")]
+    take_src = src[src.index("    def take(self, columns"):src.index("    def _add(self, text")]
+    check("[names] a run merges the spellings of every table before the table is written, unless the table asks for it as recorded",
+          "table = _Table(ident, query, number, as_recorded, DATA_BYTES - total)" in run_src and '"as_recorded"' in run_src
+          and run_src.count("table.take") == 2 and "self.names = None if as_recorded else _Names(ident, query)" in src
+          and take_src.index("self.names.apply(columns, vars_, rows)") < take_src.index("_csv(columns, rows, self.number"))
+    check("[names] the reply says so in words the model can act on, and tables.json lists the names",
+          "Match a name exactly as the table has it" in run_src and 'item["spellings_merged"] = merged' in run_src
+          and "could not be merged" in run_src)
+    # (read as text: part 1 also runs inside the runner's own container, which has no settings of the site's to load the tools with)
+    import ast
+
+    tools = ast.parse((ROOT / "chiron_mcp" / "server.py").read_text())
+    said = next((ast.get_docstring(n) or "" for n in ast.walk(tools) if isinstance(n, ast.FunctionDef) and n.name == "chiron_run_code"), "")
+    prompt = " ".join((ROOT / "chiron_mcp" / "webapp.py").read_text().split())
+    check("[names] the tool's own description and the prompt tell the model the names come in one spelling",
+          "as_recorded" in said and "one spelling" in C.HELP and "recorded in several spellings comes in one" in prompt)
+
+
+def part1_tables() -> None:
+    """A table on its way to the box, a part at a time (coderun._Table, _Names), with stand-ins
+    for the variables and their groups."""
+    print("\n# Part 1, a table a part at a time")
+    from chiron_mcp import coderun as C
+
+    class V:
+        def __init__(self, kind, groups=()):
+            self.kind, self.groups = kind, list(groups)
+
+    asked: list = []
+
+    class Q:
+        @staticmethod
+        def _identifying(var):
+            return False
+
+        @staticmethod
+        def _groups(ident, var):
+            asked.append(var)
+            return var.groups, {}
+
+    name = V("text", [{"label": "Asthma", "values": ["Asthma", "ASTHMA", "Asthm"], "approx": 9},
+                      {"label": "Gout", "values": ["Gout", "gout"], "approx": 5}])
+    when = V("date")
+    columns, behind = ["patient", "condition", "start"], [None, name, when]
+    number = {f"p{i}": i for i in range(1, 8)}
+    rows = [["p1", "Asthma", "2001"], ["p1", "gout", None], ["p2", "ASTHMA", "2002"], ["p2", "Gout", ""],
+            ["p3", None, "2003"], ["p4", "Asthm", "2004"], ["p4", 'A "quoted", name', "2005"], ["p5", "gout", "2006"],
+            ["p6", "ASTHMA", None], ["p7", "Asthma", "2007"]]
+
+    def fresh() -> list:
+        return [list(r) for r in rows]
+
+    whole = fresh()
+    merged_whole, _ = C._one_spelling(None, Q, {"columns": columns, "vars": behind, "rows": whole})
+    one_piece = C._csv(columns, whole, number).encode()
+    for sizes in ((10,), (3, 3, 4), (1,) * 10, (9, 1), (4, 0, 6)):
+        asked.clear()
+        t, at, src = C._Table(None, Q, number, False, 10 ** 6), 0, fresh()
+        for n in sizes:
+            t.take(columns, behind, src[at:at + n])
+            at += n
+        data = t.data(columns)
+        ok = (data == one_piece and t.rows == 10 and t.patients == 7 and t.names.report()[0] == merged_whole
+              and t.empty == [0, 1, 3] and len(asked) == 1)
+        if not ok:
+            break
+    check("[table] a table handed over in parts is byte for byte the table handed over whole: one header, every name in one spelling, "
+          "the patients' numbers", ok, (sizes, t.rows, t.patients, t.empty, len(asked), data[:80]))
+    check("[table] and counts the same: its rows, its patients, the rows with no value in each column, what was merged; a column's "
+          "spellings are looked up once however many parts", ok and merged_whole == [{"column": "condition", "rows": 5,
+          "names": {"Asthma": ["ASTHMA", "Asthm"], "Gout": ["gout"]}}], merged_whole)
+    check("[table] the text has the patient's number of this run, never the id it came with",
+          b"p1" not in one_piece and one_piece.splitlines()[1].startswith(b"1,") and one_piece.splitlines()[0] == b"patient,condition,start")
+    t = C._Table(None, Q, number, False, 10 ** 6)
+    check("[table] a table with no rows is its header alone", t.data(columns) == b"patient,condition,start\n" and t.rows == 0 and t.patients == 0
+          and t.empty == [0, 0, 0])
+    t = C._Table(None, Q, number, True, 10 ** 6)
+    t.take(columns, behind, fresh())
+    kept = t.data(columns)
+    check("[table] asked for as recorded, nothing is merged and nothing looked up", t.names is None and b"ASTHMA" in kept and b"Asthm," in kept)
+    t, said = C._Table(None, Q, number, False, 150), ""
+    try:
+        for i in range(0, 10, 2):
+            t.take(columns, behind, fresh()[i:i + 2])
+    except C.AccessError as exc:
+        said = str(exc)
+    check("[table] a table that outgrows the room the run has left is stopped part way, with the words that say how to load less",
+          "80 MB" in said and "fewer fields" in said and 0 < t.rows < 10, (said[:60], t.rows))
+    # what a column is, is decided once
+    free = V("text", [{"label": "x", "values": ["x", "X"], "approx": 2}])
+    many = [[f"p{i % 7 + 1}", f"note {i}"] for i in range(C.NAMES_MAX + 5)]
+    asked.clear()
+    names = C._Names(None, Q)
+    names.apply(["patient", "note"], [None, free], many)
+    names.apply(["patient", "note"], [None, free], [["p1", "X"], ["p2", "x"]])
+    check("[table] a column that is free text in the first part is left alone in every part (never half merged), and never looked up",
+          names.report() == ([], []) and not asked)
+    late = [["p1", None], ["p2", None]]
+    names = C._Names(None, Q)
+    names.apply(["patient", "note"], [None, free], late)
+    second = [["p3", "X"], ["p4", "x"]]
+    names.apply(["patient", "note"], [None, free], second)
+    check("[table] a column empty in the first part is decided at the first part that has values",
+          [r[1] for r in second] == ["x", "x"] and names.report()[0] == [{"column": "note", "rows": 1, "names": {"x": ["X"]}}], names.report())
+    src = (ROOT / "chiron_mcp" / "query.py").read_text()
+    code = (ROOT / "chiron_mcp" / "coderun.py").read_text()
+    check("[table] records are read with a cursor on the database's side and handed on a part at a time, planned for all their rows",
+          '"stream_results": True' in src and "stream.partitions(STREAM_ROWS)" in src and "cursor_tuple_fraction = 1.0" in src
+          and "sink=table.take" in code)
+    check("[table] a table over the row limit ends before the patient its limit falls in",
+          "stmt.where(patient < past[0])" in src and ".offset(limit).limit(1)" in src)
+
+
 def part1_stop() -> None:
     """A stopped answer takes its helpers with it: the model program, the tool server it
     started and the run that tool server was waiting on. Real boxes, a stand-in model."""
@@ -1446,8 +1725,187 @@ print('ids', p['patient'].min(), p['patient'].max(), p['patient'].nunique(), len
     check("each patient is a number of the run's own, 1 to N", m and m.group(1) == "1" and m.group(2) == m.group(3) == m.group(4)
           and int(m.group(4)) == r.get("patients"), m.groups() if m else r.get("printed"))
 
-    # the patients chosen as chiron_query chooses them
+    # one spelling for a name: code that matches a name as it is written finds every patient
+    # recorded under any spelling of it, as a count by chiron_query does
     from chiron_mcp import query as Q
+
+    cur.execute(f"""
+        select count(distinct c._subject_id) filter (where lower(d."{ds}__condition__description") like 'essential hypertens%%'),
+               count(distinct c._subject_id) filter (where d."{ds}__condition__description" = 'Essential hypertension')
+        from condition c join "lkp_{ds}__condition__description" d on d._collection_id = c._id""")
+    every, exact = cur.fetchone()
+    names_code = """
+import json
+import pandas as pd
+c = pd.read_csv('in/condition.csv')
+print('n', c.loc[c['condition'] == 'Essential hypertension', 'patient'].nunique())
+print('spellings', sorted(set(c.loc[c['condition'].str.lower().str.startswith('essential hypertens'), 'condition'])))
+t = json.load(open('in/tables.json'))['tables'][0]
+print('listed', json.dumps((t.get('spellings_merged') or [{}])[0].get('names', {}).get('Essential hypertension')), t.get('as_recorded'))
+"""
+
+    def seen(r: dict) -> tuple:
+        out = r.get("printed") or ""
+        n = re.search(r"^n (\d+)", out, re.M)
+        sp = re.search(r"^spellings (.*)$", out, re.M)
+        listed = re.search(r"^listed (.*)$", out, re.M)
+        return (int(n.group(1)) if n else None, sp.group(1) if sp else None, listed.group(1) if listed else None)
+
+    r = run(names_code, [{"of": "condition"}])
+    n, spellings, listed = seen(r)
+    asked_q = Q.run(ds, [{"condition": "essential hypertension"}], "all", None, None, None)["count"]
+    check("a name matched as it is written finds every patient recorded under any spelling of it: the figure of SQL over "
+          "every spelling, and of chiron_query", every > exact and n == every == asked_q, (n, every, exact, asked_q))
+    check("the table holds that name in one spelling", spellings == "['Essential hypertension']", spellings)
+    told = [x for x in r.get("notes") or [] if "Match a name exactly as the table has it" in x]
+    in_reply = ((r.get("data") or [{}])[0].get("spellings_merged") or [{}])[0]
+    check("tables.json and the reply list the spellings each name took in, and the reply tells the model",
+          listed and "essential hypertension" in listed and "Essential hypertensio" in listed and listed.endswith("None")
+          and in_reply.get("column") == "condition" and "Essential hypertension" in (in_reply.get("names") or {})
+          and len(told) == 1, (listed, told[:1]))
+    r = run(names_code, [{"of": "condition", "as_recorded": True}])
+    n, spellings, listed = seen(r)
+    check("as_recorded keeps the spellings as recorded: the same match then finds only the exact one, and nothing is listed",
+          n == exact and spellings and spellings.count(",") >= 1 and listed == "null True"
+          and not [x for x in r.get("notes") or [] if "most common" in x], (n, exact, spellings, listed))
+    cur.execute(f"""select count(distinct l."{ds}__subject__gender"), count(distinct upper(trim(l."{ds}__subject__gender")))
+                    from "lkp_{ds}__subject__gender" l""")
+    raw_genders, genders = cur.fetchone()
+    r = run("import pandas as pd\np = pd.read_csv('in/patients.csv')\nprint(sorted(p['gender'].dropna().astype(str).unique()))",
+            [{"of": "patients", "fields": ["gender"]}])
+    vals = re.findall(r"'([^']*)'", r.get("printed") or "")
+    check("a coded value of the patients' own fields comes in one spelling too (gender)",
+          raw_genders > genders and len(vals) == genders and len({v.strip().upper() for v in vals}) == genders, (vals, raw_genders, genders))
+    cur.execute(f"""select count(*) from subject s left join "lkp_{ds}__subject__gender" l on l._collection_id = s._id
+                    where l."{ds}__subject__gender" is null or trim(l."{ds}__subject__gender") = ''""")
+    no_gender = cur.fetchone()[0]
+    r = run("import json\nimport pandas as pd\nprint(int(pd.read_csv('in/patients.csv')['gender'].isna().sum()), "
+            "json.load(open('in/tables.json'))['tables'][0].get('empty'))", [{"of": "patients", "fields": ["gender", "age"]}])
+    check("the patients with no recorded value are counted for the code and the model (gender; equals SQL)",
+          no_gender > 0 and (r.get("printed") or "").strip() == f"{no_gender} {{'gender': {no_gender}}}"
+          and ((r.get("data") or [{}])[0].get("empty") or {}).get("gender") == no_gender, (r.get("printed"), no_gender))
+    r = run("print(1)", [{"of": "condition", "spellings": "raw"}])
+    check("a table spec the tool does not know is refused with the help text", "does not take 'spellings'" in (r.get("error") or ""), r.get("error"))
+
+    # a big table: whole, a part at a time
+    cur.execute("select count(*), count(distinct _subject_id) from encounter")
+    visits, with_visits = cur.fetchone()
+    cur.execute("""with n as (select s._subject_id, count(e._id) n from subject s left join encounter e
+                              on e._subject_id = s._subject_id group by 1)
+                   select percentile_cont(0.5) within group (order by n), percentile_cont(0.9) within group (order by n) from n""")
+    median, p90 = (float(x) for x in cur.fetchone())
+    r = run("import pandas as pd\np = pd.read_csv('in/patients.csv'); v = pd.read_csv('in/visit.csv')\n"
+            "n = v.groupby('patient').size().reindex(p['patient'].unique(), fill_value=0)\n"
+            "print(len(v), v['patient'].nunique(), float(n.median()), float(n.quantile(0.9)))",
+            [{"of": "patients", "fields": ["gender"]}, {"of": "visit"}])
+    check(f"a table of {visits:,} rows comes whole, and the visits per patient worked out in code (median, 90th percentile) equal SQL",
+          visits > 300_000 and (r.get("printed") or "").split() == [str(visits), str(with_visits), str(median), str(p90)]
+          and not (r.get("data") or [{}, {}])[1].get("cut"), ((r.get("printed") or r.get("error") or r.get("problem") or "")[:200], visits, median, p90))
+    told = (r.get("data") or [{}, {}])
+    check("what the run is told about each table says how many patients have rows in it (fewer than the patients who match, for visits)",
+          r.get("patients") == told[0].get("patients") > told[1].get("patients") == with_visits and told[1].get("rows") == visits,
+          (r.get("patients"), [t.get("patients") for t in told]))
+    limit = 50_000
+    cur.execute(f"""with n as (select s._id, count(*) n from subject s join encounter e on e._subject_id = s._subject_id group by 1),
+                         c as (select n, sum(n) over (order by _id) upto from n)
+                    select count(*), coalesce(sum(n), 0), coalesce(string_agg(n::text, ',' order by n), '') from c where upto <= {limit}""")
+    fit_patients, fit_rows, fit_counts = cur.fetchone()
+    from chiron_mcp import coderun as C
+
+    was_rows, C.DATA_ROWS = C.DATA_ROWS, limit
+    try:
+        r = run("import pandas as pd, json\nv = pd.read_csv('in/visit.csv')\n"
+                "print(len(v), v['patient'].nunique(), ','.join(str(x) for x in sorted(v.groupby('patient').size().tolist())))\n"
+                "print(json.load(open('in/tables.json'))['tables'][0].get('cut'))", [{"of": "visit"}])
+    finally:
+        C.DATA_ROWS = was_rows
+    out = (r.get("printed") or "").strip().splitlines() + ["", ""]
+    check(f"a table over the row limit ({limit:,} here) ends with a whole patient: every patient in it has every one of their rows (the count "
+          "of each equals SQL), and none after",
+          0 < fit_rows <= limit and out[0].split() == [str(fit_rows), str(fit_patients), fit_counts],
+          (out[0][:80], fit_rows, fit_patients, r.get("error") or r.get("problem")))
+    cut = ((r.get("data") or [{}])[0].get("cut") or "")
+    told = " ".join(r.get("notes") or [])
+    check("the code and the model are told how many patients it holds and how many have any, and that figures are for those only",
+          f"every row of {fit_patients:,} of the {with_visits:,} patients" in cut and cut == out[1]
+          and (r.get("data") or [{}])[0].get("patients") == fit_patients
+          and f"{fit_rows:,} of {visits:,} rows" in told and "for those" in told and "first sentence" in told, (cut, told[:200]))
+    # the cut at odd limits: below one patient's own rows, at them, one past them, and a latest-N table
+    cur.execute("""select count(*) from subject s join encounter e on e._subject_id = s._subject_id
+                   group by s._id order by s._id limit 2""")
+    first, second = (int(x[0]) for x in cur.fetchall())
+    seen = []
+    for limit in (first - 1, first, first + 1, first + second, 1_000):
+        cur.execute(f"""with n as (select s._id, count(*) n from subject s join encounter e on e._subject_id = s._subject_id group by 1),
+                             c as (select n, sum(n) over (order by _id) upto from n)
+                        select count(*), coalesce(sum(n), 0) from c where upto <= {limit}""")
+        want = tuple(int(x) for x in cur.fetchone())
+        C.DATA_ROWS = limit
+        try:
+            r = run("import pandas as pd\nv = pd.read_csv('in/visit.csv')\nprint(v['patient'].nunique(), len(v))", [{"of": "visit"}])
+        finally:
+            C.DATA_ROWS = was_rows
+        one = (r.get("data") or [{}])[0]
+        seen.append((limit, tuple(int(x) for x in (r.get("printed") or "-1 -1").split()), want, one.get("patients"), one.get("rows"),
+                     (one.get("cut") or "")[:60], " ".join(r.get("notes") or "")))
+    check(f"the cut at odd limits (below the first patient's own {first} rows, at them, one past, the first two, 1,000): the "
+          "patients and rows in the box equal SQL every time, and what the run is told agrees",
+          all(got == want == (patients, rows) for _l, got, want, patients, rows, _c, _n in seen), [s[:5] for s in seen])
+    none, alone = seen[0], seen[1]
+    check("a table with room for no whole patient has its header alone and says so in plain words (never '0 patients', never a part of one)",
+          none[2] == (0, 0) and none[5].startswith("no rows: the first patient alone") and "has no rows" in none[6]
+          and "Work nothing out from it" in none[6] and "0 patients" not in none[6], (none[5], none[6][:160]))
+    check("a table that holds one patient says 'that one patient'",
+          alone[2] == (1, first) and "for that one patient only" in alone[6] and "those 1 patients" not in alone[6], alone[6][:200])
+    cur.execute(f"""select l."{ds}__observation__description", count(*) from observation o
+                    join "lkp_{ds}__observation__description" l on l._collection_id = o._id group by 1 order by 2 desc limit 1""")
+    lab = cur.fetchone()[0]
+    cur.execute(f"""with n as (select s._id, least(count(*), 3) n from subject s join observation o on o._subject_id = s._subject_id
+                                join "lkp_{ds}__observation__description" l on l._collection_id = o._id
+                                where l."{ds}__observation__description" = %s group by 1),
+                         c as (select n, sum(n) over (order by _id) upto from n)
+                    select count(*), coalesce(sum(n), 0), (select sum(n) from n) from c where upto <= 1000""", (lab,))
+    want = tuple(int(x) for x in cur.fetchone())
+    C.DATA_ROWS = 1_000
+    try:
+        r = run("import pandas as pd\nv = pd.read_csv('in/t.csv')\nprint(v['patient'].nunique(), len(v), int(v.groupby('patient').size().max()))",
+                [{"of": {"lab": lab}, "latest": 3, "name": "t"}])
+    finally:
+        C.DATA_ROWS = was_rows
+    check(f"a latest-3 table over the limit ends with a whole patient too ({lab}: patients and rows equal SQL, no patient with more than 3)",
+          want[2] > 1_000 and (r.get("printed") or "").split() == [str(want[0]), str(want[1]), "3"],
+          (r.get("printed"), want, r.get("error") or r.get("problem")))
+    r = run("import pandas as pd\nv = pd.read_csv('in/t.csv')\nprint(int(v['value'].isna().sum()), len(v))",
+            [{"of": {"lab": "Systolic Blood Pressure"}, "latest": 1, "name": "t"}])
+    out = (r.get("printed") or "0 0").split()
+    told = " ".join(r.get("notes") or [])
+    check("a latest table whose records have no value says how many (the box counts the same) and how to get each patient's latest that has one",
+          int(out[0]) > 0 and f"{int(out[0]):,} of these latest records have no value" in told and "'latest': 3" in told
+          and "keep the newest by date" in told and ((r.get("data") or [{}])[0].get("empty") or {}).get("value") == int(out[0]),
+          (out, told[:260]))
+    r = run("import pandas as pd\nv = pd.read_csv('in/t.csv').dropna(subset=['value'])\n"
+            "print(v.sort_values('date').groupby('patient').tail(1)['patient'].nunique())",
+            [{"of": {"lab": "Systolic Blood Pressure"}, "latest": 3, "name": "t"}])
+    check("following that advice gives more patients a value than the latest record alone",
+          (r.get("printed") or "0").strip().isdigit() and int((r.get("printed") or "0").strip()) > int(out[1]) - int(out[0]),
+          (r.get("printed"), out))
+    probe = ("import resource, sys\nfrom chiron_mcp.bootstrap import ensure_django\nensure_django()\n"
+             "from chiron_mcp import coderun as C, identity, query as Q, server as S\n"
+             "ident = identity.resolve(sys.argv[1]); cd = Q.build(ident, [], []); count = S._count(ident, cd)\n"
+             "peak = lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // (1024 * 1024 if sys.platform == 'darwin' else 1024)\n"
+             "Q._records(ident, S, cd, {'records': {'of': 'visit', 'limit': 10}}, count, [], caps=(10 ** 9, 10 ** 9, 10), keys=True,\n"
+             "           sink=lambda c, v, rows: None)\n"
+             "before = peak()\nt = C._Table(ident, Q, {}, False, C.DATA_BYTES)\n"
+             "got = Q._records(ident, S, cd, {'records': {'of': 'visit', 'limit': C.DATA_ROWS}}, count, [],\n"
+             "                 caps=(10 ** 9, 10 ** 9, C.DATA_ROWS), keys=True, sink=t.take)\n"
+             "data = t.data(got['columns'])\nprint(t.rows, len(data), before, peak())\n")
+    made = subprocess.run([sys.executable, "-c", probe, ds], cwd=str(ROOT), capture_output=True, text=True, env=dict(os.environ))
+    figures = [int(x) for x in (made.stdout.strip().splitlines() or ["0"])[-1].split() if x.isdigit()] + [0, 0, 0, 0]
+    check(f"making that {visits:,}-row table takes under 200 MB more memory (held all at once it took over 400)",
+          figures[0] == visits and figures[1] > 10 ** 7 and 0 <= figures[3] - figures[2] < 200,
+          (figures[:4], made.stderr.strip()[-200:]))
+
+    # the patients chosen as chiron_query chooses them
 
     q = Q.run(ds, [{"condition": "asthma"}], "all", None, None, None)
     r = run("import pandas as pd\nprint(len(pd.read_csv('in/patients.csv')))", where=[{"condition": "asthma"}])
@@ -1641,6 +2099,8 @@ try:
         part1_turns()
         part1_page()
         part1_room()
+        part1_names()
+        part1_tables()
         part1_stop()
     if "2" in PARTS and os.environ.get("CHIRON_MCP_WAREHOUSE_URL"):
         part2()

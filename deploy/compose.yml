@@ -154,9 +154,10 @@ services:
       CHIRON_MCP_CODE_SOCKET: /run/ask-runner/runner.sock
       # What one person's conversations may keep from code, all together, in MB (512).
       CHIRON_MCP_CODE_KEEP_MB: ${ASK_CODE_KEEP_MB:-}
-      # The most rows one table given to code may have (300000; a table takes about 1.1 MB
-      # of memory for each 1,000 rows while it is made), and the memory the machine must
-      # have free before tables are made, in MB (600).
+      # The most rows one table given to code may have (1000000; it is read and written a
+      # part at a time, so its rows are never all in memory), and the memory that must be
+      # free before tables are made, in MB (300): on the machine, and under this
+      # container's own limit if it has one.
       CHIRON_MCP_CODE_ROWS: ${ASK_CODE_ROWS:-}
       CHIRON_MCP_CODE_BUILD_MB: ${ASK_CODE_BUILD_MB:-}
     volumes:

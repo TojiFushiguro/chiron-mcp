@@ -26,9 +26,13 @@ person's conversations at most CHIRON_MCP_CODE_KEEP_MB together (the web server 
 what the person has left when an answer starts). A file past either is not kept, and the
 answer is told why; deleting a conversation frees its files.
 
-Building a big table takes memory (about 1.1 MB for each 1,000 rows while it is made), so
-one answer builds its tables at a time on a machine, and only while the machine has
-BUILD_MB free: otherwise the run waits a little, then is refused with words that say so.
+A table is read from the database and written a part at a time (query._records hands its
+rows on as it reads them), so what a table takes in memory is its text, not its rows: held
+all at once they took about 1.1 MB for each 1,000 rows. One answer still builds its tables
+at a time on a machine, and only while BUILD_MB is free, on the machine and under this
+container's own limit where it has one: otherwise the run waits a little, then is refused
+with words that say so. A table with more rows than DATA_ROWS ends with the last patient
+whose rows all fit, and the code and the model are told how many patients it holds.
 
 One answer runs code at most RUNS_MAX times. The model is told to make do with three; the
 count here is the wall behind that, so an answer that keeps running code (talked into it by
@@ -37,8 +41,8 @@ something it read, or going round in circles) stops taking the box from everyone
 Settings (environment): CHIRON_MCP_CODE=1 switches the tool on; CHIRON_MCP_CODE_USERS, a
 comma-separated list of usernames, keeps it to those people; CHIRON_MCP_CODE_SOCKET is the
 runner's socket (runner.default_socket()); CHIRON_MCP_CODE_KEEP_MB (512) is what one person's
-conversations may keep from code; CHIRON_MCP_CODE_ROWS (300000) is the most rows one table
-may have, and CHIRON_MCP_CODE_BUILD_MB (600) the memory that must be free before tables are
+conversations may keep from code; CHIRON_MCP_CODE_ROWS (1000000) is the most rows one table
+may have, and CHIRON_MCP_CODE_BUILD_MB (300) the memory that must be free before tables are
 built (0: never wait for memory); the web server gives each answer its folder in
 CHIRON_MCP_CODE_DIR, its conversation in CHIRON_MCP_CODE_THREAD, the room the person has
 left in CHIRON_MCP_CODE_ROOM and the machine's one lock for building tables in
@@ -71,10 +75,12 @@ def _setting(name: str, default: int, least: int = 0) -> int:
 
 
 TABLES_MAX = 6                   # tables one run may ask for
-DATA_ROWS = _setting("CHIRON_MCP_CODE_ROWS", 300_000, 1_000)   # rows of one table
-BUILD_MB = _setting("CHIRON_MCP_CODE_BUILD_MB", 600)           # memory free before tables are built
+DATA_ROWS = _setting("CHIRON_MCP_CODE_ROWS", 1_000_000, 1_000)  # rows of one table
+BUILD_MB = _setting("CHIRON_MCP_CODE_BUILD_MB", 300)            # memory free before tables are built
 BUILD_WAIT = 60                  # seconds a run waits for its turn to build, and for that memory
 DATA_BYTES = 80 * 1024 * 1024    # bytes of all the tables
+TOO_BIG = (f"The tables come to more than {DATA_BYTES // (1024 * 1024)} MB. Load fewer fields, "
+           "a narrower kind of record (a lab's name), or fewer patients.")
 OUT_ROWS = 500                   # rows a table the code made may keep (Ask's records limit)
 PRINTED_MAX = 20_000             # characters of printed output handed to the model
 ERRORS_MAX = 6_000               # characters of error output handed to the model
@@ -101,8 +107,13 @@ HELP = (
     "out for each patient, never a birth date), or records as in "
     "chiron_query's records: {'of': 'condition'}, {'of': {'lab': 'HbA1c'}, 'fields': ['date', 'value', 'age']}, "
     "{'of': {'medication': 'any'}}; 'name' sets the file name. Every file has a 'patient' column, a number "
-    "that joins the tables (not a real id). `where`/`start_from` choose the patients as in chiron_query; "
-    "without them, all patients.")
+    "that joins the tables (not a real id). Names and coded values come in one spelling each, the most "
+    "common one ('as_recorded': true keeps them as recorded). `where`/`start_from` choose the patients as "
+    "in chiron_query; without them, all patients.")
+# what a reply and tables.json list of one column's merged names; the rest are counted
+NAMES_LISTED = 20
+# a column with more distinct values than this is free text or ids, not names: left as it is
+NAMES_MAX = 20_000
 
 
 def enabled() -> bool:
@@ -144,8 +155,10 @@ def kept_bytes(folders) -> int:
 @contextlib.contextmanager
 def _building():
     """This answer's turn to build its tables: one answer at a time on a machine (the lock
-    the web server names; none outside it), and only while the machine has BUILD_MB of
-    memory free. Several answers each building a big table at the same moment is what
+    the web server names; none outside it), and only while BUILD_MB of memory is free: on
+    the machine, and under this container's own limit where it has one (runner.room_mb;
+    a container held to 1.2 GB can run out while the machine has plenty). Several answers
+    each building a big table at the same moment is what
     could leave a small server without memory; one after the other, each sees what the one
     before it took. A run waits up to BUILD_WAIT seconds, then is refused, and says why."""
     import fcntl
@@ -176,7 +189,7 @@ def _building():
             except OSError:
                 wait("Other code runs are loading their data right now. Try again in a minute.")
         while BUILD_MB:
-            free = runner.free_mb()
+            free = runner.room_mb()
             if free is None or free >= BUILD_MB:
                 break
             wait("The server is short of memory for a code run right now. Try again in a minute; a narrower "
@@ -298,15 +311,18 @@ def run(dataset: str, language: str, code: str, tables: list | None = None, wher
                 spec = {"of": spec}
             if not isinstance(spec, dict) or spec.get("of") in (None, "", {}):
                 raise AccessError("Each table needs 'of'. " + HELP)
-            unknown = sorted(set(spec) - {"of", "fields", "name", "latest", "earliest"})
+            unknown = sorted(set(spec) - {"of", "fields", "name", "latest", "earliest", "as_recorded"})
             if unknown:
                 raise AccessError(f"A table does not take {', '.join(map(repr, unknown))}. " + HELP)
             of = spec["of"]
             is_patients = isinstance(of, str) and of.strip().lower() in PATIENT_WORDS
-            default_name = _file_for(of)
+            name = _name(spec.get("name") or _file_for(of), files)
+            as_recorded = str(spec.get("as_recorded")).strip().lower() in ("true", "1", "yes")
+            table = _Table(ident, query, number, as_recorded, DATA_BYTES - total)
             if is_patients:
                 got = query.code_patients(ident, S, ids, spec.get("fields"), DATA_ROWS)
                 kind = "patients"
+                table.take(got["columns"], got.get("vars"), got.pop("rows"))
             else:
                 fields = spec.get("fields")
                 _refuse_identifying(ident, S, cu, query, of, fields)
@@ -314,30 +330,64 @@ def run(dataset: str, language: str, code: str, tables: list | None = None, wher
                                     **({"fields": fields} if fields not in (None, "", []) else {}),
                                     **{k: spec[k] for k in ("latest", "earliest") if spec.get(k) is not None}}}
                 said: list[str] = []
-                got = query._records(ident, S, cd, show, count, said, caps=(10 ** 9, 10 ** 9, DATA_ROWS), keys=True)
+                got = query._records(ident, S, cd, show, count, said, caps=(10 ** 9, 10 ** 9, DATA_ROWS), keys=True,
+                                     sink=table.take)
                 # records' own notes are written for a chat answer; only what the data itself is
                 # (dates as years for this account) carries over
                 years = [n for n in said if "year" in n.lower() and "only" in n.lower()]
                 if years:
                     got["note"] = years[0]
                 kind = got.get("of") or "records"
-            name = _name(spec.get("name") or default_name, files)
-            text = _csv(got["columns"], got["rows"], number)
-            data = text.encode("utf-8")
+            data = table.data(got["columns"])
             total += len(data)
-            if total > DATA_BYTES:
-                raise AccessError(f"The tables come to more than {DATA_BYTES // (1024 * 1024)} MB. Load fewer fields, "
-                                  "a narrower kind of record (a lab's name), or fewer patients.")
             files[name] = data
-            item = {"file": f"in/{name}", "of": kind, "rows": len(got["rows"]),
+            merged, unread = table.names.report() if table.names else ([], [])
+            item = {"file": f"in/{name}", "of": kind, "rows": table.rows, "patients": table.patients,
                     "columns": [column_name(c) for c in got["columns"]],
                     "column_labels": dict(zip([column_name(c) for c in got["columns"]], got["columns"]))}
-            if got.get("truncated"):
-                item["cut"] = f"only the first {len(got['rows']):,} of {got.get('total', 0):,} rows"
-                notes.append(f"{name} holds only the first {len(got['rows']):,} rows of {got.get('total', 0):,}: "
+            if got.get("truncated") and is_patients:
+                item["cut"] = f"only the first {table.rows:,} of {got.get('total', 0):,} rows"
+                notes.append(f"{name} holds only the first {table.rows:,} rows of {got.get('total', 0):,}: "
                              "narrow it (a lab's name, a date range) for all of them, and say so if it matters.")
+            elif got.get("truncated"):
+                have, whole = int(got.get("patients") or 0), int(got.get("total") or 0)
+                narrow = "narrow the table: a lab's name, a date range, or 'latest' or 'earliest' N per patient."
+                if not table.rows:
+                    item["cut"] = f"no rows: the first patient alone has more than a table takes ({whole:,} rows in all)"
+                    notes.append(f"{name} has no rows: a table takes {DATA_ROWS:,} rows and ends with a whole patient, "
+                                 f"and the first patient alone has more ({whole:,} rows in all, for {have:,} patients). "
+                                 "Work nothing out from it, and say so; then " + narrow)
+                else:
+                    those = "that one patient" if table.patients == 1 else f"those {table.patients:,} patients"
+                    item["cut"] = (f"every row of {table.patients:,} of the {have:,} patients who have any "
+                                   f"({table.rows:,} of {whole:,} rows)")
+                    notes.append(f"{name} holds every row of {table.patients:,} of the {have:,} patients who have any: "
+                                 f"{table.rows:,} of {whole:,} rows (a table takes {DATA_ROWS:,} and ends with a whole "
+                                 f"patient). What the code works out from it is for {those} only: "
+                                 "say so in the answer's first sentence, with both figures. For all of them, " + narrow)
             if got.get("note"):
                 notes.append(f"{name}: {got['note']}")
+            if merged:
+                item["spellings_merged"] = merged
+                notes.append(f"{name}: a name or coded value recorded in more than one spelling is given in its most "
+                             "common one, as Ask's own counts do (" + ", ".join(
+                                 f"{m['column']}: {m['rows']:,} row{'s' if m['rows'] != 1 else ''}" for m in merged)
+                             + "; listed under spellings_merged). Match a name exactly as the table has it.")
+            if unread:
+                notes.append(f"{name}: the spellings in {', '.join(unread)} could not be merged, so those are as "
+                             "recorded. Match them loosely (lower case, the start of the name) and say so.")
+            if as_recorded:
+                item["as_recorded"] = True
+            empty = {column_name(c): n for c, n in zip(got["columns"], table.empty) if n}
+            if empty:
+                item["empty"] = empty
+            per = None if is_patients else next((k for k in ("latest", "earliest") if spec.get(k) is not None), None)
+            if per and empty.get("value"):
+                # "latest" is the latest record, also when it carries no value: a figure from
+                # it then leaves those patients out, though they may have an earlier value
+                notes.append(f"{name}: {empty['value']:,} of these {per} records have no value. For each patient's {per} "
+                             f"record that has one, load a few per patient ('{per}': 3), drop the rows with no value "
+                             f"and keep the {'newest' if per == 'latest' else 'oldest'} by date.")
             described.append(item)
     files["tables.json"] = json.dumps({"patients": count, "who": what, "tables": described}, indent=1).encode()
 
@@ -380,6 +430,156 @@ def run(dataset: str, language: str, code: str, tables: list | None = None, wher
         "the files under your answer, so do not paste the code or long tables into the answer. If it failed, "
         "fix the code and run it again (the error is in `errors` or `problem`).")
     return out
+
+
+def _count_empty(counts: list, rows: list) -> None:
+    """Add to `counts`, a column at a time, the rows that have no value there (the patient's
+    own number, the first column, is never counted)."""
+    for row in rows:
+        for i in range(1, min(len(row), len(counts))):
+            if row[i] is None or row[i] == "":
+                counts[i] += 1
+
+
+def _empty(columns: list, rows: list) -> dict:
+    """How many rows have no value in each column that has such rows. A patient with no
+    recorded gender is in no group of a groupby and fails every comparison without a word,
+    so what the code and the model are told about a table says how many there are."""
+    counts = [0] * len(columns)
+    _count_empty(counts, rows)
+    return {column_name(columns[i]): n for i, n in enumerate(counts) if n}
+
+
+class _Names:
+    """Gives every name and coded value of a table in its most common spelling ("Asthma" for
+    "ASTHMA", "asthma" and the cut-off "Asthm"), as Ask's own counts and breakdowns do, so
+    code that matches a name finds every patient recorded under it: a model writes
+    `condition == "Essential hypertension"` far more often than a match on every spelling.
+    The groups are the very ones chiron_query uses (query._groups: the variable's recorded
+    values as this account sees them, over the whole dataset, kept until the data is next
+    loaded), so a figure worked out in code agrees with a count.
+
+    A table comes a part at a time. What a column is (names to merge, or free text and ids
+    to leave alone) is decided once, at the first part that has values in it, and holds for
+    the whole table; a column's groups are looked up once."""
+
+    def __init__(self, ident, query):
+        self.ident, self.query = ident, query
+        self.cols: dict[int, dict] = {}     # column number: its name, the label of each other spelling, what was merged
+        self.left: set[int] = set()         # columns left as recorded
+        self.unread: list[str] = []         # ... because their spellings could not be read
+
+    def apply(self, columns: list, vars_: list | None, rows: list) -> None:
+        """Change `rows` in place."""
+        if not rows:
+            return
+        for i, var in enumerate(vars_ or []):
+            if i in self.left:
+                continue
+            col = self.cols.get(i)
+            if col is None:
+                if var is None or getattr(var, "kind", None) not in ("category", "text") or self.query._identifying(var):
+                    self.left.add(i)    # a date, a number; an id or a postcode is not a name (no table holds one anyway)
+                    continue
+                values = set()
+                for row in rows:
+                    if isinstance(row[i], str):
+                        values.add(row[i])
+                        if len(values) > NAMES_MAX:
+                            break
+                if not values:
+                    continue            # nothing to go by yet: a later part decides
+                if len(values) > NAMES_MAX:
+                    self.left.add(i)
+                    continue
+                column = column_name(columns[i])
+                try:
+                    groups, _counts = self.query._groups(self.ident, var)
+                except Exception:  # noqa: BLE001  (a lookup that failed must not fail the run: said instead)
+                    self.unread.append(column)
+                    self.left.add(i)
+                    continue
+                col = self.cols[i] = {"column": column, "rows": 0, "seen": {},
+                                      "label_of": {str(v): g["label"] for g in groups if len(g["values"]) > 1
+                                                   for v in g["values"] if str(v) != g["label"]}}
+            label_of, seen = col["label_of"], col["seen"]
+            if not label_of:
+                continue
+            for row in rows:
+                v = row[i]
+                label = label_of.get(v) if isinstance(v, str) else None
+                if label is not None:
+                    row[i] = label
+                    col["rows"] += 1
+                    spellings = seen.setdefault(label, {})
+                    spellings[v] = spellings.get(v, 0) + 1
+
+    def report(self) -> tuple[list[dict], list[str]]:
+        """What was merged, a column at a time, for tables.json and the reply, and the columns
+        whose spellings could not be read (left as recorded; the reply says so)."""
+        merged: list[dict] = []
+        for i in sorted(self.cols):
+            col = self.cols[i]
+            if not col["rows"]:
+                continue
+            seen = col["seen"]
+            by_rows = sorted(seen, key=lambda label: (-sum(seen[label].values()), label))
+            one = {"column": col["column"], "rows": col["rows"],
+                   "names": {label: sorted(seen[label]) for label in by_rows[:NAMES_LISTED]}}
+            if len(by_rows) > NAMES_LISTED:
+                one["more_names"] = len(by_rows) - NAMES_LISTED
+            merged.append(one)
+        return merged, list(self.unread)
+
+
+def _one_spelling(ident, query, got: dict) -> tuple[list[dict], list[str]]:
+    """A whole table at once (see _Names). Changes got["rows"] in place."""
+    names = _Names(ident, query)
+    names.apply(got.get("columns") or [], got.get("vars"), got.get("rows") or [])
+    return names.report()
+
+
+class _Table:
+    """One table on its way to the box. Its rows come a part at a time, and each part is
+    finished at once: names in one spelling, each patient's internal id swapped for this
+    run's number, the text made and the rows let go. What a table takes in memory is then
+    its text, never its rows."""
+
+    def __init__(self, ident, query, number: dict, as_recorded: bool, room: int):
+        self.number, self.room = number, room       # room: the bytes this table may come to
+        self.names = None if as_recorded else _Names(ident, query)
+        self.parts: list[bytes] = []
+        self.size = self.rows = self.patients = 0
+        self.empty: list[int] = []                  # rows with no value, a column at a time
+        self._before = object()                     # the patient of the row before: a patient's rows come together
+
+    def take(self, columns: list, vars_: list | None, rows: list) -> None:
+        if not self.empty:
+            self.empty = [0] * len(columns)
+        if self.names is not None:
+            self.names.apply(columns, vars_, rows)
+        _count_empty(self.empty, rows)
+        self._add(_csv(columns, rows, self.number, header=not self.parts))
+        self.rows += len(rows)
+        for r in rows:
+            if r[0] != self._before:
+                self._before = r[0]
+                self.patients += 1
+
+    def _add(self, text: str) -> None:
+        data = text.encode("utf-8")
+        self.size += len(data)
+        if self.size > self.room:
+            raise AccessError(TOO_BIG)
+        self.parts.append(data)
+
+    def data(self, columns: list) -> bytes:
+        """The table as one CSV file: its header alone when it has no rows."""
+        if not self.parts:
+            self.empty = [0] * len(columns)
+            self._add(_csv(columns, [], self.number))
+        data, self.parts = b"".join(self.parts), []
+        return data
 
 
 def _refuse_identifying(ident, S, cu, query, of, fields) -> None:
@@ -432,8 +632,9 @@ def column_name(label: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", str(label).strip().lower()).strip("_") or "column"
 
 
-def _csv(columns: list, rows: list, number: dict) -> str:
-    """A table as CSV: the patient's internal row id (first in every row) as this run's number."""
+def _csv(columns: list, rows: list, number: dict, header: bool = True) -> str:
+    """A table as CSV: the patient's internal row id (first in every row) as this run's number.
+    `header` False: the rows alone, for a part after the first."""
     buf = io.StringIO()
     w = csv.writer(buf, lineterminator="\n")
     names: list[str] = []
@@ -442,7 +643,8 @@ def _csv(columns: list, rows: list, number: dict) -> str:
         while n in names:
             n, k = f"{column_name(c)}_{k}", k + 1
         names.append(n)
-    w.writerow(names)
+    if header:
+        w.writerow(names)
     for r in rows:
         w.writerow([number.get(r[0], "")] + ["" if v is None else v for v in r[1:]])
     return buf.getvalue()

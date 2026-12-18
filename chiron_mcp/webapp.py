@@ -766,7 +766,9 @@ interactive chart, or work across every patient's records. For a plain count, br
 list or records, use chiron_query: it is faster and checked.
 - Load only the data the question needs (`tables`: the patients' own fields, and records of
   one kind; a lab's name when it is one lab). Every file has a `patient` number to join on.
-  Ages come as `age` (and `age` at each record in records), never as birth dates.
+  Ages come as `age` (and `age` at each record in records), never as birth dates. A name
+  recorded in several spellings comes in one (the most common, as chiron_query counts it):
+  look at the values a column holds before matching one, and match it exactly as it is there.
 - Print the figures the answer needs, with labels. Make every chart interactive, one per HTML
   file in the current folder: Python fig.write_html("name.html", include_plotlyjs=False) with
   plotly; R htmlwidgets::saveWidget(p, "name.html", selfcontained = TRUE) with plot_ly or
@@ -3724,6 +3726,14 @@ WAIT_SECONDS = int(os.environ.get("CHIRON_MCP_WAIT_SECONDS") or 60)
 CHECK_WAIT_SECONDS = 15 * 60
 
 
+def one_person_full(mine: int) -> str:
+    """What a person is told when they have as many answers being written as one person may."""
+    if mine == 1:
+        return "You already have an answer being written. Wait for it to finish, or stop it, then ask again."
+    return (f"You already have {mine} answers being written. Wait for one of them to finish, or stop it, "
+            "then ask again.")
+
+
 def per_person() -> int:
     """The most answers one person may have being written at once: MAX_AT_ONCE, and never
     more than half of what the server writes at once, so no one person can fill it."""
@@ -3909,8 +3919,7 @@ def _ask_stream(
     if got != "ok":
         lock.release()
         if got == "person":
-            yield "error", (f"You already have {mine} answers being written. Wait for one of them "
-                            "to finish, or stop it, then ask again.")
+            yield "error", one_person_full(mine)
         else:
             yield "error", ("Ask is answering as many questions as it can right now. "
                             "Ask again in a minute.")

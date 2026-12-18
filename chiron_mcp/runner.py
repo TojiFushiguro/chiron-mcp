@@ -274,6 +274,49 @@ def free_mb() -> int | None:
     return None
 
 
+def container_left_mb(root: Path = Path("/sys/fs/cgroup")) -> int | None:
+    """The memory left under this container's own limit, in MB; None when it has no limit, or
+    this is not a container. Inside a container /proc/meminfo shows the machine's memory,
+    so a limit set for the container itself (Docker's --memory) is read from its control
+    group: the limit less what is in use, not counting the file cache the kernel gives back
+    when asked (as `docker stats` counts it)."""
+    def number(path: Path) -> int | None:
+        try:
+            text = path.read_text().strip()
+        except OSError:
+            return None
+        return int(text) if text.isdigit() else None
+
+    def stat(path: Path, key: str) -> int:
+        try:
+            for line in path.read_text().splitlines():
+                parts = line.split()
+                if len(parts) == 2 and parts[0] == key and parts[1].isdigit():
+                    return int(parts[1])
+        except OSError:
+            pass
+        return 0
+
+    old = root / "memory"
+    for limit, used, stats, cache in ((root / "memory.max", root / "memory.current", root / "memory.stat", "inactive_file"),
+                                      (old / "memory.limit_in_bytes", old / "memory.usage_in_bytes", old / "memory.stat",
+                                       "total_inactive_file")):
+        most, now = number(limit), number(used)
+        if most is None or now is None or most >= 1 << 60:   # "max", or the number that stands for no limit
+            continue
+        return max(0, most - max(0, now - stat(stats, cache))) // (1024 * 1024)
+    return None
+
+
+def room_mb() -> int | None:
+    """What a process here may still take, in MB: the machine's free memory, or what is left
+    under this container's own limit when that is less. None where neither can be read."""
+    free, left = free_mb(), container_left_mb()
+    if left is None:
+        return free
+    return left if free is None else min(free, left)
+
+
 def _room(wait: float, gone=None) -> bool:
     """Wait until the server has the memory a box needs; False when the wait ran out."""
     deadline = time.monotonic() + max(0.0, wait)

@@ -14,6 +14,7 @@ writes a snapshot.
 
 from __future__ import annotations
 
+import bisect
 import copy
 import json
 import os
@@ -1335,11 +1336,18 @@ def chiron_run_code(
         Default: the patients' own fields. Fields that identify people (names, ids,
         addresses, postcodes, and any the dictionary marks as PHI, such as a birth date) are
         never given: use "age" instead of a birth date.
+        A name or coded value recorded in several spellings ("Asthma", "ASTHMA", "Asthm"; "F",
+        "f") comes in one, the most common, as chiron_query counts it: match a name exactly
+        as the table has it (look at the values first). "as_recorded": true on a table keeps
+        the recorded spellings, for a question about the spellings themselves.
     where, match, start_from: which patients, as in chiron_query; all of them by default.
 
     Returns printed (what the code printed), errors, problem (a time, memory or box problem),
-    files (what it made; the page shows them under the answer), patients and data (each
-    file's rows and columns).
+    files (what it made; the page shows them under the answer), patients (how many match
+    `where`) and data (each file's rows and columns, and patients: how many of them have rows
+    in it; empty: the rows with no value in a column, which fall out of a
+    groupby or a comparison, so say how many when it matters; spellings_merged: the names
+    given in one spelling).
     """
     from chiron_mcp import coderun
 
@@ -1785,10 +1793,21 @@ def _groups(counts: dict, top: int) -> tuple[list[dict], int]:
     # one longer name, and is rare next to it (at most a tenth as many). "prov-14" next
     # to "prov-140".."prov-149", or "prov-40" with as many patients as "prov-400", is a
     # value of its own.
+    # The names a spelling could cut short all start with it, so in sorted order they follow
+    # it in one run: found by position, not by comparing every name with every other. With
+    # tens of thousands of values (a variable of codes or ids) that is the difference
+    # between a moment and minutes.
+    in_order = sorted(merged)
     for key in sorted(merged, key=len):
         if key not in merged or len(key) < 5:
             continue
-        longer = [k for k in merged if k != key and k.startswith(key) and len(key) >= 0.8 * len(k)]
+        longer = []
+        at = bisect.bisect_left(in_order, key)
+        while at < len(in_order) and in_order[at].startswith(key) and len(longer) < 2:
+            k = in_order[at]
+            at += 1
+            if k != key and k in merged and len(key) >= 0.8 * len(k):
+                longer.append(k)
         if len(longer) == 1 and merged[longer[0]]["approx"] >= 10 * merged[key]["approx"]:
             g, host = merged.pop(key), merged[longer[0]]
             host["values"] += g["values"]
