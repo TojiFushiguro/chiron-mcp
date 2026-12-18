@@ -7,7 +7,7 @@ how the pieces fit.
 | Part | File | What it does |
 |---|---|---|
 | The tool | `chiron_mcp/coderun.py` | Checks who may run code, builds the data through Chiron's own rules, sends it to the runner, keeps the files with the answer |
-| The runner | `chiron_mcp/runner.py` | The only part that starts boxes, with settings fixed in its code |
+| The runner | `chiron_mcp/runner.py` | The only part that starts boxes, with settings fixed in its code. It talks to Docker over Docker's own socket (no docker program is run), gives people turns, waits when the server is short of memory, and reads what a box hands back with a small reader of its own that knows plain files only |
 | The boxes | `sandbox/python`, `sandbox/r`, `sandbox/run.sh` | The images, and the trusted start of every box |
 | The charts | `chiron_mcp/figure.py` | Takes a chart's figure (its numbers and layout) out of the file a run wrote, and cleans it |
 | The tables | `chiron_mcp/cells.py` | Marks any cell of a downloaded table that a spreadsheet would run as a formula |
@@ -46,6 +46,9 @@ file, and that file is never shown to anyone:
     python -m chiron_mcp.runner          # Docker must be running; socket ~/.chiron-mcp/runner/runner.sock
     CHIRON_MCP_CODE=1 python -m chiron_mcp.webapp
 
+On a server the runner is a service of Ask's compose file (the `code` profile): see "The code
+tool" in `deploy/README.md`.
+
 Ask offers the tool only with `CHIRON_MCP_CODE=1`, only in a person's own conversation,
 only to an account that sees patient rows (never aggregate-only), and only to the people in
 `CHIRON_MCP_CODE_USERS` when that list is set. Elsewhere the tool is not even listed.
@@ -55,8 +58,20 @@ only to an account that sees patient rows (never aggregate-only), and only to th
 - No network at all, not even to the computer it runs on.
 - Read-only system files; 320 MB of working space and 128 MB of scratch space, in memory.
 - The user nobody, no Linux capabilities, no way to gain privileges.
-- 60 seconds, 768 MB of memory, 1 CPU, 128 processes; one box at a time.
-- Docker keeps no log of its output. The box is deleted when the run ends.
+- 60 seconds, 768 MB of memory, 1 CPU, 128 processes; one box at a time. Other runs wait
+  their turn, people take turns, and one person has at most 4 runs waiting or going. One
+  answer runs code at most 6 times.
+- Never an image fetched from anywhere: a box's image is on the server or the run fails.
+- Docker is asked for seven things and no others: make the box, open its input and output,
+  start it, kill it, remove it, list the runner's own boxes, and say whether Docker is
+  there. Data goes in on the box's input and comes back on its output, so the runner never
+  asks Docker to copy files into or out of a box, to run a second program in one, or to
+  checkpoint one (`tests/code_tool.py` holds it to that list).
+- Docker keeps no log of its output. The box is deleted when the run ends, and at once
+  when the answer it runs for ends first (the page closed, a newer question, the time limit).
+- It hands back plain files with plain names only: at most 12 files, 12 MB each, 32 MB a
+  run. A link, a device, a pipe, a second file of the same name or a name written in an
+  unusual way is not kept, and the answer is told which and why.
 - gVisor around it where the server has it (`CHIRON_RUNNER_RUNTIME=runsc`).
 
 ## What the data is
@@ -68,6 +83,15 @@ only to an account that sees patient rows (never aggregate-only), and only to th
   patient instead, at the account's own view of the dates.
 - Each patient is a number of the run's own (1 to N), never an id.
 - Tables and text files the code makes keep at most 500 rows (Ask's records limit).
+- A table given to code has at most 300,000 rows; one answer builds its tables at a time,
+  and only while the server has memory to spare.
+
+## What is kept
+
+- A run's files lie beside the answer's trace and are shown under the answer's own checks.
+- One answer keeps at most 64 MB, one person's conversations 512 MB all together
+  (`CHIRON_MCP_CODE_KEEP_MB`). Past a ceiling a file is not kept and the answer says so.
+- Deleting a conversation deletes its files.
 
 ## Check
 

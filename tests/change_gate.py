@@ -570,6 +570,96 @@ if ready:
             if was[1]:
                 T_.set_active(cu, was[1])
 
+        # a report's columns, changed the way a small model asks: one column, in the user's own words
+        under("save")
+        q = S.chiron_query(DS, where=[{"condition": "asthma"}],
+                           show={"report": {"name": stamp + " columns", "columns": ["gender", "medication"]}})
+        rid6 = (q.get("report") or {}).get("report_id")
+        if rid6:
+            made.append(rid6)
+        under("report")
+
+        def stored(rid: int) -> dict:
+            return json.loads(models.UserCreatedContent.objects.get(pk=rid).definition)
+
+        def column(rid: int, ends: str) -> dict:
+            return next((f for f in (stored(rid).get("table_def") or {}).get("fields") or []
+                         if str(f.get("concept_id")).endswith(ends)), {})
+
+        def looked_for(rid: int) -> list:
+            return (column(rid, "medication__description").get("aggregation_settings") or {}).get("values") or []
+
+        if not rid6:
+            check("[columns] a report to change", False, q.get("error"))
+        else:
+            first = stored(rid6)
+            r = S.chiron_update_report(DS, rid6, columns=[
+                {"concept_id": column(rid6, "__gender").get("concept_id"), "aggregation": "stack"},
+                {"has": {"medication": "albuterol"}}])
+            said = str(r.get("error"))
+            check("[columns] a column written the query tool's way: refused with what a column is and how to ask, nothing changed",
+                  "Not a column" in said and "set_aggregation" in said and "has_value" in said and stored(rid6) == first, said[:220])
+            r = S.chiron_update_report(DS, rid6, add_columns=["birthdate"])
+            check("[columns] a bare word where a column goes: the same refusal", "Not a column" in str(r.get("error"))
+                  and stored(rid6) == first, str(r.get("error"))[:120])
+            r = S.chiron_update_report(DS, rid6, set_aggregation=[{"aggregation": "has_value"}])
+            check("[columns] a change that names no column says what one is", "set_aggregation item" in str(r.get("error"))
+                  and stored(rid6) == first, str(r.get("error"))[:160])
+            r = S.chiron_update_report(DS, rid6, set_aggregation=[{
+                "column": "medication", "aggregation": "has_value",
+                "settings": {"values": ["albuterol"], "return_value": "boolean"}}])
+            f = column(rid6, "medication__description")
+            vals = looked_for(rid6)
+            from chiron_mcp import query as Q
+
+            var = next(v for v in Q.catalogue(ident) if v.cid == f.get("concept_id"))
+            recorded = {str(k) for k in Q._groups(ident, var)[1]}
+            check("[columns] 'show medication as whether they take albuterol': the column becomes yes/no, for every recorded spelling",
+                  not r.get("error") and f.get("aggregation_method") == "has_value" and bool(vals)
+                  and all("albuterol" in v.lower() and v in recorded for v in vals)
+                  and len(vals) == len([v for v in recorded if "albuterol" in v.lower()]), (r.get("error"), vals[:3], len(vals)))
+            check("[columns] the column was named by a plain word, and the other column is as it was",
+                  any("has_value" in c for c in r.get("changed") or [])
+                  and column(rid6, "__gender") == next(x for x in first["table_def"]["fields"] if str(x.get("concept_id")).endswith("__gender")),
+                  r.get("changed"))
+            back = S.chiron_run_saved_report(DS, rid6, 1, 50)
+            names = [str(h.get("name") if isinstance(h, dict) else h).lower() for h in back.get("header") or []]
+            at = next((i for i, h in enumerate(names) if "has value" in h), None)
+            cells = {str((row if isinstance(row, list) else list(row.values()))[at]).lower() for row in back.get("records") or []} if at is not None else set()
+            check("[columns] and the report runs: that column is true or false for each patient",
+                  not back.get("error") and bool(cells) and cells <= {"true", "false", "yes", "no", "1", "0"} and back.get("subject_count") == q.get("count"),
+                  str(back.get("error") or (names, sorted(cells), back.get("subject_count")))[:200])
+            if vals:
+                r = S.chiron_update_report(DS, rid6, set_aggregation=[{
+                    "column": "medication description", "aggregation": "has_value",
+                    "settings": {"values": [vals[0]], "return_value": "boolean"}}])
+                check("[columns] a value written as it is recorded is kept as it is, nothing added", not r.get("error") and looked_for(rid6) == [vals[0]],
+                      (r.get("error"), looked_for(rid6)))
+                r = S.chiron_update_report(DS, rid6, set_aggregation=[{
+                    "column": "medication description", "aggregation": "has_value", "settings": {"values": "albuterol"}}])
+                check("[columns] one value given as plain text, not a list: taken the same way", not r.get("error") and sorted(looked_for(rid6)) == sorted(vals),
+                      (r.get("error"), len(looked_for(rid6))))
+            # a column added by the name the user said, or by an id with the wrong table before it
+            r = S.chiron_update_report(DS, rid6, add_columns=[{"concept_id": "birthdate"}, {"name": "city"},
+                                                              {"concept_id": DS + "__patients__marital"}])
+            have = [str(f.get("concept_id")).split("__", 1)[-1] for f in (stored(rid6).get("table_def") or {}).get("fields") or []]
+            check("[columns] columns added by plain name (and by an id with the wrong table): the patient's own variables are added",
+                  not r.get("error") and have[-3:] == ["subject__birthdate", "subject__city", "subject__married"], (r.get("error"), have))
+            r = S.chiron_update_report(DS, rid6, add_columns=[{"concept_id": "zzz no such variable"}])
+            check("[columns] a name that is no variable: refused with the closest names, nothing added",
+                  "No variable called" in str(r.get("error")) and len((stored(rid6).get("table_def") or {}).get("fields") or []) == len(have),
+                  str(r.get("error"))[:140])
+            kept = stored(rid6)
+            r = S.chiron_update_report(DS, rid6, set_aggregation=[{
+                "column": "medication description", "aggregation": "has_value",
+                "settings": {"values": ["zzz no such medicine"], "return_value": "boolean"}}])
+            check("[columns] a word that matches no value: refused with the values there are (it used to be saved, and was false for everyone)",
+                  "matches" in str(r.get("error")) and stored(rid6) == kept, str(r.get("error"))[:160])
+            under("results")
+            r = S.chiron_update_results(DS, add_columns=[{"has": {"medication": "albuterol"}}])
+            check("[columns] the Results tab's tool refuses a malformed column the same way, and changes nothing",
+                  "Not a column" in str(r.get("error")) and workspace() == before_ws, str(r.get("error"))[:120])
+
         # outside Ask (the tool server used straight from a client that shows each call): as before
         under(None)
         r = S.chiron_open_in_ui(DS, cd, None, stamp + " direct", "report")

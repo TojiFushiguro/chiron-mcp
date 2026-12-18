@@ -134,8 +134,9 @@ FILE_WRITE = re.compile(r"write_text\(|write_bytes\(|open\([^)]*,\s*['\"][wax]b?
 # where the tools' code keeps files of Ask's own (never Chiron's data, never another person's chat):
 # a code run's files (and, beside each table among them, the copy a download is given), the
 # sign-in key of the HTTP endpoint, the lists and figures kept to answer faster, a group of
-# patients named for a follow-up, the runner's socket
-OWN_FILES = {("coderun", "_keep"), ("cells", "keep_marked"), ("oauth", "_key"), ("oauth", "_state_dir"),
+# patients named for a follow-up, the runner's socket, and the empty file code runs lock so
+# that they build their tables one at a time
+OWN_FILES = {("coderun", "_keep"), ("coderun", "_building"), ("cells", "keep_marked"), ("oauth", "_key"), ("oauth", "_state_dir"),
              ("query", "_groups"), ("query", "units_by_name"), ("query", "_save_group"), ("query", "_statistics"),
              ("query", "_computing"), ("runner", "serve")}
 WAYS_OUT = re.compile(r"\bsubprocess\b|os\.system\(|os\.popen\(|\bPopen\(|urllib\.request|urlopen\(|http\.client"
@@ -286,8 +287,11 @@ def part_reach() -> None:
           socks and all(m in ("coderun", "runner") and "socket.AF_UNIX" in text for m, text in socks), socks)
     used = {n.attr for n in ast.walk(TREE["coderun"])
             if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == "runner"}
-    check("[reach] the code tool takes only the runner's address from the runner (it never starts a box itself)",
-          used == {"default_socket"}, sorted(used))
+    check("[reach] the code tool takes two things from the runner, its address and its reading of the machine's free memory "
+          "(it never starts a box itself)", used == {"default_socket", "free_mb"}, sorted(used))
+    free = functions("runner").get("free_mb", "")
+    check("[reach] that reading only reads: one file of the machine's own, nothing written, no program started",
+          "/proc/meminfo" in free and not FILE_WRITE.search(free) and not WAYS_OUT.search(free) and "socket" not in free, free[:200])
     asked = [n for n in ast.walk(TREE["server"]) if isinstance(n, ast.Call)
              and getattr(n.func, "attr", getattr(n.func, "id", "")) in ("eval", "exec", "compile", "__import__")]
     check("[reach] no tool turns text into code on the Ask server", not asked, [n.lineno for n in asked])

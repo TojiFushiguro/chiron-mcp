@@ -316,6 +316,7 @@ class Result:
 
 # Every conversation a run starts, so its transcript can be deleted at the end.
 STARTED: set[tuple[str, str]] = set()
+MODELS: set[str] = set()
 
 
 def ask(q: str, cookie: str, dataset: str = DS, thread: str | None = None) -> dict:
@@ -341,6 +342,15 @@ def ask(q: str, cookie: str, dataset: str = DS, thread: str | None = None) -> di
                     break
     if isinstance(events.get("thread"), str):
         STARTED.add((events["thread"], cookie))
+    start = events.get("trace_start")
+    if not MODELS and isinstance(start, dict) and start.get("id"):
+        # which model answered, read once from an answer's own trace (for the results' reader)
+        try:
+            seen = urllib.request.Request(f"{ASK}/trace?id={start['id']}", headers={"Cookie": f"sessionid={cookie}"})
+            with urllib.request.urlopen(seen, timeout=30) as resp:
+                MODELS.add(str(json.loads(resp.read()).get("model") or "not named in the trace")[:60])
+        except (OSError, ValueError):
+            pass
     return events
 
 
@@ -675,7 +685,7 @@ def check(r: Result, case: Case, ev: dict, cookie: str, truth: dict, dataset: st
 def report_flow(r: Result, case: Case, cookie: str, truth: dict) -> None:
     """Create, rename, refilter and delete one report in one conversation, checking
     Chiron's own API after every step rather than trusting the answer."""
-    first, second = "E2E flow report", "E2E flow renamed"
+    first, second = OWN_REPORTS[0], OWN_REPORTS[1]
     everyone, women = truth["asthma"]["right"], truth["female_asthma"]["right"]
     state = {"thread": None}
 
@@ -883,7 +893,7 @@ def results_flow(r: Result, case: Case, cookie: str, truth: dict) -> None:
         r.fail("the answer does not list the Results columns")
 
     want_cols, want_sort = columns()
-    ev = _turn(r, state, case, cookie, "save", "Save my results as a report called 'E2E results copy'")
+    ev = _turn(r, state, case, cookie, "save", f"Save my results as a report called '{OWN_REPORTS[2]}'")
     m = re.search(r"/reports/(\d+)", (ev.get("link") or {}).get("url", ""))
     if not m:
         r.fail(f"no Report button (link: {ev.get('link')})")
@@ -907,7 +917,7 @@ def report_columns_flow(r: Result, case: Case, cookie: str, truth: dict) -> None
     """Change how a report's columns are shown, checked in Chiron's report API."""
     state: dict = {}
     ev = _turn(r, state, case, cookie, "save",
-               "Save patients with asthma as a report called 'E2E columns', with gender and "
+               f"Save patients with asthma as a report called '{OWN_REPORTS[3]}', with gender and "
                "medication description columns")
     m = re.search(r"/reports/(\d+)", (ev.get("link") or {}).get("url", ""))
     if not m:
@@ -1064,6 +1074,25 @@ def delete_refused(r: Result, case: Case, cookie: str) -> None:
         r.warn("refusal offered a link")
 
 
+# The names this suite gives its reports. A run stopped part-way leaves them behind, and a
+# second report of the same name makes "that report" mean two things: the next run's case
+# then fails for a reason that is not Ask's (seen once: two leftovers from a month before).
+OWN_REPORTS = ("E2E flow report", "E2E flow renamed", "E2E results copy", "E2E columns")
+
+
+def tidy_before() -> None:
+    """Remove what an earlier, interrupted run of this suite left: only reports with its own
+    fixed names, and only the test users' own."""
+    from chiron.models import UserCreatedContent
+
+    left = UserCreatedContent.objects.filter(
+        name__in=OWN_REPORTS, creator__user__username__in=["demouser", "admin"])
+    n = left.count()
+    if n:
+        left.delete()
+        print(f"removed {n} report(s) an earlier, interrupted run of this suite left behind")
+
+
 def cleanup(results: list[Result]) -> None:
     """Delete the reports this run created, so repeated runs leave Chiron tidy."""
     from chiron.models import UserCreatedContent
@@ -1153,10 +1182,14 @@ CASES = [
     # --- breakdowns, checked cell by cell
     Case("breakdown_1d", "Break down asthma patients by gender", "breakdown", "asthma"),
     # one asthma patient has no recorded gender; the answer must say so or the table
-    # visibly fails to add up (rows 840, total 841)
+    # visibly fails to add up (rows 840, total 841). The words may come in any order within
+    # one sentence: "1 patient has no recorded gender", "gender was missing for 1 of them",
+    # "the gender of one patient is unknown"
     Case("breakdown_2d", "Break down asthma patients by gender and race", "breakdown",
          "asthma", pattern=r"\b(1|one)\b[^.|]*(no|without|missing|unknown|unrecorded)"
-                           r"[^.|]*gender"),
+                           r"[^.|]*gender"
+                           r"|gender(?=[^.|]*\b(1|one)\b)"
+                           r"(?=[^.|]*\b(no|without|missing|unknown|unrecorded|not recorded)\b)"),
     Case("breakdown_whole", "How many patients are there of each gender?", "breakdown",
          also=["female", "male"]),
     Case("agg_breakdown", "Break down subjects by encounter type", "masked",
@@ -1271,6 +1304,7 @@ def main() -> int:
     print(f"  {'asthma gender x race':24} {grid}")
     sessions = {u: mint_session(u) for u in {c.user for c in cases} | {"admin", "demouser"}}
     SESSIONS.update(sessions)
+    tidy_before()
     for c in cases:
         if c.id == "most_readings":
             c.pattern = re.escape(most_id[:8])
@@ -1300,6 +1334,8 @@ def main() -> int:
             print(f"        {n}")
         if not r.ok:
             print("        answer: " + r.answer.replace("\n", " ")[:260])
+    if MODELS:
+        print(f"NOTE  the model that answered: {', '.join(sorted(MODELS))}")
     cleanup(results)
     print(f"\n{len(results) - failed}/{len(results)} passed")
     return 1 if failed else 0

@@ -3229,7 +3229,7 @@ function paintBot(body, turn) {
     const list = turn.steps.length ? turn.steps : [{ label: 'Thinking', n: 1 }];
     list.forEach((s, i) => {
       const chip = el('span', 'step' + (i === list.length - 1 ? ' working' : ''),
-        s.n > 1 ? `${s.label} ×${s.n}` : s.label);
+        s.waiting && i === list.length - 1 ? 'Waiting for the code box' : s.n > 1 ? `${s.label} ×${s.n}` : s.label);
       steps.appendChild(chip);
     });
     body.appendChild(steps);
@@ -3451,16 +3451,27 @@ const CHART_SEEN = 'IntersectionObserver' in window ? new IntersectionObserver(e
 window.addEventListener('beforeprint', () => document.querySelectorAll('.cr-chart[data-figure]').forEach(h => drawChart(h)));
 // the libraries of charts as they were shown before (kept in this browser): no longer used
 try { if (window.caches) caches.delete('ask-chart-libs').catch(() => {}); } catch (_) {}
+// The one run an answer shows: the last that worked. When none did, the last that ran. A call
+// turned away before any code ran (the answer's runs used up, a field it may not have, no
+// room on the server) shows only when the answer has nothing else.
+function shownRun(runs) {
+  const all = (runs || []).filter(Boolean);
+  const ran = all.filter(r => r.run || typeof r.seconds === 'number');
+  const worked = ran.filter(r => r.ok);
+  return (worked.length ? worked : ran.length ? ran : all).slice(-1);
+}
+
 function codeBlock(code) {
   const box = el('div', 'code-runs');
-  code.runs.slice(-1).forEach(r => {   // the final run only
+  shownRun(code.runs).forEach(r => {   // one run only
     const run = el('div', 'code-run');
     const head = el('div', 'cr-head');
     head.appendChild(el('b', null, r.language === 'r' ? 'R' : 'Python'));
     const secs = typeof r.seconds === 'number' ? (Math.round(r.seconds * 10) / 10) + ' s' : '';
-    head.appendChild(el('span', null, ['ran' + (secs ? ' in ' + secs : ''),
+    const didRun = !!r.run || typeof r.seconds === 'number';   // a call turned away before any code ran did not
+    if (didRun) head.appendChild(el('span', null, ['ran' + (secs ? ' in ' + secs : ''),
       r.patients ? 'on ' + Number(r.patients).toLocaleString() + ' patients' : ''].filter(Boolean).join(' ')));
-    if (!r.ok) head.appendChild(el('span', 'cr-fail', r.problem ? 'stopped' : 'failed'));
+    if (!r.ok) head.appendChild(el('span', 'cr-fail', !didRun ? 'did not run' : r.problem ? 'stopped' : 'failed'));
     head.appendChild(el('span', 'sp'));
     run.appendChild(head);
     // Under the answer: its charts. What the code printed, and the code itself, wait behind
@@ -3832,10 +3843,19 @@ function ask(text, opts) {
   src.addEventListener('step', e => {
     const tool = parse(e); if (!tool) return;
     const label = STEP_LABELS[tool] || String(tool).replace(/_/g, ' ');
+    turn.steps.forEach(s => { delete s.waiting; });
     const last = turn.steps[turn.steps.length - 1];
     const same = turn.steps.find(s => s.label === label);
     if (same) { same.n += 1; if (same !== last) { turn.steps.splice(turn.steps.indexOf(same), 1); turn.steps.push(same); } }
     else turn.steps.push({ label, n: 1 });
+    repaint(turn);
+  });
+  // The code box takes one run at a time. While this answer's code waits its turn the
+  // step says so, and goes back to "Running code" once it is in the box.
+  src.addEventListener('code_box', e => {
+    const last = turn.steps[turn.steps.length - 1];
+    if (!last) return;
+    if (parse(e) === 'waiting') last.waiting = true; else delete last.waiting;
     repaint(turn);
   });
   // The answer's trace: started, built step by step as Claude works, then finished

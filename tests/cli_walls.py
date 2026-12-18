@@ -606,10 +606,35 @@ def part4() -> None:
     unlocked = [name for name, text in app.items() if "<<: *app-locked" not in text]
     check(f"[container] every container made from the app image has the lock ({', '.join(sorted(app)) or 'none found'})",
           len(app) >= 2 and not unlocked, unlocked)
+    # Docker's own socket is as good as the whole machine. Exactly one container may hold it:
+    # the code runner, which the model program cannot reach except through one tool, and
+    # which is held to more than the lock (checked just below).
     loose = [name for name, text in services.items()
-             if re.search(r"(?m)^\s+(privileged:\s*true|network_mode:\s*[\"']?host|pid:\s*[\"']?host|cap_add:)", text) or "docker.sock" in text]
-    check("[container] no container is privileged, shares the machine's network or processes, adds a power back, or holds Docker's own socket",
-          not loose, loose)
+             if re.search(r"(?m)^\s+(privileged:\s*true|network_mode:\s*[\"']?host|pid:\s*[\"']?host|cap_add:)", text)
+             or ("docker.sock" in text and name != "runner")]
+    check("[container] no container is privileged, shares the machine's network or processes, or adds a power back; "
+          "none but the code runner holds Docker's own socket", not loose, loose)
+    runner = services.get("runner")
+    if runner is not None:
+        need = {
+            "starts only when the operator asks for the code tool": re.search(r'(?m)^    profiles:\s*\[\s*"code"\s*\]', runner),
+            "no network at all": re.search(r"(?m)^    network_mode:\s*none\b", runner),
+            "its own files cannot be changed": re.search(r"(?m)^    read_only:\s*true\b", runner),
+            "the lock": "<<: *app-locked" in runner,
+            "a ceiling on its memory": re.search(r"(?m)^    mem_limit:\s*\S", runner) and re.search(r"(?m)^    memswap_limit:\s*\S", runner),
+            "a ceiling on its processes": re.search(r"(?m)^    pids_limit:\s*\d", runner),
+            "no port": not re.search(r"(?m)^    ports:", runner),
+            "nothing of the machine but Docker's socket": sorted(re.findall(r"(?m)^      - (/[^:\s]+):", runner)) == ["/var/run/docker.sock"],
+            "no password, key or database address": not re.search(r"(?i)secret|password|token|database_url|warehouse|<<: \*app-env", runner),
+        }
+        missing = [what for what, ok in need.items() if not ok]
+        check("[container] the code runner, the one container that may ask Docker for boxes: only on request, no network, "
+              "read-only, locked, limited, no port, no secrets, nothing else of the machine", not missing, missing)
+        holders = {name: re.findall(r"(?m)^      - runner-socket:(\S+)", text) for name, text in services.items() if "runner-socket:" in text}
+        check("[container] the runner's own socket is handed to Ask alone, read-only",
+              holders == {"runner": ["/run/ask-runner"], "ask": ["/run/ask-runner:ro"]}, holders)
+        model_side = [name for name in ("ask", "chiron", "mcp") if "docker.sock" in services.get(name, "")]
+        check("[container] the containers the model program and people's requests run in never hold Docker's socket", not model_side, model_side)
     published = sorted(name for name, text in services.items() if re.search(r"(?m)^    ports:", text))
     check("[container] only the front door (web) is published on the machine", published == ["web"], published)
     # the add-on (one container beside a Chiron that is already there): the same lock, and

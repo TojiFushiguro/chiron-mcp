@@ -2,6 +2,8 @@
 
     python3 check.py              # from the deploy/ directory, after setup.sh
     python3 check.py --here       # https mode: reach the site on this machine directly
+    python3 check.py --code       # only the code tool's box: a line of Python and one of R
+                                  # (no login is made and no question asked)
 
 Standard library only (macOS's system python3 is enough). Makes a real Chiron login
 session inside the chiron container, so no password is ever typed or sent. Exit code 0
@@ -84,13 +86,47 @@ def send_to_this_machine(host):
     socket.getaddrinfo = patched
 
 
+# What Ask's container is asked to run when the code tool is on: 6 * 7 in each language,
+# through the same call an answer makes. Prints one JSON line: what each box printed, or why not.
+CODE_PROBE = """
+import json
+from chiron_mcp import coderun
+said = {}
+for language, code in (("python", "print(6 * 7)"), ("r", "cat(6 * 7)")):
+    try:
+        r = coderun._send({"language": language, "code": code, "who": "check", "thread": "check"}, b"")
+        said[language] = (r.get("stdout") or r.get("problem") or r.get("refused") or "nothing printed")[:160]
+    except Exception as exc:
+        said[language] = str(exc)[:160]
+print(json.dumps(said))
+"""
+
+
 def check(name, ok, detail=""):
     results.append(ok)
     print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail else ""))
 
 
+def code_box():
+    """The code tool's box: one line of Python and one of R, sent from Ask's own container
+    the way an answer sends them. No account is used and no question is asked."""
+    out = subprocess.run(["docker", "compose", "exec", "-T", "ask", "python", "-c", CODE_PROBE],
+                         cwd=HERE, capture_output=True, text=True).stdout.strip().splitlines()[-1:]
+    try:
+        said = json.loads(out[0]) if out else {}
+    except ValueError:
+        said = {}
+    for language, name in (("python", "Python"), ("r", "R")):
+        told = str(said.get(language) or "").strip()
+        check(f"the code box runs {name}", told == "42", told or "no answer from Ask's container: docker compose ps runner")
+
+
 def main():
     e = env()
+    if "--code" in sys.argv:
+        code_box()
+        print(f"\n{sum(results)}/{len(results)} passed")
+        return 0 if all(results) else 1
     base = e["PUBLIC_URL"].rstrip("/")
     auth = gate_header()
     host = urllib.parse.urlparse(base).hostname
@@ -236,6 +272,10 @@ def main():
         figures = {int(n.replace(",", "")) for n in re.findall(r"\d[\d,]*", answer)}
         check("Ask answers a question", chiron_count in figures,
               (answer or error)[:120].replace("\n", " "))
+
+    # The code tool, where it is switched on (ASK_CODE=1 in .env).
+    if e.get("ASK_CODE", "").strip().lower() in ("1", "true", "yes"):
+        code_box()
 
     print(f"\n{sum(results)}/{len(results)} passed")
     return 0 if all(results) else 1

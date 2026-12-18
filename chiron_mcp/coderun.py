@@ -21,15 +21,34 @@
    interactive chart only the figure is kept (figure.py), as JSON for Ask's own page to
    draw: the page the run wrote is not kept, and no script of a run reaches a browser.
 
+What is kept has a ceiling: one answer keeps at most ANSWER_BYTES from all its runs, and one
+person's conversations at most CHIRON_MCP_CODE_KEEP_MB together (the web server works out
+what the person has left when an answer starts). A file past either is not kept, and the
+answer is told why; deleting a conversation frees its files.
+
+Building a big table takes memory (about 1.1 MB for each 1,000 rows while it is made), so
+one answer builds its tables at a time on a machine, and only while the machine has
+BUILD_MB free: otherwise the run waits a little, then is refused with words that say so.
+
+One answer runs code at most RUNS_MAX times. The model is told to make do with three; the
+count here is the wall behind that, so an answer that keeps running code (talked into it by
+something it read, or going round in circles) stops taking the box from everyone else.
+
 Settings (environment): CHIRON_MCP_CODE=1 switches the tool on; CHIRON_MCP_CODE_USERS, a
 comma-separated list of usernames, keeps it to those people; CHIRON_MCP_CODE_SOCKET is the
-runner's socket (runner.default_socket()); the web server gives each answer its folder in
-CHIRON_MCP_CODE_DIR and its conversation in CHIRON_MCP_CODE_THREAD.
+runner's socket (runner.default_socket()); CHIRON_MCP_CODE_KEEP_MB (512) is what one person's
+conversations may keep from code; CHIRON_MCP_CODE_ROWS (300000) is the most rows one table
+may have, and CHIRON_MCP_CODE_BUILD_MB (600) the memory that must be free before tables are
+built (0: never wait for memory); the web server gives each answer its folder in
+CHIRON_MCP_CODE_DIR, its conversation in CHIRON_MCP_CODE_THREAD, the room the person has
+left in CHIRON_MCP_CODE_ROOM and the machine's one lock for building tables in
+CHIRON_MCP_CODE_LOCK.
 """
 
 from __future__ import annotations
 
 import base64
+import contextlib
 import csv
 import io
 import json
@@ -37,23 +56,35 @@ import os
 import re
 import socket
 import tarfile
+import threading
 import time
 from pathlib import Path
 
 from chiron_mcp import cells, figure, identity
 from chiron_mcp.identity import AccessError
 
+def _setting(name: str, default: int, least: int = 0) -> int:
+    try:
+        return max(least, int(os.environ.get(name) or default))
+    except ValueError:
+        return default
+
+
 TABLES_MAX = 6                   # tables one run may ask for
-DATA_ROWS = 300_000              # rows of one table
+DATA_ROWS = _setting("CHIRON_MCP_CODE_ROWS", 300_000, 1_000)   # rows of one table
+BUILD_MB = _setting("CHIRON_MCP_CODE_BUILD_MB", 600)           # memory free before tables are built
+BUILD_WAIT = 60                  # seconds a run waits for its turn to build, and for that memory
 DATA_BYTES = 80 * 1024 * 1024    # bytes of all the tables
 OUT_ROWS = 500                   # rows a table the code made may keep (Ask's records limit)
 PRINTED_MAX = 20_000             # characters of printed output handed to the model
 ERRORS_MAX = 6_000               # characters of error output handed to the model
 SOCKET_SECONDS = 400             # the longest a run may take, waiting for its turn included
+ANSWER_BYTES = 64 * 1024 * 1024  # bytes all the runs of one answer may keep
+RUNS_MAX = 6                     # runs one answer may make (the model is told three)
 
 PATIENT_WORDS = {"patients", "patient", "subject", "subjects", "people", "persons", "demographics"}
-FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
-STORED = re.compile(r"^r[0-9]{1,3}-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+FILE_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}\Z")
+STORED = re.compile(r"r[0-9]{1,3}-[A-Za-z0-9][A-Za-z0-9._-]{0,79}\Z")
 CHART_EXT = ".fig"               # a kept chart's figure; no run can make a file of this kind
 # What is kept of a run's files, by the file's own ending (as runner.KINDS; decided here
 # again, so nothing is kept because a reply merely says what it is).
@@ -84,6 +115,82 @@ def allowed(username: str | None) -> bool:
     return not names or str(username or "").lower() in names
 
 
+def person_bytes() -> int:
+    """The bytes one person's conversations may keep from code, all together."""
+    try:
+        mb = int(os.environ.get("CHIRON_MCP_CODE_KEEP_MB") or 512)
+    except ValueError:
+        mb = 512
+    return max(1, mb) * 1024 * 1024
+
+
+def kept_bytes(folders) -> int:
+    """The bytes of files kept from code in these conversations' folders (each holds its
+    answers' code-<key> folders)."""
+    total = 0
+    for folder in folders:
+        try:
+            runs = [d for d in Path(folder).iterdir() if d.is_dir() and d.name.startswith("code-")]
+        except OSError:
+            continue
+        for d in runs:
+            try:
+                total += sum(f.stat().st_size for f in d.iterdir() if f.is_file())
+            except OSError:
+                continue
+    return total
+
+
+@contextlib.contextmanager
+def _building():
+    """This answer's turn to build its tables: one answer at a time on a machine (the lock
+    the web server names; none outside it), and only while the machine has BUILD_MB of
+    memory free. Several answers each building a big table at the same moment is what
+    could leave a small server without memory; one after the other, each sees what the one
+    before it took. A run waits up to BUILD_WAIT seconds, then is refused, and says why."""
+    import fcntl
+
+    from chiron_mcp import runner
+
+    parent, deadline = os.getppid(), time.monotonic() + BUILD_WAIT
+
+    def wait(why: str) -> None:
+        if os.getppid() != parent:
+            raise AccessError("The answer this run was for has ended.")
+        if time.monotonic() >= deadline:
+            raise AccessError(why)
+        time.sleep(0.5)
+
+    lock = None
+    path = os.environ.get("CHIRON_MCP_CODE_LOCK")
+    if path:
+        try:
+            lock = open(path, "a")
+        except OSError:
+            lock = None
+    try:
+        while lock is not None:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except OSError:
+                wait("Other code runs are loading their data right now. Try again in a minute.")
+        while BUILD_MB:
+            free = runner.free_mb()
+            if free is None or free >= BUILD_MB:
+                break
+            wait("The server is short of memory for a code run right now. Try again in a minute; a narrower "
+                 "table (one lab's name, a date range, fewer fields) also needs less.")
+        yield
+    finally:
+        if lock is not None:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_UN)
+            except OSError:
+                pass
+            lock.close()
+
+
 def socket_path() -> Path:
     from chiron_mcp import runner
 
@@ -97,6 +204,27 @@ def _language(text) -> str:
     if n in ("r", "rlang", "r-lang"):
         return "r"
     raise AccessError("language is 'python' or 'r'.")
+
+
+_RUNS: dict[str, list[int]] = {}     # an answer's folder: [runs it has made, its last run's number]
+_RUNS_LOCK = threading.Lock()        # two runs asked for at the same moment still get their own numbers
+
+
+def _a_run() -> None:
+    """Count one more run of this answer, as its data is about to be built; the run past
+    RUNS_MAX is refused. (A call refused before that, for a condition that matches nobody or
+    a table it may not have, cost little and is not counted.) An answer is known by the
+    folder the web server gave it. A tool server started for anything else (people's own
+    MCP clients) has none: it keeps no files, and its runs are not one answer's to count."""
+    folder = os.environ.get("CHIRON_MCP_CODE_DIR")
+    if not folder:
+        return
+    with _RUNS_LOCK:
+        count = _RUNS.setdefault(folder, [0, 0])
+        if count[0] >= RUNS_MAX:
+            raise AccessError(f"This answer has used all its code runs ({RUNS_MAX}). Answer from the runs so far, and "
+                              "say what could not be worked out.")
+        count[0] += 1
 
 
 def run(dataset: str, language: str, code: str, tables: list | None = None, where: list | None = None,
@@ -163,52 +291,54 @@ def run(dataset: str, language: str, code: str, tables: list | None = None, wher
     described: list[dict] = []
     notes: list[str] = []
     total = 0
-    for spec in specs:
-        if isinstance(spec, str):
-            spec = {"of": spec}
-        if not isinstance(spec, dict) or spec.get("of") in (None, "", {}):
-            raise AccessError("Each table needs 'of'. " + HELP)
-        unknown = sorted(set(spec) - {"of", "fields", "name", "latest", "earliest"})
-        if unknown:
-            raise AccessError(f"A table does not take {', '.join(map(repr, unknown))}. " + HELP)
-        of = spec["of"]
-        is_patients = isinstance(of, str) and of.strip().lower() in PATIENT_WORDS
-        default_name = _file_for(of)
-        if is_patients:
-            got = query.code_patients(ident, S, ids, spec.get("fields"), DATA_ROWS)
-            kind = "patients"
-        else:
-            fields = spec.get("fields")
-            _refuse_identifying(ident, S, cu, query, of, fields)
-            show = {"records": {"of": of, "limit": DATA_ROWS,
-                                **({"fields": fields} if fields not in (None, "", []) else {}),
-                                **{k: spec[k] for k in ("latest", "earliest") if spec.get(k) is not None}}}
-            said: list[str] = []
-            got = query._records(ident, S, cd, show, count, said, caps=(10 ** 9, 10 ** 9, DATA_ROWS), keys=True)
-            # records' own notes are written for a chat answer; only what the data itself is
-            # (dates as years for this account) carries over
-            years = [n for n in said if "year" in n.lower() and "only" in n.lower()]
-            if years:
-                got["note"] = years[0]
-            kind = got.get("of") or "records"
-        name = _name(spec.get("name") or default_name, files)
-        text = _csv(got["columns"], got["rows"], number)
-        data = text.encode("utf-8")
-        total += len(data)
-        if total > DATA_BYTES:
-            raise AccessError(f"The tables come to more than {DATA_BYTES // (1024 * 1024)} MB. Load fewer fields, "
-                              "a narrower kind of record (a lab's name), or fewer patients.")
-        files[name] = data
-        item = {"file": f"in/{name}", "of": kind, "rows": len(got["rows"]),
-                "columns": [column_name(c) for c in got["columns"]],
-                "column_labels": dict(zip([column_name(c) for c in got["columns"]], got["columns"]))}
-        if got.get("truncated"):
-            item["cut"] = f"only the first {len(got['rows']):,} of {got.get('total', 0):,} rows"
-            notes.append(f"{name} holds only the first {len(got['rows']):,} rows of {got.get('total', 0):,}: "
-                         "narrow it (a lab's name, a date range) for all of them, and say so if it matters.")
-        if got.get("note"):
-            notes.append(f"{name}: {got['note']}")
-        described.append(item)
+    _a_run()
+    with _building():
+        for spec in specs:
+            if isinstance(spec, str):
+                spec = {"of": spec}
+            if not isinstance(spec, dict) or spec.get("of") in (None, "", {}):
+                raise AccessError("Each table needs 'of'. " + HELP)
+            unknown = sorted(set(spec) - {"of", "fields", "name", "latest", "earliest"})
+            if unknown:
+                raise AccessError(f"A table does not take {', '.join(map(repr, unknown))}. " + HELP)
+            of = spec["of"]
+            is_patients = isinstance(of, str) and of.strip().lower() in PATIENT_WORDS
+            default_name = _file_for(of)
+            if is_patients:
+                got = query.code_patients(ident, S, ids, spec.get("fields"), DATA_ROWS)
+                kind = "patients"
+            else:
+                fields = spec.get("fields")
+                _refuse_identifying(ident, S, cu, query, of, fields)
+                show = {"records": {"of": of, "limit": DATA_ROWS,
+                                    **({"fields": fields} if fields not in (None, "", []) else {}),
+                                    **{k: spec[k] for k in ("latest", "earliest") if spec.get(k) is not None}}}
+                said: list[str] = []
+                got = query._records(ident, S, cd, show, count, said, caps=(10 ** 9, 10 ** 9, DATA_ROWS), keys=True)
+                # records' own notes are written for a chat answer; only what the data itself is
+                # (dates as years for this account) carries over
+                years = [n for n in said if "year" in n.lower() and "only" in n.lower()]
+                if years:
+                    got["note"] = years[0]
+                kind = got.get("of") or "records"
+            name = _name(spec.get("name") or default_name, files)
+            text = _csv(got["columns"], got["rows"], number)
+            data = text.encode("utf-8")
+            total += len(data)
+            if total > DATA_BYTES:
+                raise AccessError(f"The tables come to more than {DATA_BYTES // (1024 * 1024)} MB. Load fewer fields, "
+                                  "a narrower kind of record (a lab's name), or fewer patients.")
+            files[name] = data
+            item = {"file": f"in/{name}", "of": kind, "rows": len(got["rows"]),
+                    "columns": [column_name(c) for c in got["columns"]],
+                    "column_labels": dict(zip([column_name(c) for c in got["columns"]], got["columns"]))}
+            if got.get("truncated"):
+                item["cut"] = f"only the first {len(got['rows']):,} of {got.get('total', 0):,} rows"
+                notes.append(f"{name} holds only the first {len(got['rows']):,} rows of {got.get('total', 0):,}: "
+                             "narrow it (a lab's name, a date range) for all of them, and say so if it matters.")
+            if got.get("note"):
+                notes.append(f"{name}: {got['note']}")
+            described.append(item)
     files["tables.json"] = json.dumps({"patients": count, "who": what, "tables": described}, indent=1).encode()
 
     # -- the run --------------------------------------------------------------------------------
@@ -218,8 +348,9 @@ def run(dataset: str, language: str, code: str, tables: list | None = None, wher
             info = tarfile.TarInfo(name)
             info.size, info.mode, info.mtime = len(data), 0o644, int(time.time())
             tf.addfile(info, io.BytesIO(data))
+    files.clear()                # the tar holds them now: not held twice while the run waits
     reply = _send({"language": lang, "code": code, "who": username, "dataset": dataset_id,
-                   "thread": os.environ.get("CHIRON_MCP_CODE_THREAD") or ""}, blob.getvalue())
+                   "thread": os.environ.get("CHIRON_MCP_CODE_THREAD") or ""}, blob.getbuffer())
     if reply.get("refused") or reply.get("error"):
         return {"ok": False, "problem": "The code box refused the run: " + str(reply.get("refused") or reply.get("error"))}
 
@@ -317,7 +448,29 @@ def _csv(columns: list, rows: list, number: dict) -> str:
     return buf.getvalue()
 
 
-def _send(header: dict, blob: bytes) -> dict:
+def where(thread: str) -> dict | None:
+    """Whether this conversation's code is in the box or still waiting its turn, as the
+    runner says (for the page's "Waiting for the code box"); None when it cannot be asked."""
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(1.0)
+    try:
+        s.connect(str(socket_path()))
+        s.sendall(json.dumps({"where": True, "thread": thread, "input_bytes": 0}).encode("utf-8") + b"\n")
+        buf = bytearray()
+        while not buf.endswith(b"\n") and len(buf) < 65536:
+            chunk = s.recv(4096)
+            if not chunk:
+                break
+            buf.extend(chunk)
+        got = json.loads(bytes(buf))
+        return got if isinstance(got, dict) and got.get("ok") is True else None
+    except (OSError, ValueError):
+        return None
+    finally:
+        s.close()
+
+
+def _send(header: dict, blob) -> dict:
     path = socket_path()
     s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     s.settimeout(SOCKET_SECONDS)
@@ -327,11 +480,31 @@ def _send(header: dict, blob: bytes) -> dict:
         s.close()
         raise AccessError("The code box is not running on this server right now, so code cannot run. "
                           "Say so, and answer what you can with chiron_query.") from None
+    parent, deadline = os.getppid(), time.monotonic() + SOCKET_SECONDS
+    buf = bytearray()
     try:
-        s.sendall(json.dumps(dict(header, input_bytes=len(blob))).encode("utf-8") + b"\n" + blob)
-        buf = bytearray()
+        try:
+            s.sendall(json.dumps(dict(header, input_bytes=len(blob))).encode("utf-8") + b"\n")
+            if blob:
+                s.sendall(blob)
+        except socket.timeout:
+            raise
+        except OSError:
+            pass    # the runner hung up while the data was on its way; why is in what it sent first
+        s.settimeout(1.0)
         while not buf.endswith(b"\n"):
-            chunk = s.recv(1 << 20)
+            try:
+                chunk = s.recv(1 << 20)
+            except socket.timeout:
+                if os.getppid() != parent:
+                    # the program this answer ran in is gone (stopped, or it ended): hang up,
+                    # so the runner stops the box and the next person's run goes in
+                    raise AccessError("The answer this run was for has ended.") from None
+                if time.monotonic() >= deadline:
+                    raise
+                continue
+            except OSError:
+                break
             if not chunk:
                 break
             buf.extend(chunk)
@@ -341,6 +514,8 @@ def _send(header: dict, blob: bytes) -> dict:
         raise AccessError("The code box did not answer in time.") from None
     finally:
         s.close()
+    if not buf:
+        raise AccessError("The code box hung up without an answer. Try again in a minute.")
     try:
         return json.loads(bytes(buf))
     except ValueError:
@@ -351,8 +526,9 @@ def _keep(files: list[dict]) -> tuple[str | None, list[dict], list[str]]:
     """Save a run's files with the answer (the web server's folder for it), applying Ask's
     rules: tables and text files keep at most OUT_ROWS rows; a table also gets the copy a
     download is given (cells.py); of an interactive chart only its figure is kept, cleaned
-    (figure.py). Returns the run's id (r1, r2, ... within the answer), what was kept, and
-    what was not and why (a page that is not a chart)."""
+    (figure.py). Returns the run's id (r1, r2, ... within the answer: every run has its own,
+    also one that kept nothing), what was kept, and what was not and why (a page that is not
+    a chart)."""
     folder = os.environ.get("CHIRON_MCP_CODE_DIR")
     if not folder:
         return None, [{"name": f.get("name"), "kind": f.get("kind"), "kept": False,
@@ -363,9 +539,22 @@ def _keep(files: list[dict]) -> tuple[str | None, list[dict], list[str]]:
         d.chmod(0o700)
     except OSError:
         pass
-    n = 1 + max([int(p.name.split("-")[0][1:]) for p in d.iterdir() if STORED.match(p.name)] or [0])
+    # a number of its own for every run of the answer, whether or not the run kept a file
+    with _RUNS_LOCK:
+        count = _RUNS.setdefault(folder, [0, 0])
+        count[1] = n = max(count[1] + 1, 1 + max([int(p.name.split("-")[0][1:]) for p in d.iterdir() if STORED.match(p.name)] or [0]))
     run_id = f"r{n}"
     kept, not_shown = [], []
+    # what this answer may still keep: an answer's own ceiling, and what the person has left
+    try:
+        person = max(0, int(os.environ["CHIRON_MCP_CODE_ROOM"]))
+    except (KeyError, ValueError):
+        person = None
+
+    def in_folder() -> int:
+        return sum(p.stat().st_size for p in d.iterdir() if p.is_file())
+
+    have = in_folder()
     for f in files:
         name = str(f.get("name") or "")
         ext = name[name.rfind("."):].lower() if "." in name else ""
@@ -406,6 +595,16 @@ def _keep(files: list[dict]) -> tuple[str | None, list[dict], list[str]]:
         elif not data.startswith(PICTURES[ext]):
             not_shown.append(f"{name}: not a {ext[1:].upper()} picture (the file does not start as one)")
             continue
+        cost = len(data) * (2 if kind == "table" else 1)      # a table is kept twice (see below)
+        if have + cost > ANSWER_BYTES:
+            not_shown.append(f"{name}: not kept. This answer's files have reached the "
+                             f"{ANSWER_BYTES // (1024 * 1024)} MB one answer may keep.")
+            continue
+        if person is not None and have + cost > person:
+            not_shown.append(f"{name}: not kept. This person's conversations have reached the "
+                             f"{person_bytes() // (1024 * 1024)} MB of files from code they may keep; "
+                             "deleting conversations they no longer need frees space. Say so.")
+            continue
         p = d / stored
         p.write_bytes(data)
         p.chmod(0o600)
@@ -413,6 +612,7 @@ def _keep(files: list[dict]) -> tuple[str | None, list[dict], list[str]]:
             # what a download gets: the table with every cell a spreadsheet would run marked
             # as text. Made here, once, in this answer's own process (cells.py).
             cells.keep_marked(p, data)
+        have = in_folder()
         item["stored"] = stored
         kept.append(item)
     return run_id, kept, not_shown

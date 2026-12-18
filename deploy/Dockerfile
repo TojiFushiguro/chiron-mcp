@@ -57,9 +57,12 @@ RUN pip install --no-deps -e /app
 
 # Run as an ordinary user. HOME is a volume in compose: it keeps the Claude login and
 # the Ask server's conversation state across restarts.
+# /run/ask-runner is where the code runner keeps its socket (a volume the runner and Ask
+# share, compose.yml): made here, for the app user only, so the volume starts out that way.
 RUN useradd --create-home --uid 1000 app \
- && mkdir -p /app/static \
- && chown -R app:app /app/static /app/vendor/is4r-chiron/test_project \
+ && mkdir -p /app/static /run/ask-runner \
+ && chown -R app:app /app/static /app/vendor/is4r-chiron/test_project /run/ask-runner \
+ && chmod 700 /run/ask-runner \
  && chmod +x /app/deploy/entrypoint-chiron.sh
 USER app
 ENV HOME=/home/app \

@@ -6,7 +6,8 @@
 #
 # Services: db (Postgres: warehouse + Chiron metadata), chiron (Django), ask (the Ask
 # server with the Claude Code CLI), web (Caddy: the UI, TLS, the password gate), and,
-# only with --profile tunnel, a Cloudflare tunnel. Only web publishes a port.
+# only with --profile tunnel, a Cloudflare tunnel; only with --profile code, the code
+# tool's runner. Only web publishes a port.
 name: chiron-ask
 
 x-app-env: &app-env
@@ -32,10 +33,14 @@ x-app-env: &app-env
   CHIRON_SSO_DEFAULT_DATASETS: ${SSO_DEFAULT_DATASETS:-}
   CHIRON_SSO_LOGOUT_URL: ${SSO_LOGOUT_URL:-}
 
-# Every container made from the app image (chiron, ask, mcp). The app runs as an ordinary
+# Every container made from the app image (chiron, ask, mcp, runner). The app runs as an ordinary
 # user and needs none of root's powers: none are left in the container, and no program in
-# it can gain any (a setuid program runs as the user who started it).
+# it can gain any (a setuid program runs as the user who started it). Docker's small init
+# program is the first process in each: it collects programs that ended after the one that
+# started them was stopped (a stopped answer's tool server), which would otherwise stay in
+# the process table until the container restarts.
 x-app-locked: &app-locked
+  init: true
   security_opt:
     - no-new-privileges:true
   cap_drop:
@@ -140,10 +145,26 @@ services:
       # Off when a model server is used: prompt caching and the betas are Anthropic's.
       DISABLE_PROMPT_CACHING: ${ASK_DISABLE_PROMPT_CACHING:-}
       CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: ${ASK_DISABLE_BETAS:-}
+      # The code tool (Python and R on a person's own data, in a locked box): off unless
+      # ASK_CODE=1, and it needs the runner below (the "code" profile). ASK_CODE_USERS, a
+      # comma-separated list of usernames, keeps it to those people. See "The code tool"
+      # in README.md before switching it on.
+      CHIRON_MCP_CODE: ${ASK_CODE:-0}
+      CHIRON_MCP_CODE_USERS: ${ASK_CODE_USERS:-}
+      CHIRON_MCP_CODE_SOCKET: /run/ask-runner/runner.sock
+      # What one person's conversations may keep from code, all together, in MB (512).
+      CHIRON_MCP_CODE_KEEP_MB: ${ASK_CODE_KEEP_MB:-}
+      # The most rows one table given to code may have (300000; a table takes about 1.1 MB
+      # of memory for each 1,000 rows while it is made), and the memory the machine must
+      # have free before tables are made, in MB (600).
+      CHIRON_MCP_CODE_ROWS: ${ASK_CODE_ROWS:-}
+      CHIRON_MCP_CODE_BUILD_MB: ${ASK_CODE_BUILD_MB:-}
     volumes:
       # The Claude login (made once with: docker compose exec -it ask claude), the Ask
       # server's conversation state and the usage ledger live in this home directory.
       - ask-home:/home/app
+      # The runner's socket. Ask can send it a run; it cannot put a socket of its own there.
+      - runner-socket:/run/ask-runner:ro
     depends_on:
       chiron:
         condition: service_healthy
@@ -152,6 +173,52 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
+    restart: unless-stopped
+
+  # The code tool's runner (chiron_mcp/runner.py): the only part that can start a code box,
+  # and it can do nothing else. Off unless the "code" profile is on (COMPOSE_PROFILES=code
+  # in .env). It has no network of any kind, no database address and no secret of the
+  # site's: it hears Ask on its own socket and tells Docker to start a box with settings
+  # fixed in its code. Docker's socket is as powerful as root on this machine, which is
+  # why this part is kept this small and apart from Ask. See "The code tool" in README.md.
+  runner:
+    <<: *app-locked
+    image: chiron-ask-app:latest
+    pull_policy: never
+    profiles: ["code"]
+    command: ["python", "-m", "chiron_mcp.runner"]
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+    # The runner holds runs' data in memory on its way to a box and back. A ceiling of its
+    # own, so that at its worst it is the runner that is restarted, not the machine short.
+    mem_limit: ${ASK_CODE_RUNNER_MEMORY:-768m}
+    memswap_limit: ${ASK_CODE_RUNNER_MEMORY:-768m}
+    pids_limit: 256
+    # Docker's socket belongs to a group. DOCKER_GID in .env is that group's number:
+    #   stat -c %g /var/run/docker.sock
+    group_add:
+      - "${DOCKER_GID:-1000}"
+    environment:
+      CHIRON_RUNNER_SOCKET: /run/ask-runner/runner.sock
+      # gVisor around each box, where the machine has it: ASK_CODE_RUNTIME=runsc
+      CHIRON_RUNNER_RUNTIME: ${ASK_CODE_RUNTIME:-}
+      # One run's limits, and how many boxes run at once (the rest wait their turn).
+      CHIRON_RUNNER_SECONDS: ${ASK_CODE_SECONDS:-60}
+      CHIRON_RUNNER_MEMORY: ${ASK_CODE_MEMORY:-768m}
+      CHIRON_RUNNER_AT_ONCE: ${ASK_CODE_AT_ONCE:-1}
+      # Memory the machine must have free before a box starts (default: a box's own and
+      # 256 MB). A run waits for it, and is refused when its wait runs out.
+      CHIRON_RUNNER_FREE_MB: ${ASK_CODE_FREE_MB:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - runner-socket:/run/ask-runner
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect('/run/ask-runner/runner.sock'); s.sendall(b'{\"ping\": true}\\n'); assert b'\"ok\": true' in s.recv(4096)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
     restart: unless-stopped
 
   # The MCP tools over HTTP, for people's own MCP clients (Claude Code, ...). Each caller
@@ -228,5 +295,6 @@ volumes:
   pgdata:
   static:
   ask-home:
+  runner-socket:
   caddy-data:
   caddy-config:

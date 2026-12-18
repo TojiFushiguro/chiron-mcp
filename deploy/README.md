@@ -253,6 +253,75 @@ Synthea 100k, Haiku 5.5 scores 48, Qwen3-VL 235B 41, Qwen3-Coder Next 41, Qwen3-
 Qwen3-class model of 80B or more is the recommendation; run `chiron-benchmark` against the
 server before committing to one.
 
+## The code tool
+
+Ask can run Python or R on a person's own data, in a locked box, for what Chiron itself
+cannot work out: a statistical test, a model, a chart of its own. It is off until you
+switch it on. `sandbox/README.md` says how the parts fit and what every box gets.
+
+```sh
+cd ~/chiron-mcp
+
+# 1. The two boxes. Each build downloads its packages once; a box itself never has a network.
+docker build -f sandbox/python/Dockerfile -t ask-sandbox-python:1 sandbox
+docker build -f sandbox/r/Dockerfile -t ask-sandbox-r:1 sandbox
+
+# 2. The runner: the only part that can start a box.
+cd deploy
+echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" >> .env
+#    and add "code" to COMPOSE_PROFILES in .env (COMPOSE_PROFILES=code, or tunnel,code)
+docker compose up -d runner
+
+# 3. The walls, tried on this machine: every way out of a box, and the runner's own limits.
+docker compose exec -T -e HOME=/tmp -e CODE_PARTS=1 runner python tests/code_tool.py
+
+# 4. On: put ASK_CODE=1 in .env, then
+docker compose up -d ask
+```
+
+Step 3 must end with `ALL PASS` before step 4. `python3 check.py --code` sends one line of
+Python and one of R through Ask's own path and does nothing else (no login is made and no
+question is asked): run it after step 2, and again after step 4. The whole `python3 check.py`
+includes those two lines once the tool is on. To switch the tool off again, set `ASK_CODE=0`
+and run `docker compose up -d ask`: the page stops offering it at once, and
+`docker compose stop runner` stops the runner too.
+
+- **Who gets it.** Anyone whose account sees patient rows, in their own conversations.
+  Never an aggregate-only account, and not in group chats. `ASK_CODE_USERS=ann,ben` in
+  `.env` keeps it to those people.
+- **What a box gets.** No network at all, read-only system files, the user nobody, no
+  Linux capabilities, 60 seconds, 768 MB and one CPU; it is deleted when the run ends.
+  The data is only what that person may see, with no field that identifies a patient.
+- **What it costs the machine.** One box at a time; other runs wait their turn (up to 90
+  seconds), and people take turns. One answer runs code at most six times. A box is not
+  started while the machine has less free memory than a box's own and 256 MB more: the run
+  waits, and is refused when its wait runs out. `ASK_CODE_SECONDS`, `ASK_CODE_MEMORY`,
+  `ASK_CODE_AT_ONCE` and `ASK_CODE_FREE_MB` in `.env` change these. On a machine with 4 GB,
+  `ASK_CODE_MEMORY=512m` leaves more room for answers; count about 300 MB for each answer
+  in progress.
+- **The data on its way to a box.** A table has at most 300,000 rows (`ASK_CODE_ROWS`) and
+  takes about 1.1 MB of memory for each 1,000 rows while it is made. One answer makes its
+  tables at a time, and only while the machine has 600 MB free (`ASK_CODE_BUILD_MB`);
+  otherwise the run waits up to a minute, then says that the server is short of memory.
+  The runner itself is held to 768 MB (`ASK_CODE_RUNNER_MEMORY`).
+- **What a run may keep.** The files code makes are kept beside the answer: at most 12
+  files of 12 MB from one run, 64 MB from one answer, and 512 MB across one person's
+  conversations (`ASK_CODE_KEEP_MB`). Past a ceiling a file is not kept, and the answer
+  says so. Deleting a conversation deletes its files.
+- **A stopped answer stops its code.** When a person closes the page, asks again in the
+  same conversation, or the answer runs out of time, everything the answer started ends
+  with it and its box is removed within a few seconds, so the next run never waits behind
+  code nobody is waiting for.
+- **gVisor, a second wall.** Where the machine has gVisor's `runsc` set up as a Docker
+  runtime, `ASK_CODE_RUNTIME=runsc` in `.env` puts each box inside it; run
+  `docker compose up -d runner` and step 3 again. gVisor needs a recent Linux kernel:
+  try it on the machine, do not assume it.
+- **The runner and Docker's socket.** Starting a box takes Docker's socket, which is as
+  powerful as root on the machine. So the runner is its own small service, apart from
+  Ask: it has no network, no database address and no secret of the site's, it takes one
+  kind of request, and every setting of a box is fixed in its code. Ask, or a model
+  that has been talked into something, can only say "run this code on this data".
+
 ## Undo it all after testing
 
 1. Log Claude out: `docker compose exec -it ask claude`, then `/logout`, then `/exit`.
@@ -362,6 +431,8 @@ In this order:
   as an ordinary user, with every Linux capability dropped and no way for a program
   inside to gain one (`no-new-privileges`), so a fault in the app stays an ordinary
   user's fault.
+- **Only the code runner can reach Docker**, and only when the code tool is switched on
+  (see "The code tool"). No other container is given Docker's socket.
 - **Questions go to Anthropic** under the logged-in Claude account, with the figures
   and rows they return. Fine for synthetic data; check your rules before real data.
 - `deploy/.env`, `deploy/gate.caddy` and `deploy/.gate-password` hold secrets. They are

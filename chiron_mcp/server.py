@@ -403,7 +403,74 @@ def _aggregation_id(col: dict) -> str | None:
     return str(agg).strip().lower().replace(" ", "_").replace("-", "_")
 
 
-def _column_transformation(cu, oConcept, col: dict) -> dict:
+_COLUMN_HELP = (
+    'A column here is {"concept_id": ..., "aggregation"?: ..., "settings"?: {...}}, where concept_id may be the variable\'s '
+    'plain name ("birthdate", "medication description"): chiron_saved_reports(report_id=...) and chiron_results list a '
+    'table\'s columns. To show a column that is already there another way, '
+    'pass set_aggregation [{"column": <its name>, "aggregation": ..., "settings"?: {...}}]; for yes/no (does the patient '
+    'have this value) that is "aggregation": "has_value" with "settings": {"values": ["albuterol"], "return_value": '
+    '"boolean"}, where a value may be a plain word: every recorded spelling of it is looked for.')
+
+
+def _column_specs(columns) -> list[dict]:
+    """Column specs as the tools take them, or a refusal that says what a column is. (A
+    model that has just used chiron_query's plain columns writes one of those here.) The
+    variable may be given as "name" or "column" in place of "concept_id"."""
+    if not isinstance(columns, list):
+        raise AccessError("Columns are a list. " + _COLUMN_HELP)
+    out = []
+    for col in columns:
+        ref = next((col[k] for k in ("concept_id", "name", "column") if isinstance(col.get(k), str) and col[k].strip()), None) \
+            if isinstance(col, dict) else None
+        if ref is None:
+            raise AccessError(f"Not a column: {json.dumps(col, default=str)[:160]}. " + _COLUMN_HELP)
+        out.append(col if col.get("concept_id") == ref else {**col, "concept_id": ref})
+    return out
+
+
+def _column_concept(ident, text):
+    """The variable a column names: its concept_id, or failing that the plain words
+    chiron_query takes for a column ("birthdate", "medication description"), so a column
+    can be added by the name the user said. An id with the right variable and the wrong
+    table before it is read by its last words."""
+    from chiron import models
+
+    text = str(text or "").strip()
+    oConcept = models.Concept.objects.filter(permanent_id=text, collection__dataset=ident.dataset, published=True).first()
+    if oConcept:
+        return oConcept
+    from chiron_mcp import query as Q
+
+    parts = [part for part in text.split("__") if part]
+    first = None
+    for phrase in [text] + ([" ".join(parts[-2:]), parts[-1]] if len(parts) >= 2 else []):
+        try:
+            return Q._column_var(ident, phrase.replace("_", " ")).concept
+        except AccessError as exc:
+            first = first or exc
+    raise first
+
+
+def _spellings(ident, oConcept, values: list) -> list:
+    """The recorded values a yes/no column looks for. A value written as it is recorded is
+    kept as it is. A plain word ("albuterol") becomes every recorded spelling chiron_query
+    would match for it, so the column can be asked for in the user's own words; a word that
+    matches nothing is refused with the values there are, where it used to be saved and
+    the column was then false for everyone."""
+    from chiron_mcp import query as Q
+
+    var = next((v for v in Q.catalogue(ident) if v.cid == oConcept.permanent_id), None)
+    if var is None:
+        return values
+    recorded = {str(k) for k in Q._groups(ident, var)[1]}
+    out: list = []
+    for value in values:
+        found = [value] if str(value) in recorded else Q.resolve_values(ident, var, [str(value)])[0]
+        out += [x for x in found if x not in out]
+    return out
+
+
+def _column_transformation(cu, oConcept, col: dict, ident=None) -> dict:
     """The add_entry transformation for one column, its aggregation checked first.
 
     Chiron's own form validation accepts any aggregation name and saves it, and the table
@@ -441,6 +508,8 @@ def _column_transformation(cu, oConcept, col: dict) -> dict:
                 )
             if isinstance(settings.get("values"), str):
                 settings["values"] = [settings["values"]]
+            if agg == "has_value" and ident is not None and isinstance(settings.get("values"), list) and settings["values"]:
+                settings["values"] = _spellings(ident, oConcept, settings["values"])
             transformation.update(settings)
     # Summarise only the records one group of the cohort matches ("highest HbA1c" = max of
     # the value over the HbA1c group's results), Chiron's aggregation_criteria_set. It is
@@ -609,11 +678,12 @@ def _withheld_columns(ident, cu, table_def: dict) -> tuple[dict, list[str]]:
 def _table_def_from_columns(ident, cohort_def: list, columns: list[dict]) -> dict:
     """Turn a plain column list into a real table_def via Chiron's own transformations."""
     cu = identity.checked_chironuser(ident)
-    concepts = [_concept(ident, col["concept_id"]) for col in columns]
+    columns = _column_specs(columns)
+    concepts = [_column_concept(ident, col["concept_id"]) for col in columns]
     _require_columns_viewable(ident, concepts)
     table_def: dict = {}
     for col, oConcept in zip(columns, concepts):
-        table_def = _apply_td(cu, table_def, _column_transformation(cu, oConcept, col))
+        table_def = _apply_td(cu, table_def, _column_transformation(cu, oConcept, col, ident))
     return table_def
 
 
@@ -659,7 +729,8 @@ def _find_entry(table_def: dict, ref: str) -> dict:
     hits = [f for f in fields if f.get("entry_id") == ref] \
         or [f for f in fields if f.get("concept_id") == ref] \
         or [f for f in fields if _column_name(f).lower() == want] \
-        or [f for f in fields if _column_name(f).lower().split(" ", 1)[-1] == want]
+        or [f for f in fields if _column_name(f).lower().split(" ", 1)[-1] == want] \
+        or [f for f in fields if " " in _column_name(f) and _column_name(f).lower().split(" ", 1)[0] == want]
     if not hits:
         names = ", ".join(f"{_column_name(f)} ({f.get('entry_id')})" for f in fields) or "none"
         raise AccessError(f"There is no column {ref!r}. The columns are: {names}.")
@@ -686,19 +757,22 @@ def _edit_columns(ident, table_def: dict, add=None, remove=None, aggregation=Non
         entry = _find_entry(td, ref)
         td = _apply_td(cu, td, {"type": "delete_entry", "entry_id": entry["entry_id"]})
         changed.append(f"removed {_column_name(entry)}")
-    for col in add or []:
-        oConcept = _concept(ident, col["concept_id"])
+    for col in _column_specs(add or []):
+        oConcept = _column_concept(ident, col["concept_id"])
         _require_columns_viewable(ident, [oConcept])
-        td = _apply_td(cu, td, _column_transformation(cu, oConcept, col))
+        td = _apply_td(cu, td, _column_transformation(cu, oConcept, col, ident))
         changed.append(f"added {oConcept.name}")
     for change in aggregation or []:
+        if not isinstance(change, dict) or not change.get("column"):
+            raise AccessError('Each set_aggregation item is {"column": <a column of this table>, "aggregation": ..., '
+                              '"settings"?: {...}}.')
         entry = _find_entry(td, change.get("column", ""))
         oConcept = _concept(ident, entry["concept_id"])
         spec = {"concept_id": entry["concept_id"], "aggregation": change.get("aggregation"),
                 "settings": change.get("settings"), "alias": entry.get("alias")}
         if _aggregation_id(spec) is None:
             raise AccessError("Each aggregation change needs an \"aggregation\".")
-        transformation = _column_transformation(cu, oConcept, spec)
+        transformation = _column_transformation(cu, oConcept, spec, ident)
         transformation["entry_id"] = entry["entry_id"]
         td = _apply_td(cu, td, transformation)
         changed.append(f"{_column_name(entry)} shown as {_aggregation_id(spec)}")
@@ -2152,11 +2226,15 @@ def chiron_update_report(
     changes.
 
     Columns, the same as for chiron_update_results: `columns` replaces them all;
-    `add_columns` [{concept_id, aggregation?, settings?}], `remove_columns` [column],
+    `add_columns` [{concept_id (or the variable's plain name, "birthdate"), aggregation?,
+    settings?}], `remove_columns` [column],
     `set_aggregation` [{column, aggregation, settings?}], `order` [column, ...] and
     `sort` [{column, direction: asc|desc}] edit the current ones. A column is named by its
     entry_id, concept_id or name (chiron_saved_reports lists them). Aggregation is
-    "stack" (a row per value) or a method from chiron_column_options.
+    "stack" (a row per value) or a method from chiron_column_options. Yes/no for a value:
+    {"column": "medication description", "aggregation": "has_value", "settings": {"values":
+    ["albuterol"], "return_value": "boolean"}}; a value may be a plain word, every recorded
+    spelling of it is looked for.
 
     To change a report's filters, read its cohort_def with
     chiron_saved_reports(report_id=...), modify it with chiron_edit_cohort, and pass the

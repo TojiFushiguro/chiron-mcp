@@ -642,6 +642,12 @@ Results tab and reports, all with chiron_query unless said otherwise:
 - Rename a report, make it public, or change its filters: start_from="report:<name>" (or
   "report:latest"), any new conditions in where, and show={"report": {"name": <its
   name>, "update": true, "new_name": ..., "public": true}}.
+- To change a saved report's columns (add or remove one, show one another way, sort it):
+  chiron_update_report with its report_id; chiron_saved_reports(report_id=...) lists its
+  columns. To show a column as yes/no for a value: set_aggregation [{"column":
+  "medication description", "aggregation": "has_value", "settings": {"values":
+  ["albuterol"], "return_value": "boolean"}}]. Plain words are fine there: every recorded
+  spelling is looked for. chiron_update_results takes the same for the Results tab.
 - "What reports do I have": chiron_saved_reports(scope="mine"). A report's patient count:
   chiron_query(start_from="report:<name>" or "report:latest").
 - Delete a report only when the user asks, with chiron_delete_report and its exact name.
@@ -1954,11 +1960,18 @@ def identity_headers(headers) -> dict:
     return {"names": sorted(set(names), key=str.lower), "identity": found}
 
 
+def _code_room(username: str) -> int:
+    """The bytes this person's own conversations may still keep from code: one person's
+    ceiling (coderun.person_bytes), less what those conversations hold already. Worked out
+    when an answer starts; within the answer the tool server counts down from it."""
+    return coderun.person_bytes() - coderun.kept_bytes(_trace_root() / tracing._safe(t) for t in THREADS.own(username))
+
+
 def _mcp_config(username: str, allow_superuser: bool, thread: str | None = None,
                 extra_tools: list[str] | None = None, cap: str | None = None,
                 names_off: bool = False, cap_owner: str | None = None,
                 code_dir: str | None = None, code_thread: str | None = None,
-                may_change: set[str] | None = None) -> Path:
+                may_change: set[str] | None = None, code_room: int | None = None) -> Path:
     """A per-request MCP config, so two people asking at once never swap identities.
 
     `may_change` is what this answer may change in Chiron (asked_changes of the person's
@@ -1995,6 +2008,14 @@ def _mcp_config(username: str, allow_superuser: bool, thread: str | None = None,
         env["CHIRON_MCP_CODE_DIR"] = code_dir
         env["CHIRON_MCP_CODE_THREAD"] = code_thread or ""
         env["CHIRON_MCP_CODE_SOCKET"] = str(coderun.socket_path())
+        if code_room is not None:
+            # the bytes this person's conversations may still keep from code (coderun._keep)
+            env["CHIRON_MCP_CODE_ROOM"] = str(max(0, int(code_room)))
+        # one answer builds its tables at a time on this machine (coderun._building)
+        env["CHIRON_MCP_CODE_LOCK"] = str(_state_dir() / "code-build.lock")
+        for name in ("CHIRON_MCP_CODE_KEEP_MB", "CHIRON_MCP_CODE_ROWS", "CHIRON_MCP_CODE_BUILD_MB"):
+            if os.environ.get(name):
+                env[name] = os.environ[name]
         if os.environ.get("CHIRON_MCP_CODE_USERS"):
             env["CHIRON_MCP_CODE_USERS"] = os.environ["CHIRON_MCP_CODE_USERS"]
     else:
@@ -2687,6 +2708,12 @@ class _Threads:
             self._save()
             return True
 
+    def own(self, user: str) -> list[str]:
+        """The ids of every conversation that is this person's own (group chats are no
+        one person's)."""
+        with self._guard:
+            return [tid for tid, t in self._data.items() if t.get("user") == user and t.get("kind") != "group"]
+
     def mine(self, user: str, dataset: str | None = None) -> list[dict]:
         """A person's own conversations, newest first, from the registry alone."""
         import time
@@ -2949,8 +2976,7 @@ class _Threads:
             return False
         proc, outcome = entry[0], entry[1]
         outcome["cancelled"] = True
-        if proc.poll() is None:
-            proc.kill()
+        _stop_program(proc)
         return True
 
     @staticmethod
@@ -3236,6 +3262,7 @@ def timeout_message(took: str, running: str | None) -> str:
                 "or ask a narrower question.")
     return f"No answer after {took}, so it was stopped. Ask again, or ask a narrower question."
 PING_SECONDS = 10
+CODE_LOOK_SECONDS = 2       # while an answer's code is at the code box: how often the runner is asked whether it still waits its turn
 
 
 def _pump(stream, lines: "queue.Queue") -> None:
@@ -3286,6 +3313,24 @@ def _saving(events, trace, every: float = 5.0):
             last = _time.monotonic()
 
 
+def _stop_program(proc) -> None:
+    """Stop an answer's model program and everything it started (its tool server, and what
+    that waits on). The program runs in a process group of its own (see _claude_turn), so
+    one signal reaches them all: a tool server left waiting on a database query or on the
+    code box would hold its place there for an answer nobody reads."""
+    import signal
+
+    if proc.returncode is not None:
+        return                    # ended and collected: its number may be someone else's by now
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)
+    except (OSError, AttributeError):
+        try:
+            proc.kill()
+        except OSError:
+            pass
+
+
 def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: dict,
                  inherited: dict | None = None, tid: str = "", trace=tracing.OFF,
                  known: set | None = None, env: dict | None = None, model: str | None = None):
@@ -3297,6 +3342,9 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
 
     Sets outcome["answered"], outcome["rc"], outcome["stderr"] and outcome["cohort"]
     (the state behind any Query button offered) for the caller.
+
+    While the answer's code is at the code box, this yields "code_box" with "waiting" when
+    the runner says it is still in line for the box, and "running" once it is in.
 
     While Claude is quiet (thinking, or retrying a busy API) this yields "ping" every
     PING_SECONDS. The write fails once the browser has gone (reloaded, closed, or
@@ -3312,6 +3360,7 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
     proc = subprocess.Popen(
         cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         stdin=subprocess.DEVNULL, text=True, bufsize=1, cwd=_neutral_dir(), env=env,
+        start_new_session=True,   # a process group of its own: _stop_program stops all of it
     )
     tracker = _CohortTracker()
     tool_numbers: set[int] = set()
@@ -3323,11 +3372,13 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
     errors = threading.Thread(target=_tail, args=(proc.stderr, said), daemon=True)
     errors.start()
     deadline = time.monotonic() + TURN_SECONDS
+    at_box = ""         # while this answer's code is at the code box: "running", or "waiting" for its turn
+    box_calls: set = set()   # its code runs that have no result yet
     try:
         while True:
             left = deadline - time.monotonic()
             if left <= 0:
-                proc.kill()
+                _stop_program(proc)
                 outcome["answered"] = True
                 took = (f"{TURN_SECONDS // 60} minutes" if TURN_SECONDS >= 120
                         else f"{TURN_SECONDS} seconds")
@@ -3337,8 +3388,15 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
                 yield "error", message
                 break
             try:
-                line = lines.get(timeout=min(PING_SECONDS, left))
+                line = lines.get(timeout=min(CODE_LOOK_SECONDS if at_box else PING_SECONDS, left))
             except queue.Empty:
+                if at_box:
+                    # the code box takes one run at a time: tell the page while this one is in line
+                    where = coderun.where(tid)
+                    now = "waiting" if where and where.get("waiting") else "running"
+                    if now != at_box:
+                        at_box = now
+                        yield "code_box", now
                 yield "ping", None
                 continue
             if line is None:
@@ -3367,10 +3425,19 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
                         if not raw.startswith("mcp__chiron__"):
                             continue
                         tracker.tool_use(block)
-                        yield "step", raw.replace("mcp__chiron__chiron_", "")
+                        step = raw.replace("mcp__chiron__chiron_", "")
+                        if step == "run_code":
+                            box_calls.add(block.get("id"))
+                            at_box = at_box or "running"
+                        yield "step", step
             elif kind == "user":
                 for block in ev.get("message", {}).get("content", []) or []:
                     if isinstance(block, dict) and block.get("type") == "tool_result":
+                        box_calls.discard(block.get("tool_use_id"))
+                        if at_box and not box_calls:
+                            if at_box == "waiting":
+                                yield "code_box", "done"    # it never got in (the wait ran out): no longer in line
+                            at_box = ""
                         tracker.tool_result(block)
                         if not block.get("is_error"):
                             tool_numbers.update(_numbers_in(block.get("content")))
@@ -3514,8 +3581,10 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
         outcome["stderr"] = said["text"].strip()
     finally:
         THREADS.finished(tid, proc)
-        if proc.poll() is None:
-            proc.kill()
+        if proc.returncode is None:
+            # not collected yet: still going, or ended a moment ago with something it started
+            # still there (the page left, the time ran out, an error on the way)
+            _stop_program(proc)
             try:
                 proc.wait(timeout=5)
             except Exception:  # noqa: BLE001
@@ -3880,6 +3949,7 @@ def _ask_stream(
     cfg = _mcp_config(username, allow_superuser, thread=tid, extra_tools=offered,
                       code_dir=str(coderun.runs_folder(_trace_root(), tracing._safe(tid), code_key)) if code_key else None,
                       code_thread=tid,
+                      code_room=_code_room(username) if code_key else None,
                       cap=group.get("level") if group else (shared or {}).get("level"),
                       names_off=(bool(group) and not group.get("names"))
                       or (bool(shared) and not shared.get("names")),

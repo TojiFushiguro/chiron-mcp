@@ -30,6 +30,7 @@ import os
 import re
 import shutil
 import socket
+import socketserver
 import subprocess
 import sys
 import tarfile
@@ -79,6 +80,20 @@ def call(header: dict, blob: bytes = b"") -> dict:
         buf += c
     s.close()
     return json.loads(buf)
+
+
+def boxes_left() -> list[str]:
+    """The boxes Docker still holds, asked the way the runner asks (no docker program is
+    needed, so this part also runs inside the runner's own container on a server)."""
+    import urllib.parse
+
+    from chiron_mcp import runner as R
+
+    only = urllib.parse.quote(json.dumps({"label": ["chiron-ask-run=1"]}))
+    status, body = R._docker("GET", f"/containers/json?all=1&filters={only}")
+    if status != 200:
+        return [f"Docker answered {status}"]
+    return [f"{(c.get('Names') or ['?'])[0]} {c.get('Status')}" for c in json.loads(body)]
 
 
 def py(code: str, blob: bytes = b"") -> dict:
@@ -201,6 +216,30 @@ open("ok.csv", "w").write("a,b\n1,2\n")
     check("only plain files of allowed kinds come back", kept == ["ok.csv"], (kept, nk[:200]))
     check("each file not kept says why", all(x in nk for x in ("run.sh", ".hidden.csv", "sub", "passwd.txt", "data.csv")), nk[:240])
 
+    # odd files, as the box's own tar program writes them: none kept, each said, and the plain
+    # file after them still read (the reader stays in step past every kind)
+    r = py(r'''
+import os
+open("a" * 120 + ".png", "wb").write(b"\x89PNG\r\n\x1a\n")
+open("first.csv", "w").write("a\n1\n"); os.link("first.csv", "second.csv")
+os.mkfifo("pipe.txt")
+open("new\nline.png", "wb").write(b"\x89PNG\r\n\x1a\n")
+open("zz-last.csv", "w").write("a,b\n1,2\n")
+print("made")
+''')
+    kept = sorted(f["name"] for f in r.get("files") or [])
+    nk = r.get("not_kept") or []
+    check("a long name, a second name for one file, a pipe, a name with a line break: none kept, the plain files after them are",
+          r.get("ok") and "made" in printed(r) and "zz-last.csv" in kept and len(kept) == 2 and len(nk) == 4
+          and sum(k in ("first.csv", "second.csv") for k in kept) == 1, (kept, nk))
+    check("what is said of a file not kept has no line break or odd character of the code's choosing",
+          all(c.isprintable() for line in nk for c in line) and any("too long" in line for line in nk), nk)
+    r = py("for i in range(3000):\n    open(f'f{i:04}.bin', 'w').close()\nopen('ok.csv', 'w').write('a\\n1\\n')\nprint('made')")
+    nk = r.get("not_kept") or []
+    check("3,000 files of a kind not kept: twenty reasons and a count, and the run's own facts still read",
+          r.get("ok") and "made" in printed(r) and len(nk) == 21 and "2,980 more" in nk[-1]
+          and [f["name"] for f in r.get("files") or []] == ["ok.csv"], (len(nk), nk[-1:], r.get("exit")))
+
     # one run never sees another's
     py("open('/tmp/secret-a', 'w').write('a')\nopen('secret-a.txt', 'w').write('a')")
     r = py("import os\nprint(sorted(os.listdir('/tmp')), sorted(os.listdir('/work/run')), sorted(os.listdir('/work/run/in')))")
@@ -238,12 +277,462 @@ open("ok.csv", "w").write("a,b\n1,2\n")
     check("the runner is still up after all that", call({"ping": True}).get("ok") is True)
     t0 = time.time()
     for _ in range(90):  # a killed box can take a while to be removed on Docker Desktop
-        left = subprocess.run(["docker", "ps", "-a", "--filter", "label=chiron-ask-run=1", "--format",
-                               "{{.Names}} {{.Status}} {{.RunningFor}}"], capture_output=True, text=True).stdout.splitlines()
+        left = boxes_left()
         if not left:
             break
         time.sleep(1)
     check("no box is left behind", not left, (left, f"waited {time.time() - t0:.0f} s"))
+
+
+def part1_reader() -> None:
+    """The runner's own reader of what a box writes (and of what Ask sends): plain files and
+    folders, one pass, nothing followed. No box is needed for this part."""
+    print("\n# Part 1, the reader")
+    from chiron_mcp import runner as R
+
+    def member(name, data=b"", kind=tarfile.REGTYPE, fmt=tarfile.GNU_FORMAT, link="", pax=None) -> bytes:
+        info = tarfile.TarInfo(name)
+        info.type, info.linkname, info.mtime, info.mode, info.size = kind, link, 1_700_000_000, 0o644, len(data)
+        if pax:
+            info.pax_headers = pax
+        return info.tobuf(format=fmt) + data + b"\0" * (-len(data) % 512)
+
+    END = b"\0" * 1024
+    PNG = b"\x89PNG\r\n\x1a\n" + b"." * 40
+    facts_of = (member("meta/", kind=tarfile.DIRTYPE) + member("meta/.exit", b"0\n") + member("meta/.seconds", b"1\n")
+                + member("meta/.stdout", b"hi\n") + member("meta/.stderr", b""))
+    run = member("run/", kind=tarfile.DIRTYPE)
+    good = member("run/zz-good.csv", b"a,b\n1,2\n")
+
+    def read(body: bytes, end: bytes = END, head: bytes | None = None):
+        facts, files, no = R._outputs((facts_of if head is None else head) + run + body + end)
+        return facts, sorted(f["name"] for f in files), no
+
+    facts, kept, no = read(member("run/ok.csv", b"a\n1\n") + member("./run/p.png", PNG) + good)
+    check("[reader] a plain archive: its files and the run's facts, nothing refused",
+          kept == ["ok.csv", "p.png", "zz-good.csv"] and not no and facts.get("exit") == "0\n" and facts.get("stdout") == "hi\n"
+          and not facts.get("broken"), (kept, no, facts))
+
+    odd = {"a link to a file outside": member("run/passwd.txt", kind=tarfile.SYMTYPE, link="/etc/passwd"),
+           "a second name for a file": member("run/twin.csv", kind=tarfile.LNKTYPE, link="run/ok.csv"),
+           "a device": member("run/dev.txt", kind=tarfile.CHRTYPE), "a disk device": member("run/disk.txt", kind=tarfile.BLKTYPE),
+           "a pipe": member("run/pipe.txt", kind=tarfile.FIFOTYPE), "a file of an old kind": member("run/old.txt", b"x", kind=tarfile.CONTTYPE),
+           "a file with holes": member("run/holes.csv", b"", kind=tarfile.GNUTYPE_SPARSE)}
+    bad = {}
+    for what, m in odd.items():
+        facts, kept, no = read(m + good)
+        if kept != ["zz-good.csv"] or len(no) != 1 or "not a plain file" not in no[0] or facts.get("broken"):
+            bad[what] = (kept, no, facts.get("broken"))
+    check("[reader] a link, a second name, a device, a pipe, an odd kind of file: not kept, said, and the file after it is read", not bad, bad)
+
+    long_name = "run/" + "n" * 150 + ".png"
+    bad = {}
+    for what, m in {"GNU's way": member(long_name, PNG, fmt=tarfile.GNU_FORMAT), "the newer way": member(long_name, PNG, fmt=tarfile.PAX_FORMAT),
+                    "a name given apart for a short one": member("run/fine.txt", b"x", fmt=tarfile.PAX_FORMAT, pax={"path": "run/evil.html"}),
+                    "facts for every member after": member("run/g.txt", b"x", kind=tarfile.XGLTYPE) + member("run/after.txt", b"x")}.items():
+        facts, kept, no = read(m + good)
+        if kept != ["zz-good.csv"] or not no or not all("too long" in n or "not a plain file" in n for n in no) or facts.get("broken"):
+            bad[what] = (kept, no, facts.get("broken"))
+    check("[reader] a name written apart from its file (a long one, or one that renames it): that file is not kept", not bad, bad)
+
+    head = member("meta/", kind=tarfile.DIRTYPE) + member("meta/.exit", b"0\n") + member("meta/.stdout", kind=tarfile.SYMTYPE, link="/etc/passwd")
+    facts, kept, no = read(good, head=head)
+    check("[reader] the run's printed output handed back as a link: nothing is read through it",
+          "stdout" not in facts and kept == ["zz-good.csv"] and any("outside the working folder" in n for n in no), (facts, no))
+
+    cut = member("run/big.csv", b"x" * 100)[:512 + 50]             # says 100 bytes, and the archive stops after 50
+    for what, body, end in (("a file cut short", good + cut, b""), ("no end mark", good, b""),
+                            ("a header changed after it was written", good + bytes([65]) + member("run/b.csv", b"x")[1:], END),
+                            ("a size written the binary way", good + (lambda h: h[:124] + b"\x80" + h[125:])(member("run/b.csv", b"x")), END),
+                            ("bytes that are no archive", good + b"not a tar " * 80, END)):
+        facts, kept, no = read(body, end)
+        check(f"[reader] {what}: the run is marked as not finished normally, and what came before is kept",
+              facts.get("broken") is True and kept == ["zz-good.csv"], (facts.get("broken"), kept, no))
+    facts, files, no = R._outputs(b"")
+    check("[reader] nothing at all back from a box: not finished normally", facts.get("broken") is True and not files)
+
+    names = ["run/a\nb.png", "run/plot.png\n", "run/\x1b[31mred.png", "run/caf\u00e9.png", "run/.hidden.png", "run/sub/x.png", "run/x.exe",
+             "elsewhere/x.png", "/etc/x.png", "run/../x.png", "run/" + "x" * 81 + ".png"]
+    facts, kept, no = read(b"".join(member(n, PNG) for n in names) + member("run/dir.png/", kind=tarfile.DIRTYPE) + good)
+    check("[reader] names that are not plain (a line break, an escape, an accent, hidden, in a folder, outside, too long): none kept",
+          kept == ["zz-good.csv"] and len(no) == len(names) + 1, (kept, len(no), no[:3]))
+    check("[reader] and what is said of them is plain text, each line short",
+          all(c.isprintable() for line in no for c in line) and all(len(line) < 200 for line in no), [n for n in no if not n.isprintable()])
+    raw = member("run/x.png", PNG)
+    raw = raw[:4] + b"\xff\xfe" + raw[6:]                         # bytes that are no text, in the name
+    raw = raw[:148] + b"        " + raw[156:]
+    raw = raw[:148] + ("%06o\0 " % sum(raw[:512])).encode() + raw[156:]
+    facts, kept, no = read(raw + good)
+    check("[reader] a name that is not text: not kept", kept == ["zz-good.csv"] and len(no) == 1 and no[0].isprintable(), (kept, no))
+
+    facts, kept, no = read(member("run/same.csv", b"a\n1\n") + member("run/same.csv", b"a\n2\n") + member("run/SAME.csv", b"a\n3\n"))
+    check("[reader] a second file of a name already kept (in any letter case): not kept", kept == ["same.csv"] and len(no) == 2
+          and all("second file" in n for n in no), (kept, no))
+
+    t0 = time.time()
+    facts, kept, no = read(b"".join(member(f"run/x{i}.bin") for i in range(100_000)) + good)
+    took = time.time() - t0
+    check("[reader] 100,000 files of a kind not kept: read in one pass, twenty reasons and a count",
+          kept == ["zz-good.csv"] and len(no) == 21 and "99,980 more" in no[-1] and took < 20 and not facts.get("broken"), (len(no), no[-1:], round(took, 1)))
+    facts, kept, no = read(b"".join(member(f"run/f{i}.csv", b"x" * (5 * 1024 * 1024)) for i in range(8)))
+    check("[reader] more than fits (12 files, 32 MB in all, 12 MB each): the rest not kept", len(kept) == 6 and len(no) == 2
+          and all("no room" in n for n in no), (kept, no))
+    facts, kept, no = read(member("run/huge.csv", b"x" * (13 * 1024 * 1024)) + good)
+    check("[reader] one file over 12 MB: not kept", kept == ["zz-good.csv"] and "more than" in no[0], no)
+    head = member("meta/.exit", b"0\n") + member("meta/.stdout", b"y" * 900_000) + member("meta/.stderr", b"\xff\xfe bad bytes")
+    facts, kept, no = read(good, head=head)
+    check("[reader] printed output is cut to its limit, and bytes that are no text are replaced",
+          len(facts["stdout"]) == 200_000 and facts.get("stdout_cut") and "bad bytes" in facts["stderr"], (len(facts["stdout"]), facts.get("stderr")))
+    check("[reader] a run's exit code and seconds are read as small whole numbers, or not at all",
+          R._digits("7\n", 3) == 7 and R._digits(" 124 ", 3) == 124 and all(R._digits(x, 3) is None for x in
+          ("abc", "-1", "1e3", "9" * 5000, "", None, "0x10", "1\n2", "\u0661")), [R._digits(x, 3) for x in ("7\n", "abc", "-1")])
+
+    # what Ask sends in
+    tb = io.BytesIO()
+    with tarfile.open(fileobj=tb, mode="w") as tf:
+        for n, d in (("patients.csv", b"patient,age\n1,40\n"), ("tables.json", b"{}")):
+            info = tarfile.TarInfo(n)
+            info.size = len(d)
+            tf.addfile(info, io.BytesIO(d))
+    blob = tb.getvalue()
+    pieces = R._inputs("python", "print(1)", blob)
+    with tarfile.open(fileobj=io.BytesIO(b"".join(bytes(x) for x in pieces))) as tf:
+        seen = [(m.name, m.size, m.isreg()) for m in tf]
+    check("[reader] the inputs a box gets: the code first, then Ask's files as they came, passed on without a copy",
+          seen == [("main.py", 8, True), ("patients.csv", 17, True), ("tables.json", 2, True)]
+          and any(isinstance(x, memoryview) for x in pieces), seen)
+    smuggled = member("patients.csv", b"a\n1\n", fmt=tarfile.USTAR_FORMAT) + END + member("after.csv", b"hidden", fmt=tarfile.USTAR_FORMAT) + END
+    joined = b"".join(bytes(x) for x in R._inputs("r", "cat(1)", smuggled))
+    check("[reader] nothing after the inputs' end mark is passed on to a box", b"after.csv" not in joined and b"hidden" not in joined
+          and joined.count(b"patients.csv") == 1 and joined.endswith(END))
+    bad = {}
+    for what, m in {"a link": member("x.csv", kind=tarfile.SYMTYPE, link="/etc/passwd"), "a folder": member("d.csv/", kind=tarfile.DIRTYPE),
+                    "the code's own name": member("main.py", b"x"), "a name with a path": member("in/x.csv", b"x"),
+                    "a name that climbs out": member("../x.csv", b"x"), "a name with a line break": member("x.csv\n", b"x"),
+                    "a kind that is not data": member("x.sh", b"x"), "a long name written apart": member("y" * 150 + ".csv", b"x"),
+                    "a pipe": member("p.csv", kind=tarfile.FIFOTYPE)}.items():
+        try:
+            R._inputs("python", "print(1)", m + END)
+            bad[what] = "taken"
+        except R.Refused as exc:
+            if "plain" not in str(exc) or not str(exc).isprintable():
+                bad[what] = str(exc)
+    check("[reader] inputs that are not plain data files are refused (a link, a folder, a path, the code's name, a pipe)", not bad, bad)
+    for what, b in (("cut short", blob[:700]), ("not an archive", b"x" * 2048)):
+        try:
+            R._inputs("python", "print(1)", b)
+            ok = False
+        except R.Refused as exc:
+            ok = "plain tar" in str(exc)
+        check(f"[reader] inputs {what}: refused", ok)
+
+    # what the runner holds in memory, and how many it hears at once
+    h = R._Held(100)
+    check("[caps] inputs held for runs waiting or going have a ceiling; one run's inputs always fit",
+          h.take(60) and not h.take(60) and h.take(40) and h.take(0) and (h.give(60), h.give(40)) and h.take(500) and not h.take(1))
+    from chiron_mcp import coderun as C
+
+    asks = []
+    was = os.environ.get("CHIRON_MCP_CODE_SOCKET")
+    os.environ["CHIRON_MCP_CODE_SOCKET"] = str(SOCK)
+    try:
+        for _ in range(2):          # two askers that say 100 MB is coming, and send none of it
+            a = socket.socket(socket.AF_UNIX)
+            a.connect(str(SOCK))
+            a.sendall(json.dumps({"language": "python", "code": "print(1)", "who": "held", "input_bytes": 100 * 1024 * 1024}).encode() + b"\n")
+            asks.append(a)
+        time.sleep(0.5)
+        t0 = time.time()
+        r = C._send({"language": "python", "code": "print(1)", "who": "third"}, b"\0" * (100 * 1024 * 1024))   # as Ask sends a run
+        check("[caps] a run whose data would take the runner past what it holds is refused at once, before the data is read, and Ask hears why",
+              "holding a lot of data" in (r.get("refused") or "") and time.time() - t0 < 5, (r, round(time.time() - t0, 1)))
+        r = C._send({"language": "python", "code": "print('small')", "who": "third"}, b"")
+        check("[caps] a run with no data to hold still goes in meanwhile", r.get("ok") and "small" in (r.get("stdout") or ""), r.get("refused") or r.get("problem"))
+    finally:
+        for a in asks:
+            a.close()
+        if was is None:
+            os.environ.pop("CHIRON_MCP_CODE_SOCKET", None)
+        else:
+            os.environ["CHIRON_MCP_CODE_SOCKET"] = was
+    time.sleep(0.5)
+    idle = []
+    try:
+        for _ in range(R.CONNECTIONS):
+            a = socket.socket(socket.AF_UNIX)
+            a.connect(str(SOCK))
+            idle.append(a)
+        time.sleep(0.5)
+        a = socket.socket(socket.AF_UNIX)
+        a.settimeout(5)
+        a.connect(str(SOCK))
+        said = a.recv(65536)
+        a.close()
+        check(f"[caps] the runner hears {R.CONNECTIONS} askers at once; one more is told it is busy, at once", b"busy" in said, said[:120])
+    finally:
+        for a in idle:
+            a.close()
+    ok = False
+    for _ in range(50):
+        try:
+            ok = call({"ping": True}).get("ok") is True
+        except (OSError, ValueError):
+            ok = False
+        if ok:
+            break
+        time.sleep(0.2)
+    check("[caps] and it answers again once they have gone", ok)
+
+
+def part1_asks() -> None:
+    """What the runner may ask of Docker, pinned. Docker's socket is as powerful as root on the
+    machine, so a new kind of request has to be put on this list on purpose: several of
+    Docker's known flaws sit in requests the runner never makes (copying files into or out
+    of a container, checkpoints)."""
+    print("\n# Part 1, what the runner asks of Docker")
+    import ast
+    from chiron_mcp import runner as R
+
+    src = Path(R.__file__).read_text()
+    tree = ast.parse(src)
+
+    def shape(node) -> str:
+        """A request's method or path as written, every value put into it shown as {}."""
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, ast.JoinedStr):
+            return "".join(v.value if isinstance(v, ast.Constant) else "{}" for v in node.values)
+        return "?"
+
+    asked = {(shape(n.args[0]), shape(n.args[1])) for n in ast.walk(tree)
+             if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "_docker" and len(n.args) >= 2}
+    may = {("POST", "/containers/create?name={}"), ("POST", "/containers/{}/start"), ("POST", "/containers/{}/kill"),
+           ("DELETE", "/containers/{}?force=1&v=1"), ("GET", "/containers/json?all=1&filters={}"), ("GET", "/_ping")}
+    check("[asks] the runner asks Docker for six things: make a box, start it, kill it, remove it, list its own boxes, and whether Docker is there",
+          asked == may, sorted(asked ^ may))
+    lines = re.findall(r"(?:GET|POST|PUT|DELETE|HEAD|PATCH) /[^ \"']* HTTP/1\.[01]", src)
+    check("[asks] and for one more, on a connection of its own: a box's input and output",
+          lines == ["POST /containers/{name}/attach?stream=1&stdin=1&stdout=1&stderr=1 HTTP/1.1"], lines)
+    never = ("/archive", "/exec", "/checkpoint", "/commit", "/export", "/build", "/images", "/plugins", "/swarm", "/volumes",
+             "/networks", "/update", "/rename", "/copy", "/secrets", "/configs", "/services", "/nodes", "/session", "/grpc",
+             "/restart", "/pause", "/resize", "/changes")
+    found = [w for w in never if w in src]
+    check("[asks] never: files copied into or out of a box, a second program in one, a checkpoint, an image fetched, built or made from a box, "
+          "a volume, a network", not found, found)
+    users = sorted({f.name for f in ast.walk(tree) if isinstance(f, (ast.FunctionDef, ast.ClassDef))
+                    and any(isinstance(c, ast.Call) and getattr(c.func, "attr", None) == "connect"
+                            and any(getattr(a, "id", None) == "DOCKER_SOCKET" for a in c.args) for c in ast.walk(f))})
+    check("[asks] Docker's socket is opened in two places only: for those six requests, and for a box's input and output",
+          users == ["_DockerConnection", "_attach", "connect"] and src.count("connect(DOCKER_SOCKET)") == 2, users)
+    spec = next(f for f in ast.walk(tree) if isinstance(f, ast.FunctionDef) and f.name == "box_spec")
+    reads = {n.id for n in ast.walk(spec) if isinstance(n, ast.Name)}
+    calls = {getattr(c.func, "id", "?") for c in ast.walk(spec) if isinstance(c, ast.Call)}
+    own = {"language", "host", "str", "dict", "TMP_MB", "WORK_MB", "PIDS", "MEMORY_BYTES", "NANO_CPUS", "FILE_BYTES", "RUNTIME", "IMAGES", "SECONDS"}
+    check("[asks] what a box is made with is written in the runner alone: of a request only the language reaches it, and that only picks one of two images",
+          [a.arg for a in spec.args.args] == ["language"] and reads == own and calls == {"str"}, sorted(reads ^ own) + sorted(calls))
+
+
+def part1_keep() -> None:
+    """What code may keep on disk: a ceiling for one answer and one for a person's conversations."""
+    print("\n# Part 1, what is kept")
+    from chiron_mcp import coderun as C
+
+    home = Path(tempfile.mkdtemp(prefix="ct-keep-"))
+    old = {k: os.environ.get(k) for k in ("CHIRON_MCP_CODE_DIR", "CHIRON_MCP_CODE_ROOM", "CHIRON_MCP_CODE_KEEP_MB")}
+
+    def f(name: str, data: bytes) -> dict:
+        return {"name": name, "kind": "x", "bytes": len(data), "data": base64.b64encode(data).decode()}
+
+    def size(folder: Path) -> int:
+        return sum(x.stat().st_size for x in folder.iterdir() if x.is_file())
+
+    PNG = b"\x89PNG\r\n\x1a\n"
+    try:
+        answer = home / "t1" / "code-a"
+        os.environ["CHIRON_MCP_CODE_DIR"] = str(answer)
+        os.environ.pop("CHIRON_MCP_CODE_ROOM", None)
+        mb20 = PNG + b"x" * (20 * 1024 * 1024)
+        kept_all, said = [], []
+        for i in range(4):
+            _run, kept, no = C._keep([f(f"p{i}.png", mb20)])
+            kept_all += kept
+            said += no
+        check("[keep] one answer keeps at most 64 MB from all its runs: the file past that is not kept, and the answer is told why",
+              len(kept_all) == 3 and len(said) == 1 and "one answer may keep" in said[0] and size(answer) <= C.ANSWER_BYTES, (len(kept_all), said))
+        _run, kept, no = C._keep([f("small.csv", b"a,b\n1,2\n")])
+        check("[keep] a small file still fits beside them", len(kept) == 1 and not no, no)
+
+        answer2 = home / "t2" / "code-b"
+        os.environ["CHIRON_MCP_CODE_DIR"] = str(answer2)
+        os.environ["CHIRON_MCP_CODE_ROOM"] = str(1024 * 1024)
+        _run, kept, no = C._keep([f("one.png", PNG + b"x" * 600_000), f("two.png", PNG + b"x" * 600_000), f("tiny.txt", b"ok\n")])
+        check("[keep] a person's conversations keep what they have room for: the file past it is not kept, and the answer is told to say so",
+              [k["name"] for k in kept] == ["one.png", "tiny.txt"] and len(no) == 1 and "may keep" in no[0] and "deleting conversations" in no[0]
+              and size(answer2) <= 1024 * 1024, ([k["name"] for k in kept], no))
+        os.environ["CHIRON_MCP_CODE_ROOM"] = "0"
+        os.environ["CHIRON_MCP_CODE_DIR"] = str(home / "t2" / "code-c")
+        _run, kept, no = C._keep([f("none.png", PNG + b"x")])
+        check("[keep] with no room left nothing is kept", not kept and len(no) == 1, no)
+        os.environ["CHIRON_MCP_CODE_ROOM"] = str(3_000)      # the table below is 2,004 bytes once cut to 500 rows
+        os.environ["CHIRON_MCP_CODE_DIR"] = str(home / "t2" / "code-d")
+        table = ("a,b\n" + "1,2\n" * 1500).encode()
+        _run, kept, no = C._keep([f("t.csv", table)])
+        check("[keep] a table counts with the copy a download gets (it is kept twice)", not kept and len(no) == 1, (kept, no))
+
+        # every run has a number of its own, and one answer has only so many runs
+        numbered = home / "t3" / "code-n"
+        os.environ["CHIRON_MCP_CODE_DIR"] = str(numbered)
+        os.environ.pop("CHIRON_MCP_CODE_ROOM", None)
+        ids, names = [], []
+        for files in ([], [f("a.txt", b"one\n")], [], [f("b.txt", b"two\n")]):
+            run_id, kept, _no = C._keep(files)
+            ids.append(run_id)
+            names += [k["stored"] for k in kept]
+        check("[runs] every run of an answer has its own number, also a run that kept nothing; a file carries its run's",
+              ids == ["r1", "r2", "r3", "r4"] and names == ["r2-a.txt", "r4-b.txt"], (ids, names))
+        together = home / "t3" / "code-t"
+        os.environ["CHIRON_MCP_CODE_DIR"] = str(together)
+        import threading
+
+        got: list = []
+        ts = [threading.Thread(target=lambda i=i: got.append(C._keep([f("same.txt", f"{i}\n".encode())]))) for i in range(12)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join()
+        stored = sorted(k["stored"] for _r, kept, _n in got for k in kept)
+        check("[runs] runs kept at the same moment still get their own numbers: no file of one lands on another's",
+              len({r for r, _k, _n in got}) == 12 and len(set(stored)) == 12 and len(list(together.iterdir())) == 12, stored)
+        os.environ["CHIRON_MCP_CODE_DIR"] = str(numbered)
+        older = home / "t3" / "code-o"
+        older.mkdir(parents=True)
+        (older / "r7-old.txt").write_text("kept before\n")
+        os.environ["CHIRON_MCP_CODE_DIR"] = str(older)
+        run_id, kept, _no = C._keep([f("new.txt", b"new\n")])
+        check("[runs] a number is never one a kept file already has", run_id == "r8" and [k["stored"] for k in kept] == ["r8-new.txt"]
+              and (older / "r7-old.txt").read_text() == "kept before\n", (run_id, kept))
+        os.environ["CHIRON_MCP_CODE_DIR"] = str(home / "t3" / "code-c1")
+        said = None
+        for _i in range(C.RUNS_MAX):
+            C._a_run()
+        try:
+            C._a_run()
+        except C.AccessError as exc:
+            said = str(exc)
+        check(f"[runs] one answer runs code at most {C.RUNS_MAX} times: the run past that is refused, in words the model can act on",
+              C.RUNS_MAX == 6 and said is not None and "used all its code runs" in said and "Answer from the runs so far" in said, said)
+        os.environ["CHIRON_MCP_CODE_DIR"] = str(home / "t3" / "code-c2")
+        try:
+            C._a_run()
+            other = True
+        except C.AccessError:
+            other = False
+        os.environ.pop("CHIRON_MCP_CODE_DIR", None)
+        try:
+            for _i in range(C.RUNS_MAX + 3):
+                C._a_run()
+            apart = True
+        except C.AccessError:
+            apart = False
+        check("[runs] the count is one answer's own: another answer starts at none, and a tool server that serves no answer is not counted",
+              other and apart, (other, apart))
+        import inspect
+
+        body = inspect.getsource(C.run)
+        at = [body.find(w) for w in ("if not allowed(username)", "_cohort_ids(", "_a_run()", "with _building()", "_send(")]
+        check("[runs] a run is counted as its data is about to be built: after every check of the person and of who the patients are, "
+              "before any table is built or any box asked for",
+              -1 not in at and at == sorted(at) and body.count("_a_run()") == 1, at)
+
+        total = C.kept_bytes([home / "t1", home / "t2", home / "nobody"])
+        by_hand = sum(x.stat().st_size for x in home.rglob("*") if x.is_file() and "t3" not in x.parts)
+        check("[keep] what a person has kept is the files in their conversations' code folders", total == by_hand and total > 60 * 1024 * 1024,
+              (total, by_hand))
+        (home / "t1" / "trace.json").write_text("x" * 5000)
+        (home / "t1" / "notes").mkdir()
+        (home / "t1" / "notes" / "big.bin").write_bytes(b"x" * 5000)
+        check("[keep] only code folders count (not traces, not other folders)", C.kept_bytes([home / "t1", home / "t2"]) == total)
+        os.environ["CHIRON_MCP_CODE_KEEP_MB"] = "2"
+        two = C.person_bytes()
+        os.environ["CHIRON_MCP_CODE_KEEP_MB"] = "nonsense"
+        check("[keep] the ceiling for one person is a setting (512 MB unless set)", two == 2 * 1024 * 1024 and C.person_bytes() == 512 * 1024 * 1024)
+        # building tables: one answer at a time on a machine, and only with memory to spare
+        from chiron_mcp import runner as R
+
+        lock = home / "build.lock"
+        was = (os.environ.get("CHIRON_MCP_CODE_LOCK"), C.BUILD_WAIT, C.BUILD_MB, R.free_mb)
+        holder = None
+        try:
+            os.environ.pop("CHIRON_MCP_CODE_LOCK", None)
+            R.free_mb = lambda: None
+            t0 = time.time()
+            with C._building():
+                pass
+            check("[build] with no lock named and no way to read the machine's memory (a Mac), tables are built at once", time.time() - t0 < 0.5)
+            os.environ["CHIRON_MCP_CODE_LOCK"] = str(lock)
+            hold = ("import fcntl, sys, time\nf = open(sys.argv[1], 'a')\nfcntl.flock(f, fcntl.LOCK_EX)\n"
+                    "print('held', flush=True)\ntime.sleep(float(sys.argv[2]))\n")
+            holder = subprocess.Popen([sys.executable, "-c", hold, str(lock), "2.5"], stdout=subprocess.PIPE, text=True)
+            holder.stdout.readline()
+            t0 = time.time()
+            with C._building():
+                took = time.time() - t0
+            check("[build] while another answer builds its tables, this one waits its turn, then builds", 1.5 <= took < 6, round(took, 1))
+            holder.wait(timeout=10)
+            holder = subprocess.Popen([sys.executable, "-c", hold, str(lock), "6"], stdout=subprocess.PIPE, text=True)
+            holder.stdout.readline()
+            C.BUILD_WAIT = 1
+            t0 = time.time()
+            try:
+                with C._building():
+                    said = "built"
+            except C.AccessError as exc:
+                said = str(exc)
+            check("[build] a wait for that turn that runs out: the run is refused, and says other runs are loading their data",
+                  "loading their data" in said and time.time() - t0 < 4, (said, round(time.time() - t0, 1)))
+            holder.kill()
+            holder.wait(timeout=10)
+            holder = None
+            R.free_mb, C.BUILD_MB = (lambda: 100), 600
+            t0 = time.time()
+            try:
+                with C._building():
+                    said = "built"
+            except C.AccessError as exc:
+                said = str(exc)
+            check("[build] a machine short of memory: the run waits, then is refused, and says so (and how to need less)",
+                  "short of memory" in said and "narrower" in said and 0.5 <= time.time() - t0 < 4, (said, round(time.time() - t0, 1)))
+            R.free_mb = lambda: 4000
+            t0 = time.time()
+            with C._building():      # the turn was given back by the refusal: the next run gets it at once
+                pass
+            C.BUILD_MB = 0
+            R.free_mb = lambda: 1
+            with C._building():
+                pass
+            check("[build] with memory to spare tables are built at once; BUILD_MB 0 never waits for memory", time.time() - t0 < 1)
+        except C.AccessError as exc:
+            check("[build] the turn to build is given back after a refusal", False, str(exc))
+        finally:
+            if holder is not None:
+                holder.kill()
+            R.free_mb, C.BUILD_MB, C.BUILD_WAIT = was[3], was[2], was[1]
+            if was[0] is None:
+                os.environ.pop("CHIRON_MCP_CODE_LOCK", None)
+            else:
+                os.environ["CHIRON_MCP_CODE_LOCK"] = was[0]
+        check("[build] the most rows of one table is a setting (300,000 unless set, never under 1,000)",
+              C._setting("CHIRON_MCP_CODE_ROWS", 300_000, 1_000) == C.DATA_ROWS and C._setting("NO_SUCH_SETTING_X", 300_000, 1_000) == 300_000)
+        check("[keep] a kept file's name must end where it ends (no line break after it)",
+              not C.FILE_NAME.match("plot.png\n") and not C.STORED.match("r1-plot.png\n") and C.STORED.match("r1-plot.png")
+              and C.FILE_NAME.match("plot.png"))
+    finally:
+        for k, v in old.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(home, ignore_errors=True)
 
 
 def part1_words() -> None:
@@ -267,20 +756,69 @@ def part1_words() -> None:
           not any(w in " ".join(said.values()) for w in ("/var", "overlay2", "docker.sock", "ask-sandbox", "Jane_Doe", "runsc", "3f9a")),
           list(said.values()))
 
-    tmp = Path(tempfile.mkdtemp(prefix="code-tool-words-"))
-    fake = tmp / "docker"
-    # a stand-in for Docker that fails as Docker does, naming a folder of the server's and a file the code chose
-    fake.write_text("#!/bin/sh\ncase \"$1\" in run) cat >/dev/null; "
-                    "echo 'docker: Error response from daemon: OCI runtime create failed: /var/lib/docker/overlay2/3f9a77/merged "
-                    "(Jane_Doe_1961.csv): no such file or directory' >&2; exit 125;; *) exit 0;; esac\n")
-    fake.chmod(0o755)
-    for label, docker, want in (("a Docker that fails to start a box", str(fake), "problem"),
-                                ("no Docker at all", str(tmp / "no-such-program"), "error")):
-        sock = Path.home() / ".chiron-mcp" / "runner" / f"w{os.getpid()}{want[0]}.sock"
-        log = tmp / f"runner-{want}.log"
+    # a stand-in for Docker that fails as Docker does: it makes the box, then cannot start it, and
+    # says why in words that name a folder of the server's and a file the code chose
+    tmp = Path(tempfile.mkdtemp(prefix="ctw-", dir="/tmp"))
+    words = ("OCI runtime create failed: /var/lib/docker/overlay2/3f9a77/merged (Jane_Doe_1961.csv): "
+             "no such file or directory")
+    asked: list[str] = []
+
+    class Stand(socketserver.StreamRequestHandler):
+        def handle(self):
+            first = self.rfile.readline().decode("latin-1").split(" ")
+            if len(first) < 2:
+                return
+            method, target = first[0], first[1]
+            size = 0
+            while True:
+                h = self.rfile.readline()
+                if h in (b"\r\n", b"\n", b""):
+                    break
+                if h.lower().startswith(b"content-length:"):
+                    size = int(h.split(b":", 1)[1])
+            if size:
+                self.rfile.read(size)
+            asked.append(f"{method} {target.split('?')[0]}")
+
+            def reply(status: int, body: bytes = b"") -> None:
+                self.wfile.write(f"HTTP/1.1 {status} X\r\nContent-Type: application/json\r\n"
+                                 f"Content-Length: {len(body)}\r\nConnection: close\r\n\r\n".encode() + body)
+
+            if target == "/_ping":
+                asked.pop()
+                reply(200, b"OK")
+            elif "/containers/create" in target:
+                reply(201, b'{"Id":"0123456789abcdef","Warnings":[]}')
+            elif target.split("?")[0].endswith("/attach"):
+                self.wfile.write(b"HTTP/1.1 101 UPGRADED\r\nConnection: Upgrade\r\nUpgrade: tcp\r\n\r\n")
+                self.wfile.flush()
+                self.rfile.read()               # until the runner hangs up
+            elif target.endswith("/start"):
+                reply(500, json.dumps({"message": words}).encode())
+            elif method == "DELETE":
+                reply(204)
+            elif "/containers/json" in target:
+                reply(200, b"[]")
+            else:
+                reply(404, b'{"message":"No such container"}')
+
+    class StandServer(socketserver.ThreadingUnixStreamServer):
+        daemon_threads = True
+
+    stand = StandServer(str(tmp / "d.sock"), Stand)
+    threading.Thread(target=stand.serve_forever, daemon=True).start()
+    boom = ("import sys; from chiron_mcp import runner as R; "
+            "R.run_box = lambda *a: {}['a box that is not there']; raise SystemExit(R.main(sys.argv[1:]))")
+    for label, docker, want, how in (
+            ("a Docker that fails to start a box", str(tmp / "d.sock"), "problem", ["-m", "chiron_mcp.runner"]),
+            ("no Docker at all", str(tmp / "no-such.sock"), "problem", ["-m", "chiron_mcp.runner"]),
+            ("a fault in the runner itself", str(tmp / "d.sock"), "error", ["-c", boom])):
+        sock = Path.home() / ".chiron-mcp" / "runner" / f"w{os.getpid()}{label[2]}{want[0]}.sock"
+        log = tmp / f"runner-{label[2]}{want}.log"
         with open(log, "w") as fh:
-            proc = subprocess.Popen([sys.executable, "-m", "chiron_mcp.runner", "--socket", str(sock)], cwd=str(ROOT),
-                                    env=dict(os.environ, CHIRON_RUNNER_DOCKER=docker, CHIRON_RUNNER_SECONDS="3", CHIRON_RUNNER_SWEEP="0"),
+            proc = subprocess.Popen([sys.executable, *how, "--socket", str(sock)], cwd=str(ROOT),
+                                    env=dict(os.environ, CHIRON_RUNNER_DOCKER_SOCKET=docker, CHIRON_RUNNER_SECONDS="3",
+                                             CHIRON_RUNNER_SWEEP="0"),
                                     stdout=fh, stderr=fh)
             try:
                 for _ in range(100):
@@ -308,17 +846,535 @@ def part1_words() -> None:
                 sock.unlink(missing_ok=True)
         text = json.dumps(r)
         logged = log.read_text()
-        leaks = [w for w in ("/var/lib", "overlay2", "3f9a77", "Jane_Doe", "no-such-program", str(tmp), "Errno", "OCI runtime")
-                 if w in text]
+        leaks = [w for w in ("/var/lib", "overlay2", "3f9a77", "Jane_Doe", "no-such", str(tmp), "Errno", "OCI runtime",
+                             "not there", "KeyError(") if w in text]
         check(f"{label}: the run fails with the kind of trouble, in the runner's own words",
               r.get("ok") is False and bool(r.get(want)) and not leaks, (r.get("problem"), r.get("error"), leaks))
         check(f"{label}: the runner's log has no word of Docker's or of the error either",
-              not any(w in logged for w in ("/var/lib", "overlay2", "3f9a77", "Jane_Doe", "Errno", "OCI runtime", "Traceback")),
-              logged[-300:])
+              not any(w in logged for w in ("/var/lib", "overlay2", "3f9a77", "Jane_Doe", "Errno", "OCI runtime", "Traceback",
+                                            "not there")), logged[-300:])
+        if label.startswith("a Docker"):
+            check(f"{label}: the box it made is removed all the same",
+                  asked[:3] == ["POST /containers/create", f"POST {asked[1].split()[1]}", f"POST {asked[2].split()[1]}"]
+                  and asked[1].endswith("/attach") and asked[2].endswith("/start") and any(a.startswith("DELETE /containers/") for a in asked),
+                  asked)
+            check(f"{label}: and it says which kind", r.get("problem") == "The box did not finish normally: Docker reported a problem starting or reading it.",
+                  r.get("problem"))
+        if label.startswith("no Docker"):
+            check(f"{label}: it says Docker could not be reached", r.get("problem") == "The box did not finish normally: Docker could not be reached.",
+                  r.get("problem"))
         if want == "error":
             check(f"{label}: the log says what kind of error it was and where in the runner (one fault line)",
-                  len(re.findall(r" ask fault where=runner error=FileNotFoundError at=runner\.py:\d+:\w+", logged)) == 1, logged[-300:])
+                  len(re.findall(r" ask fault where=runner error=KeyError at=runner\.py:\d+:\w+", logged)) == 1, logged[-300:])
+    stand.shutdown()
+    stand.server_close()
     shutil.rmtree(tmp, ignore_errors=True)
+
+
+def part1_box() -> None:
+    """The box as Docker holds it: every wall is in what the runner asks Docker for, and it
+    is the box the plain docker command with those walls would make."""
+    print("\n# Part 1, the box as Docker holds it")
+    from chiron_mcp import runner as R
+
+    def held(name: str) -> dict:
+        _st, body = R._docker("GET", f"/containers/{name}/json")
+        return json.loads(body)
+
+    name = "ask-run-" + os.urandom(6).hex()
+    st, body = R._docker("POST", f"/containers/create?name={name}", R.box_spec("python"))
+    box = held(name) if st == 201 else {}
+    h, c = box.get("HostConfig") or {}, box.get("Config") or {}
+    walls = {
+        "no network": h.get("NetworkMode") == "none" and c.get("NetworkDisabled") is True and not h.get("PortBindings")
+        and not h.get("PublishAllPorts") and not h.get("Links") and not h.get("ExtraHosts"),
+        "read-only system files": h.get("ReadonlyRootfs") is True,
+        "nothing of the server's inside": not h.get("Binds") and not box.get("Mounts") and not h.get("Mounts") and not h.get("VolumesFrom")
+        and not h.get("Devices") and not h.get("DeviceRequests"),
+        "scratch space in memory only, of a fixed size": h.get("Tmpfs") == {"/tmp": f"rw,nosuid,nodev,size={R.TMP_MB}m,mode=1777",
+                                                                           "/work": f"rw,nosuid,nodev,size={R.WORK_MB}m,mode=1777"},
+        "the user nobody": c.get("User") == "65534:65534",
+        "no capabilities, none to gain, not privileged": h.get("CapDrop") == ["ALL"] and not h.get("CapAdd") and h.get("Privileged") is False
+        and h.get("SecurityOpt") == ["no-new-privileges"],
+        "its own process, user and message spaces": h.get("PidMode") in ("", None) and h.get("UsernsMode") in ("", None)
+        and h.get("UTSMode") in ("", None) and h.get("IpcMode") in ("", "private", None) and h.get("CgroupnsMode") in ("", "private", None),
+        "memory, with no swap on top": h.get("Memory") == R.MEMORY_BYTES == h.get("MemorySwap"),
+        "CPU": h.get("NanoCpus") == R.NANO_CPUS,
+        "processes": h.get("PidsLimit") == R.PIDS,
+        "open files, file size, no core files": sorted((u["Name"], u["Soft"], u["Hard"]) for u in h.get("Ulimits") or [])
+        == [("core", 0, 0), ("fsize", R.FILE_BYTES, R.FILE_BYTES), ("nofile", 256, 256)],
+        "no log kept by Docker": (h.get("LogConfig") or {}).get("Type") == "none",
+        "deleted when it ends": h.get("AutoRemove") is True,
+        "its image and its command, nothing from the request": c.get("Image") == R.IMAGES["python"] and c.get("Cmd") == ["python", str(R.SECONDS)]
+        and not c.get("Env") or all(not e.startswith(("CHIRON", "AWS", "ANTHROPIC", "DJANGO", "POSTGRES")) for e in c.get("Env") or []),
+    }
+    check(f"the box as Docker holds it has every wall ({len(walls)})", st == 201 and all(walls.values()), [k for k, ok in walls.items() if not ok])
+    if shutil.which("docker"):
+        other = "ask-run-" + os.urandom(6).hex()
+        made = subprocess.run(
+            ["docker", "create", "--rm", "-i", "--init", "--name", other, "--label", "chiron-ask-run=1", "--network", "none", "--read-only",
+             "--tmpfs", f"/tmp:rw,nosuid,nodev,size={R.TMP_MB}m,mode=1777", "--tmpfs", f"/work:rw,nosuid,nodev,size={R.WORK_MB}m,mode=1777",
+             "--user", "65534:65534", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", str(R.PIDS),
+             "--memory", R.MEMORY, "--memory-swap", R.MEMORY, "--cpus", R.CPUS, "--ulimit", "nofile=256:256",
+             "--ulimit", f"fsize={R.FILE_BYTES}:{R.FILE_BYTES}", "--ulimit", "core=0:0", "--log-driver", "none",
+             R.IMAGES["python"], "python", str(R.SECONDS)], capture_output=True, text=True)
+        theirs = held(other) if made.returncode == 0 else {}
+
+        def same(a, b) -> bool:
+            if a in (None, [], {}, "") and b in (None, [], {}, ""):
+                return True
+            if isinstance(a, list) and isinstance(b, list):
+                return sorted(map(json.dumps, a)) == sorted(map(json.dumps, b))
+            return a == b
+
+        differ = [f"{part}.{k}" for part in ("HostConfig", "Config")
+                  for k in sorted(set(box.get(part) or {}) | set(theirs.get(part) or {}))
+                  if not same((box.get(part) or {}).get(k), (theirs.get(part) or {}).get(k))]
+        # the host name is the box's own id; the runner also says "no network" a second way
+        check("and it is the very box the plain docker command with those walls makes (every setting Docker holds)",
+              made.returncode == 0 and set(differ) <= {"Config.Hostname", "Config.NetworkDisabled"}, differ or made.stderr[-200:])
+        R._docker("DELETE", f"/containers/{other}?force=1&v=1")
+    R._docker("DELETE", f"/containers/{name}?force=1&v=1")
+    keep = dict(R.IMAGES)
+    R.IMAGES["python"] = "ask-sandbox-not-here:9"
+    try:
+        r = R.run_box("python", "print(1)", b"")
+    finally:
+        R.IMAGES.update(keep)
+    check("an image that is not on the server is never fetched: the run fails and says which kind of trouble",
+          r.get("problem") == "The box did not finish normally: the box's image is not on this server.", r.get("problem"))
+
+
+def part1_turns() -> None:
+    """People take turns at the box, one person cannot hold the line, and a box is not
+    started while the server is short of memory."""
+    print("\n# Part 1, turns")
+    from chiron_mcp import runner as R
+
+    done: list[tuple[str, str, float]] = []
+    lock = threading.Lock()
+    t0 = time.time()
+
+    def one(who: str, thread: str, delay: float, nap: float = 3.0) -> None:
+        time.sleep(delay)
+        r = call({"language": "python", "code": f"import time\ntime.sleep({nap})\nprint('ok')", "who": who, "thread": thread})
+        with lock:
+            done.append((who, thread, r.get("ok"), r.get("refused"), r.get("waited")))
+
+    seen: dict = {}
+
+    def look() -> None:
+        time.sleep(1.7)
+        seen.update(a1=call({"where": True, "thread": "a1"}), b1=call({"where": True, "thread": "b1"}),
+                    none=call({"where": True, "thread": "no such conversation"}))
+
+    plan = [("ann", "a1", 0.0), ("ann", "a2", 0.4), ("ann", "a3", 0.8), ("ben", "b1", 1.2)]
+    ts = [threading.Thread(target=one, args=x) for x in plan] + [threading.Thread(target=look)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    order = [th for _w, th, ok, _r, _wd in done if ok]
+    check("people take turns: someone who has not run yet goes before another person's second and third run",
+          order == ["a1", "b1", "a2", "a3"], (order, [d for d in done if not d[2]]))
+    check("the runner says where a conversation's run is: going, or waiting with how many before it, or not there",
+          seen.get("a1", {}).get("running") is True and seen.get("b1", {}).get("waiting") is True and seen["b1"].get("ahead") == 1
+          and seen.get("none") == {"running": False, "waiting": False, "ahead": 0, "ok": True}, seen)
+    check("a run is told how long it waited for its turn", all(isinstance(d[4], (int, float)) for d in done if d[2])
+          and max(d[4] for d in done if d[2]) > 2, [d[4] for d in done])
+    del done[:]
+    ts = [threading.Thread(target=one, args=("cy", f"c{i}", i * 0.1, 1.0)) for i in range(R.PER_PERSON + 2)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    refused = [d for d in done if d[3]]
+    check(f"one person has at most {R.PER_PERSON} runs waiting or going: the next ones are refused at once, and told why",
+          len(refused) == 2 and all("already has" in d[3] for d in refused) and sum(1 for d in done if d[2]) == R.PER_PERSON, done)
+
+    # an asker that hangs up (its answer was stopped): its box is stopped, its place in the line given up
+    def said(words: str, within: float) -> float | None:
+        t0 = time.time()
+        while time.time() - t0 < within:
+            if words in Path(LOG.name).read_text():
+                return time.time() - t0
+            time.sleep(0.2)
+        return None
+
+    def ask(header: dict) -> socket.socket:
+        s2 = socket.socket(socket.AF_UNIX)
+        s2.connect(str(SOCK))
+        s2.sendall(json.dumps(dict(header, input_bytes=0)).encode() + b"\n")
+        return s2
+
+    nap = "import time\ntime.sleep(5.5)\nprint('ok')"
+    s1 = ask({"language": "python", "code": nap, "who": "dee", "thread": "d1"})
+    time.sleep(1.5)
+    s2 = ask({"language": "python", "code": "print('second')", "who": "eve", "thread": "e1"})
+    time.sleep(0.6)
+    waiting = call({"where": True, "thread": "e1"})
+    s2.close()
+    took2 = said("thread=e1 left the line", 4)
+    check("an asker that hangs up while waiting leaves the line", waiting.get("waiting") is True and took2 is not None
+          and call({"where": True, "thread": "e1"}).get("waiting") is False, (waiting, took2))
+    s1.close()
+    took1 = said("problem=The_run_was_stopped", 3.2)
+    check("an asker that hangs up while its code runs: the box is stopped at once, not at the code's end",
+          took1 is not None, took1)
+    t0 = time.time()
+    r = py("print('next')")
+    check("and the next person's run starts right away", r.get("ok") and printed(r).strip() == "next" and (r.get("waited") or 0) < 2.5
+          and time.time() - t0 < 6, (r.get("waited"), round(time.time() - t0, 1)))
+    for _ in range(30):
+        left = boxes_left()
+        if not left:
+            break
+        time.sleep(1)
+    check("no box is left by a run that was stopped", left == [], left)
+
+    # memory: a box is not started while the server is short of it (the runner's own check, without a box)
+    real_free, real_need = R.free_mb, R.FREE_MB
+    try:
+        R.FREE_MB = 1024
+        seq = iter([200, 300, 2000])
+        R.free_mb = lambda: next(seq)
+        t0 = time.time()
+        ok = R._room(30)
+        waited = time.time() - t0
+        check("short of memory: the run waits, and goes on when there is room", ok and 1.5 <= waited < 8, round(waited, 1))
+        R.free_mb = lambda: 200
+        t0 = time.time()
+        ok = R._room(2.5)
+        check("still short when the wait runs out: no box is started", ok is False and 2 <= time.time() - t0 < 6, round(time.time() - t0, 1))
+        R.free_mb = lambda: None
+        check("where the server's memory cannot be read (a Mac), runs go ahead", R._room(0) is True)
+        R.FREE_MB, R.free_mb = 0, (lambda: 1)
+        check("and the wait can be switched off", R._room(0) is True)
+    finally:
+        R.free_mb, R.FREE_MB = real_free, real_need
+    meminfo = Path("/proc/meminfo")
+    check("the server's free memory is read from the server itself where there is one to read",
+          (R.free_mb() is None) != meminfo.exists() and (R.free_mb() is None or R.free_mb() > 0), R.free_mb())
+
+
+def part1_page() -> None:
+    """What the page is told while an answer's code waits for the box: the answer's own
+    loop, with a stand-in for the model program and one for the runner."""
+    print("\n# Part 1, the page while code waits its turn")
+    tmp = Path(tempfile.mkdtemp(prefix="ctp-", dir="/tmp"))
+    kept = {k: os.environ.get(k) for k in ("CHIRON_MCP_STATE_DIR", "CHIRON_MCP_CODE_SOCKET")}
+    os.environ["CHIRON_MCP_STATE_DIR"] = str(tmp / "state")
+    os.environ["CHIRON_MCP_CODE_SOCKET"] = str(tmp / "r.sock")
+    from chiron_mcp import coderun
+    from chiron_mcp import webapp as W
+
+    says: list[dict] = []        # what the stand-in runner will say, one reply for each time it is asked
+    asked: list[dict] = []
+
+    class Stand(socketserver.StreamRequestHandler):
+        def handle(self):
+            asked.append(json.loads(self.rfile.readline() or b"{}"))
+            reply = says.pop(0) if says else {"ok": True, "running": True, "waiting": False, "ahead": 0}
+            self.wfile.write(json.dumps(reply).encode() + b"\n")
+
+    class StandServer(socketserver.ThreadingUnixStreamServer):
+        daemon_threads = True
+
+    stand = StandServer(str(tmp / "r.sock"), Stand)
+    threading.Thread(target=stand.serve_forever, daemon=True).start()
+    model = tmp / "model.py"
+    model.write_text(
+        "import json, sys, time\n"
+        "def say(o):\n    print(json.dumps(o), flush=True)\n"
+        "use = lambda i, name: {'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': i, 'name': 'mcp__chiron__chiron_' + name, 'input': {}}]}}\n"
+        "got = lambda i: {'type': 'user', 'message': {'content': [{'type': 'tool_result', 'tool_use_id': i, 'content': 'ok'}]}}\n"
+        "say(use('q1', 'query')); time.sleep(0.3); say(got('q1'))\n"
+        "say(use('c1', 'run_code')); time.sleep(float(sys.argv[1])); say(got('c1'))\n"
+        "time.sleep(float(sys.argv[2]))\n")
+
+    def answer(code_seconds: float, after: float) -> tuple[list, float]:
+        events, t0 = [], time.time()
+        for ev in W._claude_turn([sys.executable, str(model), str(code_seconds), str(after)], "tester", False, {}, tid="conv-1"):
+            events.append((round(time.time() - t0, 1), *ev))
+        return events, time.time() - t0
+
+    look = W.CODE_LOOK_SECONDS
+    try:
+        check("the page's server can ask the runner where a conversation's run is",
+              coderun.where("conv-1") == {"ok": True, "running": True, "waiting": False, "ahead": 0} and asked[-1].get("thread") == "conv-1"
+              and asked[-1].get("where") is True, asked[-1:])
+        waiting = {"ok": True, "running": False, "waiting": True, "ahead": 1}
+        del asked[:]
+        says[:] = [waiting, waiting]
+        events, _took = answer(3.6 * look, 0.2)
+        named = [(e[1], e[2]) for e in events if e[1] != "ping"]
+        check("code that waits its turn: the page is told it waits, then that it runs",
+              named == [("step", "query"), ("step", "run_code"), ("code_box", "waiting"), ("code_box", "running")], named)
+        check("the runner is asked only while the code is at the box, every couple of seconds, for this conversation",
+              2 <= len(asked) <= 4 and all(a.get("thread") == "conv-1" and a.get("where") is True for a in asked), asked)
+        del asked[:]
+        says[:] = []
+        events, _took = answer(1.6 * look, 0.2)
+        named = [(e[1], e[2]) for e in events if e[1] != "ping"]
+        check("code that gets the box at once: the page is told nothing more than the step", named == [("step", "query"), ("step", "run_code")], named)
+        says[:] = [waiting, waiting, waiting, waiting]
+        events, _took = answer(2.5 * look, 0.2)
+        named = [(e[1], e[2]) for e in events if e[1] != "ping"]
+        check("code that never got the box (its wait ran out): the page stops saying it waits",
+              named == [("step", "query"), ("step", "run_code"), ("code_box", "waiting"), ("code_box", "done")], named)
+        del asked[:]
+        events, took = answer(0.1, 1.5 * look)
+        check("once the code's result is in, the runner is not asked again", asked == [] and took < W.PING_SECONDS, (asked, round(took, 1)))
+        stand.shutdown()
+        stand.server_close()
+        (tmp / "r.sock").unlink(missing_ok=True)
+        check("with no runner to ask, nothing is said and nothing breaks", coderun.where("conv-1") is None)
+        events, _took = answer(1.6 * look, 0.1)
+        named = [(e[1], e[2]) for e in events if e[1] != "ping"]
+        check("and an answer goes on as before", named == [("step", "query"), ("step", "run_code")], named)
+        page = (ROOT / "chiron_mcp" / "webui" / "index.html").read_text()
+        check("the page has the words for it, and takes the event",
+              "'Waiting for the code box'" in page and "addEventListener('code_box'" in page)
+        # which run an answer shows: the page's own rule, run in node where there is one
+        rule = re.search(r"function shownRun\(runs\) \{\n.*?\n\}\n", page, re.S)
+        check("[shown] the page shows one run of an answer, chosen by a rule of its own",
+              bool(rule) and "shownRun(code.runs).forEach" in page and "code.runs.slice(-1)" not in page)
+        node = shutil.which("node")
+        if rule and node:
+            ran = lambda i, ok: {"id": i, "ok": ok, "run": f"r{i}", "seconds": 0.5 + i}    # noqa: E731
+            away = lambda i: {"id": i, "ok": False, "problem": "This answer has used all its code runs (6)."}    # noqa: E731
+            cases = {
+                "a later run failed and a call was turned away": ([ran(1, True), ran(2, True), ran(3, False), away(4)], [2]),
+                "the last worked": ([ran(1, True), ran(2, False), ran(3, True)], [3]),
+                "turned away, then worked": ([away(1), ran(2, True)], [2]),
+                "none worked": ([ran(1, False), ran(2, False), away(3)], [2]),
+                "only turned away": ([away(1), away(2)], [2]),
+                "ran with no folder (no run number)": ([{"id": 1, "ok": True, "seconds": 0.4}, away(2)], [1]),
+                "nothing": ([], []),
+                "not a list": (None, []),
+            }
+            script = (rule.group(0) + "const cases = " + json.dumps({k: v[0] for k, v in cases.items()}) + ";\n"
+                      "console.log(JSON.stringify(Object.fromEntries(Object.entries(cases).map(([k, v]) => [k, shownRun(v).map(r => r.id)]))));")
+            said = subprocess.run([node, "-e", script], capture_output=True, text=True, timeout=60)
+            try:
+                got = json.loads(said.stdout)
+            except ValueError:
+                got = {"error": (said.stderr or said.stdout)[-300:]}
+            want = {k: v[1] for k, v in cases.items()}
+            check("[shown] it is the last run that worked; when none did, the last that ran; a call turned away before any code "
+                  "ran shows only when there is nothing else", got == want, {k: got.get(k) for k in want if got.get(k) != want[k]} or got.get("error"))
+        else:
+            print("NOTE  node is not here: the page's rule for the run it shows was read, not run")
+    finally:
+        for k, v in kept.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def part1_room() -> None:
+    """What the web server hands an answer about code: the room its person has left, the
+    machine's one lock for building tables, and the operator's settings."""
+    print("\n# Part 1, what an answer is handed")
+    tmp = Path(tempfile.mkdtemp(prefix="ctr-", dir="/tmp"))
+    names = ("CHIRON_MCP_STATE_DIR", "CHIRON_MCP_CODE_KEEP_MB", "CHIRON_MCP_CODE_ROWS", "CHIRON_MCP_CODE_BUILD_MB",
+             "CHIRON_MCP_CODE_USERS", "CHIRON_MCP_TRACE_DIR")
+    kept = {k: os.environ.get(k) for k in names}
+    os.environ["CHIRON_MCP_STATE_DIR"] = str(tmp / "state")
+    for k in names[1:]:
+        os.environ.pop(k, None)
+    from chiron_mcp import coderun as C
+    from chiron_mcp import trace as tracing
+    from chiron_mcp import webapp as W
+
+    def handed(**kw) -> dict:
+        path = W._mcp_config("ann", False, **kw)
+        try:
+            return json.loads(path.read_text())["mcpServers"]["chiron"]["env"]
+        finally:
+            path.unlink()
+
+    was = W.THREADS
+    try:
+        env = handed(code_dir=str(tmp / "a"), code_thread="t1", code_room=12345)
+        check("[room] an answer that may run code is handed the room its person has left and the machine's one lock for building tables",
+              env.get("CHIRON_MCP_CODE") == "1" and env.get("CHIRON_MCP_CODE_ROOM") == "12345"
+              and env.get("CHIRON_MCP_CODE_LOCK") == str(W._state_dir() / "code-build.lock")
+              and not {"CHIRON_MCP_CODE_ROWS", "CHIRON_MCP_CODE_KEEP_MB", "CHIRON_MCP_CODE_BUILD_MB"} & set(env),
+              {k: v for k, v in env.items() if k.startswith("CHIRON_MCP_CODE")})
+        env = handed(code_dir=str(tmp / "a"), code_thread="t1", code_room=-5)
+        check("[room] a person already past their ceiling has no room (never less than none)", env.get("CHIRON_MCP_CODE_ROOM") == "0", env.get("CHIRON_MCP_CODE_ROOM"))
+        env = handed()
+        code = {k: v for k, v in env.items() if k.startswith("CHIRON_MCP_CODE")}
+        check("[room] an answer that may not run code is handed the tool switched off, and nothing else of it", code == {"CHIRON_MCP_CODE": "0"}, code)
+        os.environ.update(CHIRON_MCP_CODE_KEEP_MB="64", CHIRON_MCP_CODE_ROWS="50000", CHIRON_MCP_CODE_BUILD_MB="300")
+        env = handed(code_dir=str(tmp / "a"), code_thread="t1", code_room=1)
+        check("[room] the operator's settings for the tool reach the tool server",
+              (env.get("CHIRON_MCP_CODE_KEEP_MB"), env.get("CHIRON_MCP_CODE_ROWS"), env.get("CHIRON_MCP_CODE_BUILD_MB")) == ("64", "50000", "300"),
+              {k: v for k, v in env.items() if k.startswith("CHIRON_MCP_CODE")})
+        for k in names[1:]:
+            os.environ.pop(k, None)
+
+        T = W._Threads()
+        T._data = {"a1": {"user": "ann"}, "g1": {"user": "ann", "kind": "group"}, "b1": {"user": "bo"}, "a2": {"user": "ann"}}
+        check("[room] what counts against a person is their own conversations: no group chat, nobody else's",
+              sorted(T.own("ann")) == ["a1", "a2"] and T.own("bo") == ["b1"] and T.own("nobody") == [], (T.own("ann"), T.own("bo")))
+        W.THREADS = T
+        root = W._trace_root()
+        for tid, n in (("a1", 1000), ("a2", 500), ("g1", 7000), ("b1", 9000)):
+            folder = root / tracing._safe(tid) / "code-0123456789abcdef0123456789abcdef"
+            folder.mkdir(parents=True)
+            (folder / "r1-file.png").write_bytes(b"x" * n)
+        (root / tracing._safe("a1") / "answer.json").write_bytes(b"y" * 4000)        # a trace: not a file from code
+        check("[room] the room is one person's ceiling less what their own conversations hold from code",
+              W._code_room("ann") == C.person_bytes() - 1500 and W._code_room("bo") == C.person_bytes() - 9000
+              and W._code_room("nobody") == C.person_bytes(), (C.person_bytes() - W._code_room("ann"), C.person_bytes() - W._code_room("bo")))
+        src = (ROOT / "chiron_mcp" / "webapp.py").read_text()
+        check("[room] every answer that may run code is started with that room", "code_room=_code_room(username) if code_key else None" in src)
+        tracing.delete_thread(root, "a1")
+        check("[room] deleting a conversation gives its room back",
+              not (root / tracing._safe("a1")).exists() and W._code_room("ann") == C.person_bytes() - 500, C.person_bytes() - W._code_room("ann"))
+    finally:
+        W.THREADS = was
+        for k, v in kept.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def part1_stop() -> None:
+    """A stopped answer takes its helpers with it: the model program, the tool server it
+    started and the run that tool server was waiting on. Real boxes, a stand-in model."""
+    print("\n# Part 1, a stopped answer")
+    import signal
+
+    tmp = Path(tempfile.mkdtemp(prefix="cts-", dir="/tmp"))
+    kept = {k: os.environ.get(k) for k in ("CHIRON_MCP_STATE_DIR", "CHIRON_MCP_CODE_SOCKET")}
+    os.environ.setdefault("CHIRON_MCP_STATE_DIR", str(tmp / "state"))
+    os.environ["CHIRON_MCP_CODE_SOCKET"] = str(SOCK)
+    from chiron_mcp import webapp as W
+
+    # the tool server's part: one run sent as Ask sends it, that takes longer than this test waits
+    tool = tmp / "tool.py"
+    tool.write_text(
+        "import json, os, sys\n"
+        f"sys.path.insert(0, {str(ROOT)!r})\n"
+        "from chiron_mcp import coderun as C\n"
+        "tag = sys.argv[1]\n"
+        f"open({str(tmp)!r} + '/' + tag + '.pid', 'w').write(str(os.getpid()))\n"
+        "try:\n"
+        "    r = C._send({'language': 'python', 'code': 'import time\\ntime.sleep(30)', 'who': tag, 'thread': tag}, b'')\n"
+        "    said = json.dumps({k: r.get(k) for k in ('ok', 'problem', 'refused')})\n"
+        "except Exception as exc:\n"
+        "    said = 'raised: ' + str(exc)\n"
+        f"open({str(tmp)!r} + '/' + tag + '.out', 'w').write(said)\n")
+    # the model program's part: it says it runs code, starts the tool server, and waits for it
+    model = tmp / "model.py"
+    model.write_text(
+        "import json, subprocess, sys, time\n"
+        "print(json.dumps({'type': 'assistant', 'message': {'content': [{'type': 'tool_use', 'id': 'c1', "
+        "'name': 'mcp__chiron__chiron_run_code', 'input': {}}]}}), flush=True)\n"
+        f"subprocess.Popen([sys.executable, {str(tool)!r}, sys.argv[1]])\n"
+        "time.sleep(60)\n")
+
+    def alive(pid: int) -> bool:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return False
+        except PermissionError:
+            return True
+        try:        # ended, and only its line in the process table is left
+            return Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()[0] != "Z"
+        except (OSError, IndexError):
+            return True
+
+    def pid_of(tag: str) -> int | None:
+        for _ in range(100):
+            try:
+                return int((tmp / f"{tag}.pid").read_text())
+            except (OSError, ValueError):
+                time.sleep(0.1)
+        return None
+
+    def at_box(tag: str) -> bool:
+        for _ in range(100):
+            r = call({"where": True, "thread": tag})
+            if r.get("running"):
+                return True
+            time.sleep(0.1)
+        return False
+
+    def gone_within(pid: int, seconds: float) -> float | None:
+        t0 = time.time()
+        while time.time() - t0 < seconds:
+            if not alive(pid):
+                return round(time.time() - t0, 1)
+            time.sleep(0.1)
+        return None
+
+    def next_run() -> tuple[bool, float]:
+        t0 = time.time()
+        r = py("print('next')")
+        return bool(r.get("ok")) and "next" in printed(r), round(time.time() - t0, 1)
+
+    try:
+        # 1) the page stops the answer (a newer question in the conversation, the Stop button)
+        events: list = []
+        turn = threading.Thread(target=lambda: events.extend(
+            W._claude_turn([sys.executable, str(model), "stopped"], "tester", False, {}, tid="conv-stop")), daemon=True)
+        turn.start()
+        tool_pid = pid_of("stopped")
+        running = at_box("stopped")
+        t0 = time.time()
+        stopped = W.THREADS.stop("conv-stop")
+        went = gone_within(tool_pid, 5) if tool_pid else None
+        check("an answer that is stopped: its tool server goes with the model program, at once",
+              running and stopped and went is not None and went <= 2, (running, stopped, went))
+        ok, took = next_run()
+        check("and the box it had is given up: the next person's run goes in right away (not after the stopped run's time is up)",
+              ok and time.time() - t0 < 5, (ok, took, round(time.time() - t0, 1)))
+        turn.join(timeout=15)
+        check("the answer's own loop ends too", not turn.is_alive())
+        check("nothing is said to have come back from the stopped run", not (tmp / "stopped.out").exists())
+
+        # 2) the model program ends by itself while its tool server waits (nothing stops the group)
+        solo = subprocess.Popen([sys.executable, str(model), "orphan"], stdout=subprocess.DEVNULL, start_new_session=True)
+        tool_pid = pid_of("orphan")
+        running = at_box("orphan")
+        t0 = time.time()
+        solo.send_signal(signal.SIGKILL)
+        solo.wait()
+        went = gone_within(tool_pid, 8) if tool_pid else None
+        try:
+            said = (tmp / "orphan.out").read_text()
+        except OSError:
+            said = ""
+        check("a tool server whose model program has ended notices, hangs up on the box and ends",
+              running and went is not None and went <= 4 and "has ended" in said, (running, went, said))
+        ok, took = next_run()
+        check("and the next person's run goes in right away", ok and time.time() - t0 < 8, (ok, took, round(time.time() - t0, 1)))
+        for _ in range(60):
+            left = boxes_left()
+            if not left:
+                break
+            time.sleep(0.5)
+        check("no box is left from either", not left, left)
+        log = Path(LOG.name).read_text(errors="replace")
+        check("the runner's log says each of the two runs was stopped because its answer had ended",
+              all(re.search(rf"who={w} .*problem=The_run_was_stopped", log) for w in ("stopped", "orphan")),
+              [line[-110:] for line in log.splitlines() if "who=stopped" in line or "who=orphan" in line])
+    finally:
+        for k, v in kept.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 # --- part 2: the tool, on the dev stack -------------------------------------------------------
@@ -332,6 +1388,17 @@ def code_env() -> Path:
 
     ensure_django()
     return files
+
+
+def own_question() -> None:
+    """Every run parts 2 and 3 make stands for a question of its own, so the count of runs one
+    answer may make starts again before each (run numbers go on: no file of one run lands on
+    another's). The count itself is checked in part 1, and once here through the tool."""
+    from chiron_mcp import coderun
+
+    with coderun._RUNS_LOCK:
+        for count in coderun._RUNS.values():
+            count[0] = 0
 
 
 def part2() -> None:
@@ -348,7 +1415,9 @@ def part2() -> None:
     cur = conn.cursor()
     cur.execute(f"set search_path to {schema}")
 
-    def run(code, tables=None, where=None, start_from=None, language="python"):
+    def run(code, tables=None, where=None, start_from=None, language="python", same_answer=False):
+        if not same_answer:
+            own_question()
         return S.chiron_run_code(ds, language, code, tables, where, "all", start_from)
 
     # figures equal raw SQL
@@ -459,6 +1528,20 @@ plt.plot([1, 2]); plt.savefig('chart.png')
     r = run("print(1)")
     os.environ["CHIRON_MCP_CODE_SOCKET"] = str(SOCK)
     check("no runner: says code cannot run now", "not running" in (r.get("error") or ""), r.get("error"))
+
+    # one answer's runs have an end, through the tool itself (the count's own checks are in part 1)
+    from chiron_mcp import coderun as C
+
+    own_question()
+    made = [run(f"print({i} * 7)", same_answer=True) for i in range(C.RUNS_MAX)]
+    over = run("print('one too many')", same_answer=True)
+    after = run("print('a new question')")
+    check(f"one answer runs code {C.RUNS_MAX} times through the tool and no more: the next is refused, in words the model can act on, "
+          "and a new question starts at none",
+          [(m.get("printed") or "").strip() for m in made] == [str(i * 7) for i in range(C.RUNS_MAX)]
+          and "used all its code runs" in (over.get("error") or "") and not over.get("printed")
+          and (after.get("printed") or "").strip() == "a new question",
+          ([m.get("error") or (m.get("printed") or "").strip() for m in made], over.get("error"), after.get("error") or after.get("printed")))
     shutil.rmtree(files, ignore_errors=True)
 
 
@@ -474,6 +1557,7 @@ def part3() -> None:
 
     def as_user(user, code, tables=None):
         CONFIG.username = user
+        own_question()
         try:
             return S.chiron_run_code(ds, "python", code, tables)
         finally:
@@ -549,7 +1633,15 @@ def part4() -> None:
 try:
     if "1" in PARTS:
         part1()
+        part1_reader()
+        part1_asks()
+        part1_keep()
         part1_words()
+        part1_box()
+        part1_turns()
+        part1_page()
+        part1_room()
+        part1_stop()
     if "2" in PARTS and os.environ.get("CHIRON_MCP_WAREHOUSE_URL"):
         part2()
     if "3" in PARTS and LAB:
