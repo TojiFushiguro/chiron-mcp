@@ -1136,7 +1136,8 @@ def chiron_query(
         none, it is refused and says so.
     start_from: a group from an earlier answer ("g1") to narrow down, for follow-ups such
         as "how many of them...". Every reply names its group. Or a saved report:
-        "report:<name>" or "report:latest".
+        "report:<name>" or "report:latest". Or "results": the query open in the user's
+        Results tab now (a report saved from it without columns keeps the tab's own).
     show: what to return besides the count (default: just the count), one kind per call:
           {"breakdown": ["gender", "ethnicity"]}      patients per group (one or two)
           {"breakdown": ["age", "gender"], "age_groups": [18, 65]}
@@ -1191,6 +1192,8 @@ def chiron_query(
                                                       each patient once (new cases).
           {"results": {"columns": [...], "sort": [...]}}   put them in the Results tab
           {"report": {"name": "X", "columns": [...]}}      save them as a report
+          {"report": {"name": "X"}} with start_from="results"   save the Results tab as it
+                                                      is: its filters, columns and sort
           {"report": {"name": "X", "update": true}}         change that report's filters
           {"query_builder": true}                     load them into the query builder
     label: a short name for this group, for later follow-ups.
@@ -2344,6 +2347,21 @@ def chiron_results(dataset_id: str, rows: int = 5) -> dict:
     return _again_without_parallel_workers(lambda: _results_now(dataset_id, rows))
 
 
+def results_state(dataset_id: str) -> dict:
+    """The asker's open query, as their Results tab holds it: its filters (checked), its
+    table (columns, how each is shown, the sort) without the columns this person may not
+    see, and the names of those. For chiron_query's start_from="results"."""
+    from chiron import models
+
+    ident = identity.resolve(dataset_id)
+    identity.require_workspace(ident)
+    identity.require_subject_level(ident)
+    cu = identity.checked_chironuser(ident)
+    cohort = _validated_cohort(ident, models.CohortDefSnapshot.get_active_cohort_def(cu) or [])
+    table_def, withheld = _withheld_columns(ident, cu, models.TableDefSnapshot.get_active_table_def(cu))
+    return {"cohort_def": cohort.cohort_def, "table_def": table_def or {}, "withheld": withheld}
+
+
 def _results_now(dataset_id: str, rows: int) -> dict:
     from chiron import models
 
@@ -2535,8 +2553,14 @@ def open_in_ui(
     *,
     username: str | None = None,
     allow_superuser: bool = False,
+    table_def: dict | None = None,
 ) -> dict:
     """The body of chiron_open_in_ui, callable without going through MCP.
+
+    `table_def` is a whole table as Chiron keeps one (the asker's Results tab, see
+    results_state): the report or workspace gets it as it is, its columns, how each is
+    shown and its sort, in place of one built from `columns` and `sort`. Not a tool
+    parameter either: the model names what to save, and never writes a table itself.
 
     `username` makes the hand-off land in someone else's workspace or report list
     instead of CHIRON_MCP_USERNAME's.  It is deliberately not a tool parameter: the
@@ -2572,11 +2596,17 @@ def open_in_ui(
         # Never hand over a definition that does not survive validation: an errored one is
         # reduced to empty, which in Chiron means every subject in the dataset.
         cohort = _validated_cohort(ident, cohort_def)
-        table_def = _table_def_from_columns(
-            ident, cohort.cohort_def, _columns_or_default(ident, cohort.cohort_def, columns)
-        )
-        if sort:
-            table_def, _ = _edit_columns(ident, table_def, sort=sort)
+        if table_def is not None and (table_def.get("fields") or []) and not columns:
+            # a table handed over whole: checked as a list of columns is (each one viewable
+            # by this person, none that identifies a patient for an account without details)
+            table_def, _ = _withheld_columns(ident, cu, copy.deepcopy(table_def))
+            _require_columns_viewable(ident, [_concept(ident, f["concept_id"]) for f in table_def.get("fields") or []])
+        else:
+            table_def = _table_def_from_columns(
+                ident, cohort.cohort_def, _columns_or_default(ident, cohort.cohort_def, columns)
+            )
+            if sort:
+                table_def, _ = _edit_columns(ident, table_def, sort=sort)
 
         base = f"{CONFIG.ui_url}/{ident.dataset_id}"
         subject_count = None

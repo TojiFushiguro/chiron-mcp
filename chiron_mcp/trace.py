@@ -29,6 +29,7 @@ Standard library only.
 
 from __future__ import annotations
 
+import bisect
 import copy
 import hashlib
 import json
@@ -1388,11 +1389,37 @@ _LIMIT_VERB = (r"(?:can(?:'|\u2019)?t|cannot|can not|couldn(?:'|\u2019)?t|could 
                r"didn(?:'|\u2019)?t|did not|won(?:'|\u2019)?t|isn(?:'|\u2019)?t able|not able|unable|no way|"
                r"not possible|not available|only (?:gives|gave|returns|returned|as|summar)|separate lists|"
                r"not paired|aren(?:'|\u2019)?t paired)")
-_LIMIT_RE = re.compile(
-    rf"\b{_LIMIT_SUBJECT}\b[^.\n]{{0,80}}?\b{_LIMIT_VERB}\b"
-    rf"|\b(?:I|it|this|that)\s+(?:can(?:'|\u2019)?t|cannot|couldn(?:'|\u2019)?t|could not|am unable to|was unable to)"
+_LIMIT_GAP = 80                   # the most characters between the subject and what it could not do
+# "Chiron (Ask, the tool) ... cannot ...": a subject, at most _LIMIT_GAP characters of the same
+# sentence, then the verb. Found as two lists of places (where a subject ends, where such a
+# verb starts) that are then compared. One pattern with the gap inside it reads the same
+# sentences, and is slow: after every subject it tries every verb at each of the next 80
+# places, which on a long run of "Ask Ask Ask" is seconds of a small server's time.
+_LIMIT_SUBJECT_AT = re.compile(rf"(?=(\b{_LIMIT_SUBJECT}\b))", re.I)
+_LIMIT_VERB_AT = re.compile(rf"(?=\b{_LIMIT_VERB}\b)", re.I)
+# "I (it, this) can't show ...": the model about itself
+_LIMIT_SELF_RE = re.compile(
+    rf"\b(?:I|it|this|that)\s+(?:can(?:'|\u2019)?t|cannot|couldn(?:'|\u2019)?t|could not|am unable to|was unable to)"
     r"\s+(?:graph|chart|plot|show|list|pair|tell|give|get|find|compute|calculate|match|relate|work out|determine)\b",
     re.I)
+
+
+def says_limit(sentence: str) -> bool:
+    """Whether one sentence says that Chiron, Ask or the model itself could not do something."""
+    if _LIMIT_SELF_RE.search(sentence):
+        return True
+    verbs = [m.start() for m in _LIMIT_VERB_AT.finditer(sentence)]
+    if not verbs:
+        return False
+    for m in _LIMIT_SUBJECT_AT.finditer(sentence):
+        end = m.end(1)
+        i = bisect.bisect_left(verbs, end)
+        if i < len(verbs) and verbs[i] - end <= _LIMIT_GAP:
+            between = sentence[end:verbs[i]]
+            # the first verb after this subject: a full stop before it stands before every later one too
+            if "." not in between and "\n" not in between:
+                return True
+    return False
 
 
 def limitation_phrases(text: str) -> list[str]:
@@ -1401,7 +1428,7 @@ def limitation_phrases(text: str) -> list[str]:
     yet. Counted in the usage ledger (never the text), and listed in the trace's checks."""
     out = []
     for sentence in re.split(r"(?<=[.!?])\s+|\n+", text or ""):
-        if _LIMIT_RE.search(sentence):
+        if says_limit(sentence):
             out.append(sentence.strip()[:200])
         if len(out) >= 3:
             break

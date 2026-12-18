@@ -9,7 +9,10 @@ it) in each table file it hands out: a code run's .csv and .tsv, and the usage f
   [cell]   which cells are marked, and which are left as they are (numbers, "no number");
   [file]   whole files, read back with Python's own reader: no cell that would run is left,
            no other cell is changed, nothing else of the file is touched; odd files too;
-  [speed]  the largest file a run may keep is marked in a few seconds at the very worst;
+  [speed]  marking takes time that grows with the file and no faster, the largest file a
+           run may keep included;
+  [kept]   the marked copy is made once, when a run's files are kept, and a download reads
+           it: the web server marks nothing then;
   [served] over HTTP, as the page downloads it; the kept file itself is left as it was;
   [usage]  the usage figures' download.
 
@@ -123,16 +126,25 @@ def speed() -> None:
     tag = "[speed]"
     from chiron_mcp import runner
 
-    slowest = (0.0, b"")
-    for unit in (b"=", b",", b'"', b'""', b"-", b"a,", b'"=', b"\n", b"a", b'"a', b"-1,", b'"",', b"=,", b"-a;", b'"=",'):
-        blob = unit * (runner.FILE_MAX // len(unit))
+    def took(unit: bytes, size: int) -> float:
+        blob = unit * (size // len(unit))
         t = time.perf_counter()
         C.safe_table(blob, ".csv")
-        took = time.perf_counter() - t
-        if took > slowest[0]:
-            slowest = (took, unit)
-    check(f"{tag} the largest file a run may keep ({runner.FILE_MAX // (1024 * 1024)} MB), made of whatever is slowest to read, is marked in under 6 s",
-          slowest[0] < 6, f"slowest: {slowest[0]:.1f} s for runs of {slowest[1]!r}")
+        return time.perf_counter() - t
+
+    slowest = (0.0, b"")
+    for unit in (b"=", b",", b'"', b'""', b"-", b"a,", b'"=', b"\n", b"a", b'"a', b"-1,", b'"",', b"=,", b"-a;", b'"=",'):
+        t = took(unit, runner.FILE_MAX)
+        if t > slowest[0]:
+            slowest = (t, unit)
+    # How long that is depends on the machine (a small server takes about three times a
+    # laptop's time); that it grows with the file and no faster does not. A table is marked
+    # once, when its run's files are kept, so this is never spent by the web server.
+    quarter = min(took(slowest[1], runner.FILE_MAX // 4) for _ in range(2))
+    check(f"{tag} the largest file a run may keep ({runner.FILE_MAX // (1024 * 1024)} MB), made of whatever is slowest to read, takes no more than "
+          "its share of time: four times the file, about four times the time",
+          slowest[0] <= 6 * quarter + 0.2, f"slowest: {slowest[0]:.1f} s for runs of {slowest[1]!r}; a quarter of it: {quarter:.1f} s")
+    check(f"{tag} and well under a minute on any machine", slowest[0] < 30, f"{slowest[0]:.1f} s")
     t = time.perf_counter()
     C.safe_table(("patient,value,date\n" + "\n".join(f"{i},-{i}.5,2026-01-{i % 28 + 1:02d}" for i in range(500))).encode(), ".csv")
     check(f"{tag} an ordinary table of 500 rows in a few thousandths of a second", time.perf_counter() - t < 0.05, f"{time.perf_counter() - t:.4f} s")
@@ -187,6 +199,97 @@ def served() -> None:
     srv.shutdown()
 
 
+def kept() -> None:
+    """The marked copy: made when a run's files are kept, read by every download after."""
+    tag = "[kept]"
+    import base64
+    from http.server import ThreadingHTTPServer
+
+    from chiron_mcp import coderun
+    from chiron_mcp import webapp as W
+
+    tid, trace_id, key = "t-" + "d" * 8, "e" * 32, "f" * 32
+    d = W._trace_root() / tid / f"code-{key}"
+    raw = b'patient,note,value\n1,=1+1,-5\n2,"+SUM(C2:C9)",-x\n'
+    want = b"patient,note,value\n1,'=1+1,-5\n2,\"'+SUM(C2:C9)\",'-x\n"
+    calls: list[int] = []
+    real = C.safe_table
+
+    def counted(data, ext):
+        calls.append(len(data))
+        time.sleep(0.05)        # long enough for two downloads at once to meet
+        return real(data, ext)
+
+    C.safe_table = counted
+    b64 = lambda b: base64.b64encode(b).decode()  # noqa: E731
+    os.environ["CHIRON_MCP_CODE_DIR"] = str(d)
+    try:
+        run_id, files, _ = coderun._keep([{"name": "out.csv", "data": b64(raw)}, {"name": "out.csv.marked1", "data": b64(b"=1+1\n")},
+                                          {"name": f"x.marked{C.RULES}", "data": b64(b"=1+1\n")}, {"name": "notes.txt", "data": b64(b"=1+1\n")}])
+    finally:
+        os.environ.pop("CHIRON_MCP_CODE_DIR", None)
+    copy = C.marked_path(d / "r1-out.csv")
+    check(f"{tag} when a run's files are kept, its table gets its marked copy beside it, for its reader only",
+          run_id == "r1" and copy.name == f"r1-out.csv.marked{C.RULES}" and copy.read_bytes() == want and (copy.stat().st_mode & 0o777) == 0o600
+          and len(calls) == 1, (run_id, sorted(x.name for x in d.iterdir()), len(calls)))
+    check(f"{tag} the table itself is kept as the run wrote it, and a text file gets no copy",
+          (d / "r1-out.csv").read_bytes() == raw and sorted(x.name for x in d.iterdir()) == ["r1-notes.txt", "r1-out.csv", copy.name],
+          sorted(x.name for x in d.iterdir()))
+    check(f"{tag} a run cannot write a file that is taken for a copy: a file is kept by its ending, and a copy's is none of them",
+          [f["name"] for f in files] == ["out.csv", "notes.txt"], [f["name"] for f in files])
+
+    data = {"id": trace_id, "user": "dana", "thread": tid, "code_dir": f"code-{key}"}
+    W._code_answer = lambda t, who: data if (t == trace_id and who == "dana") else None
+    W.request_identity = lambda cookie: ("dana", False)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), W.Handler)
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+
+    def get(name):
+        c = http.client.HTTPConnection("127.0.0.1", srv.server_address[1], timeout=20)
+        c.request("GET", f"/code-file?trace={trace_id}&name={name}&download=1",
+                  headers={"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Dest": "empty", "Sec-Fetch-Mode": "cors"})
+        r = c.getresponse()
+        body = r.read()
+        c.close()
+        return r.status, body
+
+    del calls[:]
+    got = [get("r1-out.csv") for _ in range(3)]
+    check(f"{tag} a download is that copy, read from the disk: the web server marks nothing (3 downloads, no marking)",
+          all(g == (200, want) for g in got) and not calls, (got[0], len(calls)))
+    st, _body = get(copy.name)
+    check(f"{tag} the copy cannot be asked for by its own name", st == 404, st)
+
+    # a table kept before copies were made (or under older rules): marked at its first download, once
+    old = d / "r2-old.csv"
+    old.write_bytes(b"a,b\n=1,2\n")
+    (d / f"r2-old.csv.marked{C.RULES - 1}").write_bytes(b"a,b\n=1,2\n")     # a copy under older rules: not marked as today's are
+    del calls[:]
+    out: list = []
+    threads = [threading.Thread(target=lambda: out.append(get("r2-old.csv"))) for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    check(f"{tag} a table kept without a copy gets one at its first download, made once even when six downloads come at the same moment",
+          len(out) == 6 and all(g == (200, b"a,b\n'=1,2\n") for g in out) and len(calls) == 1
+          and C.marked_path(old).read_bytes() == b"a,b\n'=1,2\n", (out[:1], len(calls)))
+    check(f"{tag} and a copy made under older rules is not used", get("r2-old.csv") == (200, b"a,b\n'=1,2\n") and len(calls) == 1, len(calls))
+    # the table written again after its copy: the copy is made again
+    old.write_bytes(b"a,b\n@x,2\n")
+    later = time.time() + 5
+    os.utime(old, (later, later))
+    del calls[:]
+    check(f"{tag} a table written again after its copy gets a new one", get("r2-old.csv") == (200, b"a,b\n'@x,2\n") and len(calls) == 1, len(calls))
+    # no room to write the copy: the download still gets the marked table
+    locked = d / "r3-nocopy.tsv"
+    locked.write_bytes(b"a\tb\n=1\t2\n")
+    C.marked_path(locked).mkdir()                                              # a folder where the copy would go: it cannot be written
+    check(f"{tag} when the copy cannot be written, the download is marked all the same", get("r3-nocopy.tsv") == (200, b"a\tb\n'=1\t2\n"))
+    C.safe_table = real
+    srv.shutdown()
+
+
 def usage_file() -> None:
     tag = "[usage]"
     from chiron_mcp import usage as U
@@ -210,6 +313,7 @@ try:
     cells()
     files()
     speed()
+    kept()
     served()
     usage_file()
 except Exception as exc:  # noqa: BLE001

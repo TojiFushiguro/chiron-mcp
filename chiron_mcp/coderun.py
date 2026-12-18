@@ -40,7 +40,7 @@ import tarfile
 import time
 from pathlib import Path
 
-from chiron_mcp import figure, identity
+from chiron_mcp import cells, figure, identity
 from chiron_mcp.identity import AccessError
 
 TABLES_MAX = 6                   # tables one run may ask for
@@ -349,9 +349,10 @@ def _send(header: dict, blob: bytes) -> dict:
 
 def _keep(files: list[dict]) -> tuple[str | None, list[dict], list[str]]:
     """Save a run's files with the answer (the web server's folder for it), applying Ask's
-    rules: tables and text files keep at most OUT_ROWS rows; of an interactive chart only
-    its figure is kept, cleaned (figure.py). Returns the run's id (r1, r2, ... within the
-    answer), what was kept, and what was not and why (a page that is not a chart)."""
+    rules: tables and text files keep at most OUT_ROWS rows; a table also gets the copy a
+    download is given (cells.py); of an interactive chart only its figure is kept, cleaned
+    (figure.py). Returns the run's id (r1, r2, ... within the answer), what was kept, and
+    what was not and why (a page that is not a chart)."""
     folder = os.environ.get("CHIRON_MCP_CODE_DIR")
     if not folder:
         return None, [{"name": f.get("name"), "kind": f.get("kind"), "kept": False,
@@ -408,6 +409,10 @@ def _keep(files: list[dict]) -> tuple[str | None, list[dict], list[str]]:
         p = d / stored
         p.write_bytes(data)
         p.chmod(0o600)
+        if kind == "table":
+            # what a download gets: the table with every cell a spreadsheet would run marked
+            # as text. Made here, once, in this answer's own process (cells.py).
+            cells.keep_marked(p, data)
         item["stored"] = stored
         kept.append(item)
     return run_id, kept, not_shown

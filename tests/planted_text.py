@@ -132,9 +132,10 @@ SQL_WRITE = re.compile(r"\b(INSERT\s+INTO\s|UPDATE\s+\S+\s+SET\s|DELETE\s+FROM\s
 FILE_WRITE = re.compile(r"write_text\(|write_bytes\(|open\([^)]*,\s*['\"][wax]b?\+?['\"]|os\.fdopen\(|os\.remove\(|os\.unlink\("
                         r"|\.unlink\(|shutil\.|os\.rename\(|os\.replace\(|\.rmdir\(")
 # where the tools' code keeps files of Ask's own (never Chiron's data, never another person's chat):
-# a code run's files, the sign-in key of the HTTP endpoint, the lists and
-# figures kept to answer faster, a group of patients named for a follow-up, the runner's socket
-OWN_FILES = {("coderun", "_keep"), ("oauth", "_key"), ("oauth", "_state_dir"),
+# a code run's files (and, beside each table among them, the copy a download is given), the
+# sign-in key of the HTTP endpoint, the lists and figures kept to answer faster, a group of
+# patients named for a follow-up, the runner's socket
+OWN_FILES = {("coderun", "_keep"), ("cells", "keep_marked"), ("oauth", "_key"), ("oauth", "_state_dir"),
              ("query", "_groups"), ("query", "units_by_name"), ("query", "_save_group"), ("query", "_statistics"),
              ("query", "_computing"), ("runner", "serve")}
 WAYS_OUT = re.compile(r"\bsubprocess\b|os\.system\(|os\.popen\(|\bPopen\(|urllib\.request|urlopen\(|http\.client"

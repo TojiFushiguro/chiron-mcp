@@ -38,7 +38,8 @@ file, and that file is never shown to anyone:
 - A chart written by hand as a web page, without plotly, has no figure to take and is not
   shown. Static pictures (PNG) and tables are kept as files.
 - A table offered for download (.csv, .tsv) gets an apostrophe in front of any cell that a
-  spreadsheet would run as a formula. The kept file is not changed.
+  spreadsheet would run as a formula. The kept file is not changed: the marked copy is made
+  once, when the run's files are kept, and lies beside it. A download reads that copy.
 
 ## Run
 

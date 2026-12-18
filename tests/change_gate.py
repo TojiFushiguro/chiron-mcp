@@ -472,6 +472,104 @@ if ready:
             if rid not in mine():
                 made.remove(rid)
 
+        # "save my results as a report": the Results tab as it is, and only when saving was asked for
+        C_, T_ = models.CohortDefSnapshot, models.TableDefSnapshot
+        was = (getattr(C_.objects.filter(chironuser=cu, is_active=True).first(), "pk", None),
+               getattr(T_.objects.filter(chironuser=cu, is_active=True).first(), "pk", None),
+               max(C_.objects.filter(chironuser=cu).values_list("pk", flat=True), default=0),
+               max(T_.objects.filter(chironuser=cu).values_list("pk", flat=True), default=0))
+        try:
+            under("results")
+            r = S.chiron_query(DS, where=[{"condition": "asthma"}],
+                               show={"results": {"columns": ["birthdate", "city", {"count_distinct": "medication"}],
+                                                 "sort": [{"column": "birthdate", "direction": "desc"}]}})
+            check("[results] a Results tab to save: asthma patients, three columns, newest birthdate first",
+                  not r.get("error") and bool(r.get("results")), str(r.get("error") or list(r))[:160])
+
+            def shape(td: dict) -> tuple:
+                fields = (td or {}).get("fields") or []
+                by_id = {f["entry_id"]: f["concept_id"] for f in fields}
+                return ([(f["concept_id"], bool(f.get("aggregate")), f.get("aggregation_method") if f.get("aggregate") else None,
+                          json.dumps(f.get("aggregation_settings") or {}, sort_keys=True)) for f in fields],
+                        [(by_id.get(x["entry_id"]), x.get("direction")) for x in (td or {}).get("sort") or []])
+
+            open_td, open_cd = T_.get_active_table_def(cu), C_.get_active_cohort_def(cu)
+            live = (C_.objects.filter(chironuser=cu, is_active=True).first().pk, T_.objects.filter(chironuser=cu, is_active=True).first().pk)
+            under("")
+            q = S.chiron_query(DS, start_from="results")
+            check("[results] start_from='results' counts the patients of the open query, and changes nothing",
+                  q.get("count") == base.get("count") and "Results tab" in str(q.get("started_from")), (q.get("count"), q.get("started_from"), q.get("error")))
+            n = len(mine())
+            q = S.chiron_query(DS, start_from="results", show={"report": {"name": stamp + " results"}})
+            check("[results] nothing asked: Results is not saved as a report", "did not ask" in json.dumps(q) and len(mine()) == n, str(q)[:160])
+            under("save")
+            q = S.chiron_query(DS, start_from="results", show={"report": {"name": stamp + " results", "sort": [{"column": "city"}]}})
+            check("[results] asked to save, with a sort of the model's own: refused with the way to do it, nothing saved",
+                  "keeps the Results tab's own sort" in json.dumps(q) and len(mine()) == n, str(q)[:200])
+            q = S.chiron_query(DS, start_from="results", show={"report": {"name": stamp + " results"}})
+            rid3 = (q.get("report") or {}).get("report_id")
+            if rid3:
+                made.append(rid3)
+            saved = json.loads(models.UserCreatedContent.objects.get(pk=rid3).definition) if rid3 else {}
+            check("[results] asked to save: the report has the Results tab's columns, each shown as it is there, in its order",
+                  bool(rid3) and shape(saved.get("table_def"))[0] == shape(open_td)[0] and len(shape(open_td)[0]) >= 3,
+                  (q.get("error"), shape(saved.get("table_def"))[0], shape(open_td)[0]))
+            check("[results] and its sort (newest birthdate first), which a list of columns written out again loses",
+                  shape(saved.get("table_def"))[1] == shape(open_td)[1] and [d for _c, d in shape(open_td)[1]] == [-1]
+                  and str(shape(open_td)[1][0][0]).endswith("birthdate"), (shape(saved.get("table_def"))[1], shape(open_td)[1]))
+            check("[results] and its filters", saved.get("cohort_def") == open_cd and (q.get("report") or {}).get("subject_count") == base.get("count"),
+                  (q.get("report") or {}).get("subject_count"))
+            check("[results] the answer is told what was saved: the columns and the sort",
+                  [x.get("direction") for x in (q.get("report") or {}).get("sort") or []] == ["desc"]
+                  and len((q.get("report") or {}).get("columns") or []) == len(shape(open_td)[0]), (q.get("report") or {}).get("sort"))
+            check("[results] saving left the open query and Results as they were",
+                  live == (C_.objects.filter(chironuser=cu, is_active=True).first().pk, T_.objects.filter(chironuser=cu, is_active=True).first().pk)
+                  and T_.get_active_table_def(cu) == open_td)
+            q = S.chiron_query(DS, start_from="results", where=[{"field": "gender", "is": "female"}], show={"report": {"name": stamp + " narrowed"}})
+            rid5 = (q.get("report") or {}).get("report_id")
+            if rid5:
+                made.append(rid5)
+            narrowed = json.loads(models.UserCreatedContent.objects.get(pk=rid5).definition) if rid5 else {}
+            n5 = (q.get("report") or {}).get("subject_count")
+            check("[results] Results narrowed in the same request (women only): the report has fewer patients and still Results' columns and sort",
+                  bool(rid5) and isinstance(n5, int) and 0 < n5 < base.get("count") and shape(narrowed.get("table_def")) == shape(open_td)
+                  and len(narrowed.get("cohort_def") or []) > len(open_cd or []), (q.get("error"), n5, base.get("count")))
+            back = S.chiron_run_saved_report(DS, rid5, 1, 5) if rid5 else {}
+            names = [str(h.get("name") if isinstance(h, dict) else h).lower() for h in back.get("header") or []]
+            at = next((i for i, h in enumerate(names) if "birth" in h), None)
+            dates = [str((row if isinstance(row, list) else list(row.values()))[at]) for row in back.get("records") or []] if at is not None else []
+            check("[results] and that report opens: its rows come back, newest birthdate first",
+                  not back.get("error") and len(dates) == 5 and dates == sorted(dates, reverse=True) and back.get("subject_count") == n5,
+                  str(back.get("error") or (names, dates, back.get("subject_count")))[:300])
+            q = S.chiron_query(DS, start_from="results", show={"report": {"name": stamp + " named", "columns": ["gender"]}})
+            rid4 = (q.get("report") or {}).get("report_id")
+            if rid4:
+                made.append(rid4)
+            named = json.loads(models.UserCreatedContent.objects.get(pk=rid4).definition) if rid4 else {}
+            check("[results] columns named in the request are the report's columns, as before (Results' own are not added)",
+                  bool(rid4) and any(str(c).endswith("gender") for c, *_ in shape(named.get("table_def"))[0])
+                  and not any(str(c).endswith("birthdate") for c, *_ in shape(named.get("table_def"))[0]), shape(named.get("table_def"))[0])
+            # nothing open in Results at all: nothing to save from it, and the answer is told so
+            C_.objects.filter(chironuser=cu, is_active=True).update(is_active=False)
+            T_.objects.filter(chironuser=cu, is_active=True).update(is_active=False)
+            n = len(mine())
+            q = S.chiron_query(DS, start_from="results", show={"report": {"name": stamp + " empty"}})
+            check("[results] an empty Results tab: no report is saved, and the reply says the tab is empty",
+                  "Results tab is empty" in json.dumps(q) and len(mine()) == n, str(q)[:200])
+            q = S.chiron_query(DS, start_from="results")
+            check("[results] an empty Results tab counts as no filters, and the reply says so",
+                  isinstance(q.get("count"), int) and q["count"] > base.get("count") and "no filters" in str(q.get("started_from")),
+                  (q.get("count"), q.get("started_from"), q.get("error")))
+        finally:
+            # the person's open query and Results go back to what they were before this part
+            under(None)
+            C_.objects.filter(chironuser=cu, pk__gt=was[2]).delete()
+            T_.objects.filter(chironuser=cu, pk__gt=was[3]).delete()
+            if was[0]:
+                C_.set_active(cu, was[0])
+            if was[1]:
+                T_.set_active(cu, was[1])
+
         # outside Ask (the tool server used straight from a client that shows each call): as before
         under(None)
         r = S.chiron_open_in_ui(DS, cd, None, stamp + " direct", "report")

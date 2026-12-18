@@ -1251,7 +1251,13 @@ def run(dataset: str, where: list | None = None, match: str = "all", start_from:
     check_show(show)
     base, base_text = [], None
     report_note = None
-    if start_from and _is_report_ref(start_from):
+    results = None
+    if start_from and _is_results_ref(start_from):
+        # the person's own open query, as their Results tab shows it
+        results = S.results_state(dataset_id)
+        base = results["cohort_def"]
+        base_text = "the Results tab (the query open in the query builder" + ("" if base else ", which has no filters: every patient") + ")"
+    elif start_from and _is_report_ref(start_from):
         rep = find_report(S, dataset_id, start_from)
         base = rep.get("cohort_def") or []
         base_text = f"report {rep['name']!r} (id {rep['report_id']})"
@@ -1301,7 +1307,7 @@ def run(dataset: str, where: list | None = None, match: str = "all", start_from:
                          for c in clauses if c.within]
     out["count"] = S._count(ident, cd)
     out["matched"] = matched
-    out = _show(ident, S, cd, show or {}, out, notes)
+    out = _show(ident, S, cd, show or {}, out, notes, results)
     out["group"] = _save_group({"dataset_id": dataset_id, "cohort_def": cd, "count": out["count"],
                                 "what": out["what_was_counted"], "label": label or _label(clauses, base_text)})
     out["cohort_def"] = cd
@@ -1637,7 +1643,9 @@ def check_show(show) -> None:
                           "the records the conditions in where pick).")
 
 
-def _show(ident, S, cd, show: dict, out: dict, notes: list) -> dict:
+def _show(ident, S, cd, show: dict, out: dict, notes: list, results: dict | None = None) -> dict:
+    """`results` is the asker's Results tab when the query started from it (start_from=
+    "results"): a report saved without columns of its own then keeps the tab's."""
     ds = ident.dataset_id
     check_show(show)
     if not show or show.get("count") and len(show) == 1:
@@ -1738,9 +1746,22 @@ def _show(ident, S, cd, show: dict, out: dict, notes: list) -> dict:
         if not spec.get("name"):
             raise AccessError("A report needs a name: {'report': {'name': ..., 'columns': [...]}}.")
         words = []
-        cd2, cols, sort = plain_columns(ident, cd, spec.get("columns") or [], spec.get("sort"), words)
-        r = S.chiron_open_in_ui(ds, cd2, cols or None, spec["name"], "report",
-                                spec.get("description"), sort or None)
+        if results is not None and not results["cohort_def"] and not (results["table_def"].get("fields") or []):
+            raise AccessError("The Results tab is empty: no query is open there, so there is nothing to save from it. "
+                              "Say which patients and columns the report should have, or put a query in Results first.")
+        as_results = bool(results and (results["table_def"].get("fields") or []) and not spec.get("columns"))
+        if as_results:
+            # "save my results as a report": the Results tab's own table, as it is. Its
+            # columns, how each is shown and its sort are copied, never written out again
+            # from memory (a model that does that drops the sort, or a column's setting).
+            if spec.get("sort"):
+                raise AccessError("A report saved from Results keeps the Results tab's own sort. To sort it another way, "
+                                  "sort Results first (chiron_update_results), or name the report's columns and sort.")
+            r = S.open_in_ui(ds, cd, None, spec["name"], "report", spec.get("description"), table_def=results["table_def"])
+        else:
+            cd2, cols, sort = plain_columns(ident, cd, spec.get("columns") or [], spec.get("sort"), words)
+            r = S.chiron_open_in_ui(ds, cd2, cols or None, spec["name"], "report",
+                                    spec.get("description"), sort or None)
         if r.get("error"):
             raise AccessError(f"Report not saved: {r['error']}")
         if spec.get("public") and r.get("report_id"):
@@ -1749,6 +1770,13 @@ def _show(ident, S, cd, show: dict, out: dict, notes: list) -> dict:
                 notes.append(f"Saved, but not made public: {u['error']}")
         out["report"] = _written(S, ds, r)
         _say_columns(out["report"], words, notes)
+        if as_results:
+            columns, order = S._describe_columns(results["table_def"])
+            out["report"]["columns"] = [{"name": c["name"], "aggregation": c["aggregation"]} for c in columns]
+            out["report"]["sort"] = [{"column": x["column"], "direction": x["direction"]} for x in order]
+            notes.append("The report has the Results tab's columns, each shown as it is there, and its sort (see `report`)."
+                         + (" Not copied, because this account may not see them: " + ", ".join(results["withheld"]) + "."
+                            if results.get("withheld") else ""))
     elif show.get("query_builder") or show.get("load_query"):
         r = S.chiron_open_in_ui(ds, cd, None, show.get("name") or "Query from Ask", "workspace")
         if r.get("error"):
@@ -1780,6 +1808,14 @@ def _say_columns(written: dict, words: list[str], notes: list) -> None:
         notes.append("Every patient counted is a row. A summary column looks only at its own records "
                      "and is blank for a patient who has none; it never removes patients, so no extra "
                      "filter is needed for it.")
+
+
+RESULTS_REFS = {"results", "my results", "the results", "results tab", "the results tab", "my results tab", "query", "my query"}
+
+
+def _is_results_ref(ref) -> bool:
+    """start_from="results": the query open in the asker's Results tab."""
+    return str(ref).strip().lower() in RESULTS_REFS
 
 
 def _is_report_ref(ref) -> bool:

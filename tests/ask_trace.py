@@ -303,8 +303,62 @@ def main() -> int:
     check("the audit says why one was dropped",
           {a["q"]: a["why"] for a in audit}["Average age?"] == "asks for something the tools cannot do")
 
+    said_it_could_not()
+
     print(f"\n{len(fails)} failed" if fails else "\nall passed")
     return 1 if fails else 0
+
+
+def said_it_could_not() -> None:
+    """The sentences in which an answer says it could not do something (counted on the usage
+    page, listed in the trace's checks). The rule is the one pattern written out below; the
+    code finds the same sentences in two passes, because that pattern is slow on a long
+    answer made of its own first words."""
+    import random
+    import re
+    import time
+
+    rule = re.compile(
+        rf"\b{T._LIMIT_SUBJECT}\b[^.\n]{{0,80}}?\b{T._LIMIT_VERB}\b"
+        rf"|\b(?:I|it|this|that)\s+(?:can(?:'|\u2019)?t|cannot|couldn(?:'|\u2019)?t|could not|am unable to|was unable to)"
+        r"\s+(?:graph|chart|plot|show|list|pair|tell|give|get|find|compute|calculate|match|relate|work out|determine)\b", re.I)
+    yes = ["Chiron cannot pair a medication with the visit it was given at.", "Ask only gives the counts, not the rows.",
+           "The tools can\u2019t compute a rolling average.", "I couldn't find a way to relate the two tables.",
+           "The server does not keep the order of visits, so this is not available.", "This tool, as far as I can see, is unable to do that"]
+    no = ["Chiron has 841 patients with asthma.", "Ask me anything about the cohort.", "The count cannot be right.",
+          "Chiron holds the data. Nothing more was needed, and I can\u2019t complain.", "I can show the rest on request.",
+          "Chiron" + " x" * 41 + " cannot do that"]
+    check("a sentence that says Chiron, Ask or the model could not do something is found",
+          all(T.says_limit(x) for x in yes), [x for x in yes if not T.says_limit(x)])
+    check("and a sentence that says no such thing is not (another subject, a full stop between, more than 80 characters between)",
+          not any(T.says_limit(x) for x in no), [x for x in no if T.says_limit(x)])
+    subjects = ["Chiron", "Ask", "the tool", "the tools", "the query tool", "this tool", "the server", "ASK", "Asks", "the toolbox", "xAsk", "Chiron's"]
+    verbs = ["can't", "can\u2019t", "cannot", "can not", "couldn't", "does not", "didn't", "won't", "isn't able", "not able", "unable", "no way",
+             "not possible", "not available", "only gives", "only returned", "only as", "only summar", "separate lists", "not paired", "aren't paired",
+             "cant", "unablex", "notable", "can", "not"]
+    own = ["I can't show", "it cannot list", "this couldn't pair", "that could not tell", "I am unable to find", "it was unable to work out", "I can't", "it  can't  chart"]
+    between = ["", " ", ", ", " and ", ".", ". ", "\n", " 3.5 ", "x" * 70, " " + "y" * 77 + " ", " " + "y" * 78 + " ", " " + "y" * 79 + " ", " " + "y" * 80 + " ",
+               "x" * 81, " a.b ", "!", "? ", "\r", "\t"]
+    made = [pre + a + gap + b + post for a in subjects for gap in between for b in verbs for pre in ("", "So ", "x") for post in ("", " that", "x")]
+    made += [pre + x + post for x in own for pre in ("", "And ", "x") for post in ("", " it", "ing", ".")]
+    rng = random.Random(7)
+    pieces = subjects + verbs + own + between + ["word", "the", "I", "it", "this", "that", "able", "paired", "lists"]
+    made += ["".join(rng.choice(pieces) + rng.choice(["", " ", " ", "  "]) for _ in range(rng.randint(1, 9))) for _ in range(40_000)]
+    differ = [x for x in made if bool(rule.search(x)) != T.says_limit(x)]
+    check(f"the two passes find exactly the sentences the one pattern finds ({len(made):,} made sentences, each subject, verb and gap around the 80 mark)",
+          not differ, [x[:120] for x in differ[:3]])
+    slowest = (0.0, "")
+    for unit in ("Ask ", "Chiron ", "the tool ", "Ask\n", "Ask. ", "I ", "it  ", "can't ", "Ask can ", "Ask " * 30 + "can't ", "unable Ask ", "Ask.can't ",
+                 "Ask" + " " * 79 + "x "):
+        text = unit * (200_000 // len(unit))
+        t0 = time.perf_counter()
+        T.limitation_phrases(text)
+        T.says_limit(text)
+        took = time.perf_counter() - t0
+        if took > slowest[0]:
+            slowest = (took, unit[:20])
+    check("the longest answer Ask keeps (200,000 characters), made of the words it looks for, is read in a fraction of a second",
+          slowest[0] < 0.5, f"slowest: {slowest[0]:.3f} s for runs of {slowest[1]!r}")
 
 
 if __name__ == "__main__":

@@ -417,8 +417,9 @@ most_frequent, has_value (with the values to look for, returning true/false or a
 and for numbers sum, average, median, min, max, for dates min_date, max_date. Name
 columns by concept_id, or by the label chiron_results gives ("medication description").
 Reports take exactly the same column changes through chiron_update_report. To save
-what is in Results as a report, pass chiron_open_in_ui the cohort_def, columns (with
-their aggregation and settings) and sort that chiron_results gives. After a
+what is in Results as a report, call chiron_query with start_from="results" and
+show={"report": {"name": ...}}, with no columns and no sort: the report gets the Results
+tab's own filters, columns and sort, as they are. After a
 change, say in one sentence what the table now shows and how many rows and patients it
 has; the page adds a Results button.
 
@@ -634,6 +635,10 @@ Results tab and reports, all with chiron_query unless said otherwise:
 - To change what Results shows now (sort it, add or remove a column), use
   chiron_update_results; chiron_results lists its columns and rows.
 - "Save ... as a report called X": show={"report": {"name": "X", "columns": [...]}}.
+- "Save my results as a report called X" (what the Results tab shows now):
+  start_from="results" and show={"report": {"name": "X"}}, with no columns and no sort:
+  the report gets the Results tab's own filters, columns and sort, as they are.
+  start_from="results" alone counts the patients in Results.
 - Rename a report, make it public, or change its filters: start_from="report:<name>" (or
   "report:latest"), any new conditions in where, and show={"report": {"name": <its
   name>, "update": true, "new_name": ..., "public": true}}.
@@ -5764,16 +5769,15 @@ class Handler(BaseHTTPRequestHandler):
         if not found:
             return
         path, _trace_id, name = found
+        ext = os.path.splitext(name)[1].lower()
         try:
-            body = path.read_bytes()
+            # a table is opened in a spreadsheet: no cell of it may run there as a formula.
+            # What is sent is its marked copy, made when the run's files were kept.
+            body = cells.marked(path) if ext in cells.TABLES else path.read_bytes()
         except OSError:
             return self.send_error(404, "No such file.")
         download = (params.get("download") or [""])[0] == "1"
         shown = name.split("-", 1)[1]
-        ext = os.path.splitext(name)[1].lower()
-        if ext in cells.TABLES:
-            # a table is opened in a spreadsheet: no cell of it may run there as a formula
-            body = cells.safe_table(body, ext)
         self.send_response(200)
         self.send_header("Content-Type", CODE_FILE_TYPES[ext])
         self.send_header("Content-Length", str(len(body)))
