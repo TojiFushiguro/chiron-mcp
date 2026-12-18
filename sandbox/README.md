@@ -57,7 +57,8 @@ only to an account that sees patient rows (never aggregate-only), and only to th
 
 - No network at all, not even to the computer it runs on.
 - Read-only system files; 320 MB of working space and 128 MB of scratch space, in memory.
-- The user nobody, no Linux capabilities, no way to gain privileges.
+- The user nobody, no Linux capabilities, no way to gain privileges; its own process,
+  message and control-group spaces, so it sees nothing of the machine's.
 - 60 seconds, 768 MB of memory, 1 CPU, 128 processes; one box at a time. Other runs wait
   their turn, people take turns, and one person has at most 4 runs waiting or going. One
   answer runs code at most 6 times.

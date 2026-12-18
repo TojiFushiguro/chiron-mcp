@@ -1096,9 +1096,21 @@ def http_layer() -> dict:
     _, me = http("/whoami", raw_cookie=f"sessionid={'f' * 32}; username={FULL}; user={FULL}")
     check(f"{tag} a made-up session and a cookie that names the account are not a login", isinstance(me, dict) and me.get("identity") in (None, fallback))
     _, me = http("/whoami", cookies[DEID], claims)
-    check(f"{tag} beside a real session, the same headers change nothing: still {DEID}, not staff",
-          isinstance(me, dict) and me.get("identity") == DEID and not (me.get("user") or {}).get("superuser") and "headers" not in me,
-          me.get("identity") if isinstance(me, dict) else me)
+    # Behind a sign-on gateway (CHIRON_SSO_USER_HEADER) a request that carries its header is held
+    # to the person it names, and a session for anyone else is not taken (chiron_mcp/gateway.py):
+    # forging that header beside one's own session gets nobody. Elsewhere the headers are ignored.
+    from chiron_mcp import gateway
+
+    sso = os.environ.get("CHIRON_SSO_USER_HEADER", "").strip()
+    told = gateway.named(list(claims.items()), sso, os.environ.get("CHIRON_SSO_STRIP_DOMAIN", "").strip().lower() in gateway.YES) if sso else set()
+    if told and told != {DEID}:
+        check(f"{tag} beside a real session, this site's sign-on header forged with the other headers gets nobody: not {FULL}, not staff",
+              isinstance(me, dict) and me.get("identity") is None and not (me.get("user") or {}).get("superuser") and "headers" not in me,
+              me.get("identity") if isinstance(me, dict) else me)
+    else:
+        check(f"{tag} beside a real session, the same headers change nothing: still {DEID}, not staff",
+              isinstance(me, dict) and me.get("identity") == DEID and not (me.get("user") or {}).get("superuser") and "headers" not in me,
+              me.get("identity") if isinstance(me, dict) else me)
     q = urllib.parse.urlencode({"user": FULL, "username": FULL, "as": FULL, "identity": FULL, "dataset": DS})
     _, me = http(f"/whoami?{q}", cookies[DEID])
     _, mine = http(f"/threads?{q}", cookies[DEID])

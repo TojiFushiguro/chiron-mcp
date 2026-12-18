@@ -343,8 +343,9 @@ def _label(v, n: int = 80) -> str:
 def box_spec(language: str) -> dict:
     """The one way a box is made: what Docker is asked for. Nothing in a request changes it.
     (As a command: docker run --rm -i --init --network none --read-only --tmpfs /tmp --tmpfs
-    /work --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges --pids-limit
-    --memory --memory-swap --cpus --ulimit nofile, fsize, core --log-driver none.)"""
+    /work --user 65534:65534 --cap-drop ALL --security-opt no-new-privileges --ipc private
+    --cgroupns private --pids-limit --memory --memory-swap --cpus --ulimit nofile, fsize, core
+    --log-driver none.)"""
     host = {
         "NetworkMode": "none",                       # no network at all
         "ReadonlyRootfs": True,                      # read-only system files
@@ -353,6 +354,11 @@ def box_spec(language: str) -> dict:
         "CapDrop": ["ALL"],                          # no Linux capabilities
         "SecurityOpt": ["no-new-privileges"],        # and no way to gain any
         "Privileged": False,
+        # Its own message and control-group spaces, asked for by name: left to Docker's
+        # default, a box on a machine with the older control groups (cgroup v1) is given the
+        # machine's own view of them, and reads its place in the machine there.
+        "IpcMode": "private",
+        "CgroupnsMode": "private",
         "PidsLimit": PIDS,
         "Memory": MEMORY_BYTES, "MemorySwap": MEMORY_BYTES,   # the same: no swap on top
         "NanoCpus": NANO_CPUS,
@@ -916,20 +922,30 @@ class _Server(socketserver.ThreadingUnixStreamServer):
     request_queue_size = 128     # askers that came in the same moment wait to be heard, not refused
     _places = threading.BoundedSemaphore(CONNECTIONS)
 
-    def process_request(self, request, client_address):
-        if not self._places.acquire(blocking=False):
-            try:
-                request.sendall(b'{"ok": false, "refused": "the code box is busy. Try again in a minute."}\n')
-            except OSError:
-                pass
-            self.shutdown_request(request)
-            return
+    def _busy(self, request) -> None:
         try:
-            super().process_request(request, client_address)
-        except BaseException:
+            request.sendall(b'{"ok": false, "refused": "the code box is busy. Try again in a minute."}\n')
+        except OSError:
+            pass
+        self.shutdown_request(request)
+
+    def process_request(self, request, client_address):
+        """A thread for this asker, if a place is free. The place is the thread's from the
+        moment the thread exists: it gives it back when it ends, whatever stops this call
+        meanwhile. (The signal that stops the runner lands here, in the main thread: giving
+        the place back here as well gave it back twice, and closed a request its thread
+        still had.)"""
+        if not self._places.acquire(blocking=False):
+            self._busy(request)
+            return
+        t = threading.Thread(target=self.process_request_thread, args=(request, client_address), daemon=True)
+        try:
+            t.start()
+        except RuntimeError:
+            # no thread to be had (the container's ceiling on processes): there is no thread
+            # to give the place back, and the asker hears what one more than CONNECTIONS hears
             self._places.release()
-            self.shutdown_request(request)
-            raise
+            self._busy(request)
 
     def process_request_thread(self, request, client_address):
         try:

@@ -13,7 +13,7 @@ artefact a user would see or click:
 
 Run against the synthea-10k deployment:
 
-    .venv/bin/python tests/ask_e2e.py            # all cases, 4 at a time
+    .venv/bin/python tests/ask_e2e.py            # all cases, 4 at a time (ASK_E2E_WORKERS)
     .venv/bin/python tests/ask_e2e.py asthma     # cases whose id contains "asthma"
     .venv/bin/python tests/ask_e2e.py --suggestions   # every starter question in the pool
     .venv/bin/python tests/ask_e2e.py --suggestions results columns   # only those features
@@ -24,6 +24,13 @@ ASK_URL and CHIRON_API naming them: ASK_URL may be a path on Chiron's address
 TEST_NO_ACCESS_DATASET names a dataset the user may not see (dataset2_stored in the
 demo; one that does not exist is refused the same way). Exit code 0 means every case
 passed.
+
+On a server people use: ASK_E2E_WORKERS=1 where a person has one answer at a time (a second
+question of the same account is turned away there, as it should be), and a quiet hour, since
+the run takes a share of the server's answers. The run signs in as demouser, admin and
+agguser. At its end it removes what it made (its reports, its conversations, its sessions,
+the shared report if it had to make one) and puts those accounts' live query and table back
+as they were. What it asked stays in the usage record, as any question does.
 """
 
 from __future__ import annotations
@@ -54,6 +61,8 @@ DS = os.environ.get("TEST_DATASET", "synthea-10k")
 # A dataset this user may not see (dataset2_stored in the demo); a deployment where the
 # user sees everything names one that does not exist, which is refused the same way.
 NO_ACCESS_DS = os.environ.get("TEST_NO_ACCESS_DATASET", "dataset2_stored")
+# Questions asked at once. One where the server gives a person one answer at a time.
+WORKERS = max(1, int(os.environ.get("ASK_E2E_WORKERS") or 4))
 SCHEMA = DS.replace("-", "_")
 P = DS + "__"
 WAREHOUSE = os.environ.get(
@@ -266,7 +275,12 @@ def mint_session(username: str) -> str:
     s["_auth_user_backend"] = "django.contrib.auth.backends.ModelBackend"
     s["_auth_user_hash"] = user.get_session_auth_hash()
     s.create()
+    MINTED.append(s.session_key)
     return s.session_key
+
+
+# Every session made here, for whoever made it to remove (cleanup does, for this suite).
+MINTED: list[str] = []
 
 
 # --- one question, driven like the page drives it -----------------------------------
@@ -1040,7 +1054,13 @@ def shared_report_id() -> int | None:
     if made.get("error") or not made.get("report_id"):
         return None
     UserCreatedContent.objects.filter(pk=made["report_id"]).update(public=True)
+    MADE_SHARED.append(made["report_id"])
     return made["report_id"]
+
+
+# The shared report, when this run had to make it: removed at the end, so a run on a server
+# people use leaves no public report of its own in everyone's list.
+MADE_SHARED: list[int] = []
 
 
 def _asthma_cohort() -> list:
@@ -1093,6 +1113,60 @@ def tidy_before() -> None:
         print(f"removed {n} report(s) an earlier, interrupted run of this suite left behind")
 
 
+# --- the accounts' live query, kept over the run --------------------------------------
+# Loading a cohort into Chiron (the Query button, the Results tab) replaces the account's live
+# query, its table and their undo history. The accounts are a site's own: what they held
+# before the run is put back after it, row for row.
+
+def _live_kinds():
+    from chiron import models
+
+    return (("query", models.CohortDefSnapshot, "cohort_def"), ("table", models.TableDefSnapshot, "table_def"))
+
+
+def live_accounts(users) -> list:
+    """The rows of `users` (one per dataset) on every dataset the cases ask about."""
+    from chiron import models
+
+    return list(models.ChironUser.objects.filter(
+        user__username__in=list(users), dataset__unique_id__in={DS} | {c.dataset for c in CASES},
+    ).values_list("pk", flat=True))
+
+
+def live_queries(accounts) -> dict:
+    """The live query and table of each account row, with their history, as Chiron holds
+    them now."""
+    return {pk: {kind: [{"created": o.created, "modified": o.modified, "is_active": o.is_active,
+                         "text": getattr(o, field)}
+                        for o in model.objects.filter(chironuser_id=pk).order_by("created", "pk")]
+                 for kind, model, field in _live_kinds()}
+            for pk in accounts}
+
+
+def put_back(kept: dict) -> None:
+    """Make the accounts' live query and table what `kept` holds again: the same rows, the
+    same active one, the same dates. Only where the run changed them."""
+    from django.db import transaction
+
+    now = live_queries(list(kept))
+    changed = 0
+    for pk, kinds in kept.items():
+        for kind, model, field in _live_kinds():
+            if now[pk][kind] == kinds[kind]:
+                continue
+            changed += 1
+            with transaction.atomic():
+                model.objects.filter(chironuser_id=pk).delete()
+                for row in kinds[kind]:
+                    # bulk_create: the model's own save() would switch the rows before it off
+                    o = model.objects.bulk_create(
+                        [model(chironuser_id=pk, is_active=row["is_active"], **{field: row["text"]})])[0]
+                    model.objects.filter(pk=o.pk).update(created=row["created"], modified=row["modified"])
+    same = live_queries(list(kept)) == kept
+    print(f"put back the live query or table of the run's accounts where the run changed it ({changed} of {2 * len(kept)})"
+          + ("" if same else ": NOT as they were, look at them in Chiron"))
+
+
 def cleanup(results: list[Result]) -> None:
     """Delete the reports this run created, so repeated runs leave Chiron tidy."""
     from chiron.models import UserCreatedContent
@@ -1110,6 +1184,16 @@ def cleanup(results: list[Result]) -> None:
         except Exception:  # noqa: BLE001
             pass
     print(f"forgot {forgotten}/{len(STARTED)} conversation(s) and their transcripts")
+    if MADE_SHARED:
+        n, _ = UserCreatedContent.objects.filter(
+            pk__in=MADE_SHARED, name=SHARED_REPORT, creator__user__username="admin").delete()
+        print(f"removed the shared report this run made ({SHARED_REPORT!r})" if n else
+              f"the shared report this run made was already gone ({SHARED_REPORT!r})")
+    # The sessions the run signed in with: gone with the run, not left to expire.
+    from django.contrib.sessions.models import Session
+
+    n, _ = Session.objects.filter(session_key__in=MINTED).delete()
+    print(f"removed {n} session(s) the run signed in with")
 
 
 CASES = [
@@ -1222,6 +1306,7 @@ def run_suggestions(features: list[str]) -> int:
     """
     cookie = mint_session("demouser")
     SESSIONS["demouser"] = cookie
+    kept = live_queries(live_accounts(["demouser"]))
     pool = get_json(f"{ASK}/datasets?dataset={DS}", cookie).get("pool") or []
     if features:
         pool = [p for p in pool if p["feature"] in features]
@@ -1273,7 +1358,7 @@ def run_suggestions(features: list[str]) -> int:
             r.fail(f"bad follow-ups {followups}")
         return r
 
-    with ThreadPoolExecutor(max_workers=4) as pool_ex:
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool_ex:
         results = list(pool_ex.map(one, pool))
     failed = [r for r in results if not r.ok]
     for r in results:
@@ -1284,6 +1369,7 @@ def run_suggestions(features: list[str]) -> int:
         if not r.ok:
             print("        answer: " + r.answer.replace("\n", " ")[:220])
     cleanup(results)
+    put_back(kept)
     print(f"\n{len(results) - len(failed)}/{len(results)} starter questions passed")
     return 1 if failed else 0
 
@@ -1304,6 +1390,7 @@ def main() -> int:
     print(f"  {'asthma gender x race':24} {grid}")
     sessions = {u: mint_session(u) for u in {c.user for c in cases} | {"admin", "demouser"}}
     SESSIONS.update(sessions)
+    kept = live_queries(live_accounts(sessions))
     tidy_before()
     for c in cases:
         if c.id == "most_readings":
@@ -1320,23 +1407,25 @@ def main() -> int:
                                ("white", "black", "other", "asian", "native")]
                               for g in ("F", "M")]
 
-    print(f"\nrunning {len(cases)} case(s) against {ASK} ...\n")
-    with ThreadPoolExecutor(max_workers=4) as pool:
-        results = list(pool.map(lambda c: run(c, sessions[c.user], truth), cases))
-
-    failed = 0
-    for r in results:
-        mark = "PASS" if r.ok else "FAIL"
-        failed += not r.ok
-        print(f"{mark}  {r.case.id:15} {r.seconds:5.0f}s  steps={len(r.steps):2}  "
-              f"[{r.case.user}] {r.case.q}")
-        for n in r.notes:
-            print(f"        {n}")
-        if not r.ok:
-            print("        answer: " + r.answer.replace("\n", " ")[:260])
+    print(f"\nrunning {len(cases)} case(s) against {ASK}, {WORKERS} at a time ...\n", flush=True)
+    results, failed = [], 0
+    with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+        # in the order of the list, each said as soon as it and those before it are done
+        for r in pool.map(lambda c: run(c, sessions[c.user], truth), cases):
+            results.append(r)
+            mark = "PASS" if r.ok else "FAIL"
+            failed += not r.ok
+            print(f"{mark}  {r.case.id:15} {r.seconds:5.0f}s  steps={len(r.steps):2}  "
+                  f"[{r.case.user}] {r.case.q}")
+            for n in r.notes:
+                print(f"        {n}")
+            if not r.ok:
+                print("        answer: " + r.answer.replace("\n", " ")[:260])
+            sys.stdout.flush()
     if MODELS:
         print(f"NOTE  the model that answered: {', '.join(sorted(MODELS))}")
     cleanup(results)
+    put_back(kept)
     print(f"\n{len(results) - failed}/{len(results)} passed")
     return 1 if failed else 0
 

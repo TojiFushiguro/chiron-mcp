@@ -483,6 +483,76 @@ def part1_reader() -> None:
         time.sleep(0.2)
     check("[caps] and it answers again once they have gone", ok)
 
+    # A place is its thread's from the moment the thread exists. Seen once in a runner's log as
+    # "Semaphore released too many times": the signal that stops the runner landed in the main
+    # thread as it handed an asker to its thread, and the place was given back twice.
+    import types
+
+    class Quiet(socketserver.BaseRequestHandler):
+        def handle(self):
+            pass
+
+    class StopAtStart(threading.Thread):
+        def start(self):
+            super().start()
+            self.join(5)
+            raise SystemExit(0)
+
+    class NoThread(threading.Thread):
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    spot = Path(tempfile.mkdtemp(prefix="ctp-"))
+    srv = R._Server(str(spot / "p.sock"), Quiet)
+
+    def places() -> int:
+        n = 0
+        while srv._places.acquire(blocking=False):
+            n += 1
+        for _ in range(n):
+            srv._places.release()
+        return n
+
+    full = places()
+    fake = types.SimpleNamespace(**{k: getattr(threading, k) for k in dir(threading) if not k.startswith("__")})
+    real = R.threading
+    try:
+        mine, theirs = socket.socketpair()
+        fake.Thread = StopAtStart
+        R.threading = fake
+        try:
+            srv.process_request(mine, None)
+            how = "went on"
+        except SystemExit:
+            how = "stopped"
+        except Exception as exc:  # noqa: BLE001
+            how = f"{type(exc).__name__}: {exc}"
+        R.threading = real
+        check("[caps] a stop that lands as an asker is handed its thread stops the runner, and the place is given back once",
+              how == "stopped" and places() == full == R.CONNECTIONS, (how, places(), full))
+        theirs.close()
+        mine, theirs = socket.socketpair()
+        theirs.settimeout(5)
+        fake.Thread = NoThread
+        R.threading = fake
+        try:
+            srv.process_request(mine, None)
+            how = "went on"
+        except Exception as exc:  # noqa: BLE001
+            how = f"{type(exc).__name__}: {exc}"
+        R.threading = real
+        try:
+            said = theirs.recv(200)
+        except OSError:
+            said = b""
+        theirs.close()
+        check("[caps] with no thread to be had the asker is told the box is busy, and the place comes back",
+              how == "went on" and b"busy" in said and places() == full, (how, said[:60], places(), full))
+    finally:
+        R.threading = real
+        srv.server_close()
+        shutil.rmtree(spot, ignore_errors=True)
+
 
 def part1_asks() -> None:
     """What the runner may ask of Docker, pinned. Docker's socket is as powerful as root on the
@@ -952,8 +1022,10 @@ def part1_box() -> None:
         "the user nobody": c.get("User") == "65534:65534",
         "no capabilities, none to gain, not privileged": h.get("CapDrop") == ["ALL"] and not h.get("CapAdd") and h.get("Privileged") is False
         and h.get("SecurityOpt") == ["no-new-privileges"],
-        "its own process, user and message spaces": h.get("PidMode") in ("", None) and h.get("UsernsMode") in ("", None)
-        and h.get("UTSMode") in ("", None) and h.get("IpcMode") in ("", "private", None) and h.get("CgroupnsMode") in ("", "private", None),
+        # the last two by name: Docker's own default for the control groups is the machine's view
+        # where the machine has the older kind (seen on a server; a Mac's Docker has the newer)
+        "its own process, user, message and control-group spaces": h.get("PidMode") in ("", None) and h.get("UsernsMode") in ("", None)
+        and h.get("UTSMode") in ("", None) and h.get("IpcMode") == "private" and h.get("CgroupnsMode") == "private",
         "memory, with no swap on top": h.get("Memory") == R.MEMORY_BYTES == h.get("MemorySwap"),
         "CPU": h.get("NanoCpus") == R.NANO_CPUS,
         "processes": h.get("PidsLimit") == R.PIDS,
@@ -970,7 +1042,8 @@ def part1_box() -> None:
         made = subprocess.run(
             ["docker", "create", "--rm", "-i", "--init", "--name", other, "--label", "chiron-ask-run=1", "--network", "none", "--read-only",
              "--tmpfs", f"/tmp:rw,nosuid,nodev,size={R.TMP_MB}m,mode=1777", "--tmpfs", f"/work:rw,nosuid,nodev,size={R.WORK_MB}m,mode=1777",
-             "--user", "65534:65534", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", str(R.PIDS),
+             "--user", "65534:65534", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--ipc", "private",
+             "--cgroupns", "private", "--pids-limit", str(R.PIDS),
              "--memory", R.MEMORY, "--memory-swap", R.MEMORY, "--cpus", R.CPUS, "--ulimit", "nofile=256:256",
              "--ulimit", f"fsize={R.FILE_BYTES}:{R.FILE_BYTES}", "--ulimit", "core=0:0", "--log-driver", "none",
              R.IMAGES["python"], "python", str(R.SECONDS)], capture_output=True, text=True)
