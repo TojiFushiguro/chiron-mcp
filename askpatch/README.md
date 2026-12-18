@@ -6,7 +6,7 @@ the three away and Chiron is as it was. The models Ask answers with are configur
 
 | What | Where it goes | What it touches in Chiron |
 | --- | --- | --- |
-| The Ask server | A container built from the deployment's own Chiron source, with chiron-mcp and the Claude Code CLI added; reads the deployment's settings module and its two databases | Nothing. It reads Chiron's metadata and warehouse as the person who is logged in |
+| The Ask server | A container built from the deployment's own Chiron source, with chiron-mcp and the Claude Code CLI added; reads the deployment's settings module and its two databases. It runs as an ordinary user with none of root's powers | Nothing. It reads Chiron's metadata and warehouse as the person who is logged in |
 | The `/ask` route | One snippet in the web server that already serves Chiron ([proxy/](proxy/)) | Nothing. Ask is served on Chiron's address, which is how it knows who is logged in |
 | The Ask tab | A build-time switch in the Chiron UI, `VITE_ASK_URL` ([ui/ask.tsx](ui/ask.tsx)); for the built-in Django UI, a navbar include ([templates/](templates/askpatch/ask_navbar.html)) | Unset, there is no tab and nothing else changes |
 

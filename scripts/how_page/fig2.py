@@ -77,7 +77,7 @@ def build() -> str:
     # Apache and the logs, left inside the server
     ap = Node("Front web server, if any", ["An institution may put its own web server or sign-on gateway in front. It passes requests on to the web container."], w=180)
     ap.x, ap.y = SX + 15, b1.y
-    alog = Node("Web server log", ["Where a web server keeps an access log, it holds the address of every request, and a question travels in the address of /ask."], kind="store", w=180)
+    alog = Node("Web server log", ["Where a web server keeps an access log, it holds the address of every request. A question is not in it: it travels in the request's body."], kind="store", w=180)
     dlog = Node("Ask server log", ["One line per model call and per Chiron call: who, dataset, model, tokens, time. No question text, no values."], kind="store", w=180)
     tmpf = Node("One-off tool file", ["A temporary file of the Ask server, one per question: username, ceiling, tool list. Deleted when the answer ends."], kind="store", w=180)
     stack([alog, dlog, tmpf], SX + 15, ap.bottom + 26, gap=12)

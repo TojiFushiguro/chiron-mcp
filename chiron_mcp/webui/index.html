@@ -352,8 +352,10 @@
   .code-run .cr-fail { color: var(--danger); font-weight: 500; }
   .code-run .cr-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .code-run img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line-2); border-radius: 8px; background: #fff; }
-  .code-run iframe { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; min-height: 320px; max-height: 560px;
-                    border: 1px solid var(--line-2); border-radius: 8px; background: #fff; }
+  .code-run .cr-chart { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .code-run .cr-chart.wait { min-height: 320px; border: 1px solid var(--line-2); border-radius: 8px; background: #fff; }
+  .code-run .cr-plot { width: 100%; min-height: 320px; border: 1px solid var(--line-2); border-radius: 8px;
+                       background: #fff; color-scheme: light; overflow: hidden; }
   .code-run pre {
     margin: 0; background: var(--panel); border: 1px solid var(--line-2); border-radius: 8px; padding: 10px 12px;
     font-family: var(--mono); font-size: 12.5px; line-height: 1.5; overflow: auto; max-height: 320px; white-space: pre;
@@ -496,6 +498,17 @@
   .chiron-link.load:hover { background: var(--accent-soft); }
   .chiron-link:disabled { opacity: .6; cursor: default; }
   .chiron-link.gone { background: var(--panel); color: var(--faint); border-color: var(--line); cursor: default; }
+  .confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 2px; padding: 9px 12px;
+             border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 13.5px; }
+  .confirm-text { flex: 1 1 220px; min-width: 0; color: var(--ink); }
+  .confirm button { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 8px; cursor: pointer;
+                    border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  .confirm button:disabled { opacity: .6; cursor: default; }
+  .confirm .confirm-yes { border-color: #c0392b; color: #a93226; }
+  .confirm .confirm-yes:hover:not(:disabled) { background: #c0392b; color: #fff; }
+  .confirm .confirm-no:hover:not(:disabled) { background: var(--accent-soft); }
+  .confirm-done { color: var(--muted); }
+  .confirm-done.bad { color: #a93226; }
 
   .note { font-size: 12.5px; color: var(--muted); margin: 0 0 8px; }
   .reopened { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--faint); cursor: default; }
@@ -1373,7 +1386,7 @@ const STEP_LABELS = {
   run_saved_report: 'Running a report', open_in_ui: 'Saving to Chiron',
   update_report: 'Updating the report', delete_report: 'Deleting the report',
   results: 'Reading your results', update_results: 'Updating your results',
-  column_options: 'Checking column options', retrying: 'Claude is busy, retrying',
+  column_options: 'Checking column options', retrying: 'Claude is busy, retrying', waiting: 'Ask is busy, waiting for a turn',
   run_code: 'Running code',
 };
 const SEND_ICON = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
@@ -1385,6 +1398,58 @@ function el(tag, cls, text) {
   if (cls) n.className = cls;
   if (text !== undefined) n.textContent = text;
   return n;
+}
+// Taking characters of one kind off the end or the start of a text, by walking it. A pattern
+// such as /\s+$/ reads the rest of the text again from every space in it, so a long run of
+// spaces in the middle of an answer (which text planted in the data can ask a model to
+// write) would freeze the page of everyone who opens the conversation. `kind` is a pattern
+// for one character.
+function endTrim(s, kind) { let e = s.length; while (e > 0 && kind.test(s[e - 1])) e--; return s.slice(0, e); }
+function startTrim(s, kind) { let b = 0; while (b < s.length && kind.test(s[b])) b++; return s.slice(b); }
+// Every `mark` in a text, with the spaces around it, becomes `to`: what
+// s.replace(/\s*:\s*/g, ' - ') does, without reading a run of spaces more than once.
+function around(s, mark, to) {
+  const parts = String(s).split(mark), last = parts.length - 1;
+  return parts.map((p, i) => { if (i > 0) p = p.trimStart(); if (i < last) p = p.trimEnd(); return p; }).join(to);
+}
+// Line breaks, each with the spaces around it, become one space: s.replace(/\s*\n\s*/g, ' ').
+function oneLine(s) {
+  const parts = String(s).split('\n'), last = parts.length - 1;
+  if (!last) return parts[0];
+  return parts.map((p, i) => (i === 0 ? p.trimEnd() : i === last ? p.trimStart() : p.trim()))
+    .filter((p, i) => i === 0 || i === last || p).join(' ');
+}
+// A text without its HTML tags: what s.replace(/<\/?[a-z!][^>]*>/gi, '') gives, reading the
+// text once (the pattern starts again at every "<" of a text that has no ">").
+function noTags(s) {
+  let out = '', i = 0;
+  for (;;) {
+    const lt = s.indexOf('<', i);
+    if (lt < 0) break;
+    const k = s[lt + 1] === '/' ? lt + 2 : lt + 1;
+    if (k < s.length && /[a-z!]/i.test(s[k])) {
+      const gt = s.indexOf('>', k + 1);
+      if (gt < 0) break;                       // no tag after this one can close either
+      out += s.slice(i, lt); i = gt + 1;
+    } else { out += s.slice(i, lt + 1); i = lt + 1; }
+  }
+  return out + s.slice(i);
+}
+// Markdown links as their text, "[text](address)" to "text": what
+// s.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1') gives, reading the text once.
+function noLinks(s) {
+  let out = '', i = 0;
+  for (;;) {
+    const open = s.indexOf('[', i);
+    if (open < 0) break;
+    const close = s.indexOf(']', open + 1);
+    if (close < 0) break;                      // no "[" after this one can close either
+    if (close === open + 1 || s[close + 1] !== '(') { out += s.slice(i, close + 1); i = close + 1; continue; }
+    const end = s.indexOf(')', close + 2);
+    if (end < 0) break;
+    out += s.slice(i, open) + s.slice(open + 1, close); i = end + 1;
+  }
+  return out + s.slice(i);
 }
 function uid() {
   return (crypto.randomUUID && crypto.randomUUID()) ||
@@ -1507,15 +1572,15 @@ function titleFor(q) {
   const FILLER = /^(hi|hey|hello|please|can you|could you|would you|will you|i want to know|i'd like to know|i would like to know|tell me|show me|give me|let me know|using r|using python)\b[\s,!.]*/i;
   for (let i = 0; i < 6 && FILLER.test(t); i++) t = t.replace(FILLER, '');
   t = t.charAt(0).toUpperCase() + t.slice(1);
-  const first = t.split(/(?<=[.?!])\s/)[0].replace(/[.?!]+$/, '');
+  const first = endTrim(t.split(/(?<=[.?!])\s/)[0], /[.?!]/);
   if (first.length >= 12 && first.length <= 48) return first;
-  t = t.replace(/[.?!]+$/, '');
+  t = endTrim(t, /[.?!]/);
   if (t.length <= 48) return t;
   let cut = t.slice(0, 46);
   const sp = cut.lastIndexOf(' ');
-  cut = (sp > 24 ? cut.slice(0, sp) : cut).replace(/[\s,;:.]+$/, '');
+  cut = endTrim(sp > 24 ? cut.slice(0, sp) : cut, /[\s,;:.]/);
   // never end on a little word ("…and…", "…of the…")
-  cut = cut.replace(/(\s+(and|or|but|the|a|an|of|in|on|at|to|for|with|by|from|who|that|which|their|its))+$/i, '');
+  for (let m; (m = /\s(and|or|but|the|a|an|of|in|on|at|to|for|with|by|from|who|that|which|their|its)$/i.exec(cut));) cut = endTrim(cut.slice(0, m.index), /\s/);
   return cut + '…';
 }
 
@@ -3208,6 +3273,7 @@ function paintBot(body, turn) {
     if (turn.cohort) actions.appendChild(loadButton(body, turn.cohort));
     body.appendChild(actions);
   }
+  (turn.confirms || []).forEach(c => body.appendChild(confirmBox(turn, c)));
   const chat = activeChat();
   if (turn.followups && turn.followups.length && chat && chat.turns[chat.turns.length - 1] === turn) {
     const box = el('div', 'followups');
@@ -3223,52 +3289,18 @@ function paintBot(body, turn) {
 }
 
 // --- code the answer ran (chiron_run_code) ---------------------------------------------
-// The answer's final run under it: its charts (an interactive one in a sandboxed frame, with
-// no network and no access to Ask), its files to download, and what it printed and the code
-// itself behind Show output and Show code. Runs before it (ones Ask fixed or redid) are not
-// shown here; the answer's Trace keeps every one. The files come from code-file, under the
-// same checks as the answer.
-// The camera of an interactive chart's toolbar (plotly's modebar): the chart's frame may not
-// download anything, so the chart hands its picture to this page, which saves it. Taken only
-// right after a click in that very chart (the click puts the focus in its frame), one every
-// two seconds at most, and only a real PNG.
-// A chart made taller than usual (a heatmap with many rows) asks for a taller frame, once; it
-// gets that height, within bounds, and fills it.
-window.addEventListener('message', e => {
-  const d = e.data;
-  if (!d || d.type !== 'ask-chart-size' || typeof d.height !== 'number') return;
-  const frame = Array.from(document.querySelectorAll('.code-run iframe')).find(f => f.contentWindow === e.source);
-  if (!frame || frame.dataset.sized) return;
-  frame.dataset.sized = '1';
-  const h = Math.round(Math.min(Math.max(d.height + 12, 320), 820));
-  if (h > frame.getBoundingClientRect().height + 20) { frame.style.maxHeight = 'none'; frame.style.aspectRatio = 'auto'; frame.style.height = h + 'px'; }
-});
-window.addEventListener('message', e => {
-  const d = e.data;
-  if (!d || d.type !== 'ask-picture') return;
-  const frame = Array.from(document.querySelectorAll('.code-run iframe')).find(f => f.contentWindow === e.source);
-  if (!frame || document.activeElement !== frame) return;
-  const now = Date.now();
-  if (now - (frame._pictureAt || 0) < 2000) return;
-  frame._pictureAt = now;
-  const png = typeof d.png === 'string' && /^data:image\/png;base64,[A-Za-z0-9+\/=]+$/.test(d.png) && d.png.length < 40e6 ? d.png : null;
-  let real = false;
-  try { const b = atob(png ? png.slice(22, 34) : ''); real = b.charCodeAt(0) === 0x89 && b.slice(1, 4) === 'PNG'; } catch (_) {}
-  if (!png || !real) return;
-  const a = document.createElement('a'); a.href = png;
-  a.download = (frame.dataset.name || 'chart').replace(/\.html?$/i, '') + '.png';
-  document.body.appendChild(a); a.click(); a.remove();
-});
+// The answer's final run under it: its charts, its files to download, and what it printed and
+// the code itself behind Show output and Show code. Runs before it (ones Ask fixed or redid)
+// are not shown here; the answer's Trace keeps every one. The files come from code-file and
+// code-figure, under the same checks as the answer.
+// An interactive chart is drawn here, by this page, with its own pinned copy of plotly, from
+// the chart's figure alone: its numbers and words, cleaned by the server (figure.py). The page
+// a run wrote is never loaded and no script of a run ever runs in a browser, so a chart is
+// data, like a table. The page uses its own settings for plotly, never the run's.
 function codeFileUrl(code, f, download) {
   return 'code-file?trace=' + encodeURIComponent(code.trace) + '&name=' + encodeURIComponent(f.stored)
     + (download ? '&download=1' : '');
 }
-// An interactive chart without its libraries: the server keeps plotly.js (about 4 MB) and R's
-// chart libraries once (chartlib.py), and a chart names each one it needs with a marker. The
-// page fetches each library once (code-lib, kept in the browser), puts it back where the
-// marker is, and shows the chart in the same sandboxed frame (srcdoc): the chart's own lock
-// comes first in it (the server puts it there), and this page's frame-src 'self' keeps the
-// frame from going anywhere. If any of that fails, the frame loads the chart whole, as before.
 // What an answer's text may turn into on the page: plain HTML for words, lists and tables.
 // No pictures, sound or video (each would fetch an address the answer names, and the address
 // can carry what the answer knows), no forms, no styles of its own (a style can cover the
@@ -3283,58 +3315,142 @@ const ANSWER_HTML = {
   FORBID_ATTR: ['style', 'background', 'srcset', 'src', 'poster', 'ping', 'action', 'formaction',
                 'contenteditable', 'autofocus', 'tabindex', 'accesskey', 'draggable', 'popover', 'is'],
 };
-const CHART_LIBS = new Map();
-const CHART_LIB_MARK = /<script([^>]*?) data-ask-lib="([0-9a-f]{64})"><\/script>/g;
-async function sha256Hex(text) {
-  if (!(window.crypto && crypto.subtle && window.TextEncoder)) return null;   // plain http: cannot check here
-  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('');
+function codeFigureUrl(code, f) {
+  return 'code-figure?trace=' + encodeURIComponent(code.trace) + '&name=' + encodeURIComponent(f.stored);
 }
-function chartLib(sha) {
-  if (!CHART_LIBS.has(sha)) {
-    const p = (async () => {
-      const url = 'code-lib?sha=' + sha;
-      const whole = async t => { const h = await sha256Hex(t); return h === null || h === sha; };
-      let store = null;
-      try { store = window.caches ? await caches.open('ask-chart-libs') : null; } catch (_) { store = null; }
-      if (store) {
-        try {
-          const hit = await store.match(url);
-          if (hit) { const t = await hit.text(); if (await whole(t)) return t; await store.delete(url); }
-        } catch (_) {}
-      }
-      const r = await fetch(url, { credentials: 'same-origin' });
-      if (!r.ok) throw new Error('library ' + r.status);
-      const t = await r.text();
-      if (!(await whole(t))) throw new Error('library changed on the way');
-      if (store) { try { await store.put(url, new Response(t, { headers: { 'Content-Type': 'text/plain; charset=utf-8' } })); } catch (_) {} }
-      return t;
-    })();
-    p.catch(() => CHART_LIBS.delete(sha));
-    CHART_LIBS.set(sha, p);
+// plotly, loaded the first time a chart is drawn: the strict build (it makes no code from
+// text), from the same library site as the page's other libraries, pinned by its fingerprint.
+const PLOTLY = 'https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.35.2/plotly-strict.min.js';
+const PLOTLY_SRI = 'sha512-H/VcRWMtzwBlB8fSqtSJIi3YB8bK3IYuf7tWO/KCzRWjP6Q3qbTzElM94ergKyIiaSrzkCEnJHv2VD0Q7lxj1Q==';
+let plotlyLib = null;
+function loadPlotly() {
+  if (window.Plotly) return Promise.resolve(window.Plotly);
+  if (!plotlyLib) {
+    plotlyLib = new Promise((ok, fail) => {
+      const sc = document.createElement('script');
+      sc.src = PLOTLY; sc.integrity = PLOTLY_SRI; sc.crossOrigin = 'anonymous'; sc.referrerPolicy = 'no-referrer';
+      sc.onload = () => (window.Plotly ? ok(window.Plotly) : fail(new Error('the chart library did not load')));
+      sc.onerror = () => { sc.remove(); fail(new Error('the chart library could not load')); };
+      document.head.appendChild(sc);
+    }).catch(err => { plotlyLib = null; throw err; });
   }
-  return CHART_LIBS.get(sha);
+  return plotlyLib;
 }
-async function chartPage(url) {
-  const r = await fetch(url + '&lean=1', { credentials: 'same-origin', cache: 'no-store' });
-  if (!r.ok) throw new Error('chart ' + r.status);
-  const page = await r.text();
-  const shas = Array.from(new Set(Array.from(page.matchAll(CHART_LIB_MARK), m => m[2])));
-  const libs = new Map(await Promise.all(shas.map(async sha => [sha, await chartLib(sha)])));
-  return page.replace(CHART_LIB_MARK, (m, attrs, sha) => '<script' + attrs + '>' + libs.get(sha) + '<\/script>');
+// The page's own settings for every chart a run made. Nothing here comes from the run: no
+// link out, no "edit in Chart Studio" (it would send the chart's data to another site), no
+// editing in place. The toolbar keeps zoom, pan, reset and the camera (a PNG of the chart).
+function plotSettings(name) {
+  return {
+    displaylogo: false, showLink: false, linkText: '', showSendToCloud: false, showEditInChartStudio: false,
+    sendData: false, editable: false, showTips: false, plotlyServerURL: '', mapboxAccessToken: null,
+    modeBarButtonsToRemove: ['sendDataToCloud', 'editInChartStudio'],
+    toImageButtonOptions: { format: 'png', filename: String(name || 'chart').replace(/\.html?$/i, '').replace(/[^A-Za-z0-9._-]+/g, '_') || 'chart', scale: 2 },
+  };
 }
-function showChart(fr, url) {
-  if (fr.dataset.shown) return;
-  fr.dataset.shown = '1';
-  chartPage(url).then(page => { fr.srcdoc = page; }, () => { fr.src = url; });
+const PLOTS = new Set();
+function forgetPlots() {   // charts whose answer is no longer on the page give their memory back
+  PLOTS.forEach(box => {
+    if (box.isConnected) return;
+    PLOTS.delete(box);
+    try { if (box._askResize) box._askResize.disconnect(); if (box._askLinks) box._askLinks.disconnect(); if (window.Plotly) window.Plotly.purge(box); } catch (_) {}
+  });
 }
-// Charts are put together when they come near the screen, as lazy frames load.
+// A chart never leads anywhere: a click on anything in it that carries an address is stopped
+// before it is followed. (The server takes links out of a figure's text; this is the same
+// rule kept a second time, where the chart is.)
+function noLinks(holder) {
+  const stop = e => {
+    const a = e.target && e.target.closest ? e.target.closest('a') : null;
+    if (!a || !holder.contains(a)) return;
+    if (a.hasAttribute('href') || a.hasAttribute('xlink:href') || (a.href && a.href.baseVal)) { e.preventDefault(); e.stopPropagation(); }
+  };
+  ['click', 'auxclick', 'mousedown'].forEach(t => holder.addEventListener(t, stop, true));
+  holder.addEventListener('keydown', e => { if (e.key === 'Enter') stop(e); }, true);
+}
+function unlink(box) {
+  box.querySelectorAll('a').forEach(a => {
+    ['href', 'xlink:href', 'target', 'onclick'].forEach(n => { if (a.hasAttribute(n)) a.removeAttribute(n); });
+    try { a.removeAttributeNS('http://www.w3.org/1999/xlink', 'href'); } catch (_) {}
+  });
+}
+function chartNote(holder, text, again) {
+  const note = el('div', 'cr-note', text);
+  if (again) {
+    const b = el('button', 'mini-btn quiet', 'Try again'); b.type = 'button';
+    b.onclick = () => { delete holder.dataset.shown; holder.replaceChildren(); holder.classList.add('wait'); drawChart(holder); };
+    note.append(' ', b);
+  }
+  holder.classList.remove('wait');
+  holder.replaceChildren(note);
+}
+async function drawChart(holder) {
+  if (holder.dataset.shown) return;
+  holder.dataset.shown = '1';
+  forgetPlots();
+  let doc = null, P = null;
+  try {
+    const r = await fetch(holder.dataset.figure, { credentials: 'same-origin', cache: 'no-store' });
+    if (!r.ok) throw new Error('chart ' + r.status);
+    doc = await r.json();
+  } catch (_) { return chartNote(holder, 'This chart could not be fetched.', true); }
+  if (!doc || doc.error || !Array.isArray(doc.figures) || !doc.figures.length) {
+    return chartNote(holder, (doc && typeof doc.error === 'string' && doc.error) || 'This chart cannot be drawn.', false);
+  }
+  try { P = await loadPlotly(); }
+  catch (_) { return chartNote(holder, 'The chart library could not be loaded, so this chart is not drawn. The figures are in the output.', true); }
+  holder.classList.remove('wait');
+  holder.replaceChildren();
+  const settings = plotSettings(holder.dataset.name);
+  for (const fig of doc.figures) {
+    const box = el('div', 'cr-plot');
+    box.setAttribute('role', 'img'); box.setAttribute('aria-label', 'Chart: ' + (holder.dataset.name || 'chart'));
+    const layout = Object.assign({}, fig.layout && typeof fig.layout === 'object' ? fig.layout : {});
+    const want = Number(layout.height) > 0 ? Number(layout.height) : 0;
+    delete layout.width; delete layout.height; layout.autosize = true;
+    // the usual shape, 16 to 10; a chart made taller (a heatmap with many rows) gets its height, within bounds
+    const usual = Math.round(Math.min(Math.max((holder.clientWidth || 720) * 0.625, 320), 560));
+    box.style.height = (want > usual + 20 ? Math.round(Math.min(want + 12, 820)) : usual) + 'px';
+    holder.appendChild(box);
+    try {
+      await P.newPlot(box, { data: Array.isArray(fig.data) ? fig.data : [], layout, frames: Array.isArray(fig.frames) ? fig.frames : [], config: settings });
+    } catch (_) {
+      try { P.purge(box); } catch (__) {}
+      box.replaceWith(el('div', 'cr-note', 'This chart could not be drawn from its figure. The figures are in the output.'));
+      continue;
+    }
+    // No link is ever left in the chart, however it got there and whenever plotly draws it
+    // (a redraw, a hover label, an animation's frame): each is unlinked as it appears.
+    unlink(box);
+    if ('MutationObserver' in window) {
+      box._askLinks = new MutationObserver(() => unlink(box));
+      box._askLinks.observe(box, { subtree: true, childList: true, attributes: true, attributeFilter: ['href', 'target', 'onclick'] });
+    } else if (box.on) box.on('plotly_afterplot', () => unlink(box));
+    PLOTS.add(box);
+    if ('ResizeObserver' in window) {
+      let t = null, w = box.offsetWidth;
+      box._askResize = new ResizeObserver(() => {
+        if (!box.isConnected) return forgetPlots();
+        if (!box.offsetWidth || box.offsetWidth === w) return;
+        w = box.offsetWidth;
+        clearTimeout(t);
+        t = setTimeout(() => { if (box.isConnected && box.offsetWidth) { try { P.Plots.resize(box); } catch (_) {} } }, 120);
+      });
+      box._askResize.observe(box);
+    }
+  }
+  if (Array.isArray(doc.left_out) && doc.left_out.length) {
+    holder.appendChild(el('div', 'cr-note', 'Left out of this chart: ' + doc.left_out.filter(x => typeof x === 'string').join('; ') + '.'));
+  }
+}
+// Charts are drawn when they come near the screen.
 const CHART_SEEN = 'IntersectionObserver' in window ? new IntersectionObserver(entries => entries.forEach(e => {
   if (!e.isIntersecting) return;
   CHART_SEEN.unobserve(e.target);
-  showChart(e.target, e.target.dataset.chart);
+  drawChart(e.target);
 }), { root: document.getElementById('scroller'), rootMargin: '600px 0px' }) : null;
-window.addEventListener('beforeprint', () => document.querySelectorAll('iframe[data-chart]').forEach(f => showChart(f, f.dataset.chart)));
+window.addEventListener('beforeprint', () => document.querySelectorAll('.cr-chart[data-figure]').forEach(h => drawChart(h)));
+// the libraries of charts as they were shown before (kept in this browser): no longer used
+try { if (window.caches) caches.delete('ask-chart-libs').catch(() => {}); } catch (_) {}
 function codeBlock(code) {
   const box = el('div', 'code-runs');
   code.runs.slice(-1).forEach(r => {   // the final run only
@@ -3355,16 +3471,17 @@ function codeBlock(code) {
       const img = el('img'); img.loading = 'lazy'; img.alt = f.name; img.src = codeFileUrl(code, f);
       body.appendChild(img);
     });
-    files.filter(f => f.kind === 'page').forEach(f => {
-      // an interactive chart, with plotly's own toolbar (its camera saves through this page)
-      const fr = el('iframe'); fr.setAttribute('sandbox', 'allow-scripts'); fr.setAttribute('referrerpolicy', 'no-referrer');
-      fr.title = f.name; fr.dataset.name = f.name; fr.dataset.chart = codeFileUrl(code, f);
+    // an interactive chart ('page' is how one was named before its figure alone was kept)
+    files.filter(f => f.kind === 'chart' || f.kind === 'page').forEach(f => {
+      const holder = el('div', 'cr-chart wait');
+      holder.dataset.name = f.name; holder.dataset.figure = codeFigureUrl(code, f);
+      noLinks(holder);
       if (CHART_SEEN) {
-        CHART_SEEN.observe(fr);
+        CHART_SEEN.observe(holder);
         // a chart shown anywhere but the conversation's scroll area: at once
-        requestAnimationFrame(() => { if (!document.getElementById('scroller').contains(fr)) showChart(fr, fr.dataset.chart); });
-      } else showChart(fr, fr.dataset.chart);
-      body.appendChild(fr);
+        requestAnimationFrame(() => { if (!document.getElementById('scroller').contains(holder)) drawChart(holder); });
+      } else drawChart(holder);
+      body.appendChild(holder);
     });
     const refresh = () => {
       body.hidden = !Array.from(body.children).some(c => !c.hidden);
@@ -3382,7 +3499,7 @@ function codeBlock(code) {
       };
       return btn;
     };
-    const printed = (r.printed || '').replace(/\s+$/, '');
+    const printed = (r.printed || '').trimEnd();
     const err = [r.problem || '', !r.ok ? (r.errors || '') : ''].filter(x => x.trim()).join('\n').trim();
     let outBtn = null, codeBtn = null, copy = null;
     if (printed || err) {
@@ -3403,7 +3520,7 @@ function codeBlock(code) {
       body.appendChild(pre);
       codeBtn = panel('code', pre, copy);
     }
-    const more = files.filter(f => f.kind !== 'image' && f.kind !== 'page');
+    const more = files.filter(f => f.kind === 'table' || f.kind === 'text');
     if (more.length) {
       const row = el('div', 'cr-files');
       more.forEach(f => {
@@ -3685,11 +3802,8 @@ function ask(text, opts) {
   renderSidebar();
   scrollDown(true);
 
-  const src = new EventSource(
-    'ask?q=' + encodeURIComponent(q) + '&dataset=' + encodeURIComponent(DATASET) +
-    (chat.thread ? '&thread=' + encodeURIComponent(chat.thread) : '') +
-    (useModel ? '&model=' + encodeURIComponent(useModel) : '') +
-    (from ? '&from=' + encodeURIComponent(from) : ''));
+  const src = postEvents('ask', {
+    q, dataset: DATASET, thread: chat.thread || null, model: useModel || null, from: from || null });
   const parse = e => { try { return JSON.parse(e.data); } catch (_) { return null; } };
 
   // The server's id for this conversation, sent back with each follow-up so "how many
@@ -3766,6 +3880,14 @@ function ask(text, opts) {
     if (chat.id === activeId && $('chat-title')) $('chat-title').textContent = chat.title;
   });
   src.addEventListener('deleted', e => { retireReport(parse(e)); });
+  // The answer asks to delete a report: nothing is deleted until this person presses the
+  // button the turn now carries (confirmBox).
+  src.addEventListener('confirm', e => {
+    const c = parse(e);
+    if (!c || c.kind !== 'delete_report' || !c.token) return;
+    turn.confirms = (turn.confirms || []).filter(x => x.report_id !== c.report_id).concat([
+      { kind: c.kind, token: String(c.token), report_id: c.report_id, name: String(c.name || ''), at: Date.now() }]);
+  });
   src.addEventListener('cohort', e => { turn.cohort = parse(e); });
   src.addEventListener('followups', e => { const f = parse(e); if (Array.isArray(f)) turn.followups = f; });
   // the code the answer ran, its output and its files (shown under the answer)
@@ -3819,6 +3941,59 @@ function ask(text, opts) {
   }
 }
 
+// --- the answer's stream ----------------------------------------------------------------
+// A question goes to the server in the body of a POST and never in an address: addresses are
+// written to the log of every web server on the way, and a question can hold a name. The
+// answer comes back as a stream of events, read here and handed out the way an EventSource
+// would: addEventListener(name, e => e.data), onerror, close().
+function postEvents(url, body) {
+  const ctl = new AbortController();
+  const on = {};
+  let over = false;
+  const me = {
+    onerror: null,
+    addEventListener(name, fn) { (on[name] = on[name] || []).push(fn); },
+    close() { over = true; try { ctl.abort(); } catch (_) {} },
+  };
+  const emit = (name, data) => { (on[name] || []).forEach(fn => { try { fn({ data }); } catch (err) { console.error(err); } }); };
+  const lost = () => { if (!over) { over = true; if (me.onerror) me.onerror(); } };
+  const said = text => { if (!over) { emit('error', JSON.stringify(text)); emit('done', '""'); } };
+  (async () => {
+    let res;
+    try {
+      res = await fetch(url, {
+        method: 'POST', cache: 'no-store', credentials: 'same-origin', signal: ctl.signal,
+        headers: { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' },
+        body: JSON.stringify(body),
+      });
+    } catch (_) { return lost(); }
+    if (res.status === 413) return said('That question is too long. Ask it in fewer words.');
+    if (res.status === 403) return said('The Ask server refused this page’s request. Reload the page, then ask again.');
+    if (!res.ok || !res.body) return lost();
+    const reader = res.body.getReader(), text = new TextDecoder();
+    let buf = '';
+    try {
+      for (;;) {
+        const part = await reader.read();
+        if (part.done) break;
+        buf += text.decode(part.value, { stream: true });
+        let cut;
+        while ((cut = buf.indexOf('\n\n')) >= 0) {
+          const block = buf.slice(0, cut); buf = buf.slice(cut + 2);
+          let name = 'message'; const data = [];
+          block.split('\n').forEach(line => {
+            if (line.startsWith('event:')) name = line.slice(6).trim();
+            else if (line.startsWith('data:')) data.push(line.slice(5).replace(/^ /, ''));
+          });
+          if (data.length && !over) emit(name, data.join('\n'));   // a ": ping" line carries nothing
+        }
+      }
+    } catch (_) { return lost(); }
+    lost();   // it ended without saying done: the connection was lost
+  })();
+  return me;
+}
+
 // --- buttons under an answer ----------------------------------------------------------
 function linkButton(link) {
   if (link.gone) return el('span', 'chiron-link gone', 'Report deleted');
@@ -3838,6 +4013,44 @@ function retireReport(id) {
     if (t.link && re.test(t.link.url)) { t.link.gone = true; repaint(t); }
   }));
   save();
+}
+
+// A report an answer asked to delete. Ask never deletes one itself: the person who asked
+// presses Delete here (the button is theirs alone, works once and lasts half an hour).
+const CONFIRM_MINUTES = 30;
+function confirmBox(turn, c) {
+  const box = el('div', 'confirm');
+  const settle = (text, cls) => { box.textContent = ''; box.appendChild(el('span', 'confirm-done' + (cls ? ' ' + cls : ''), text)); };
+  if (c.done === 'deleted') { settle('Report “' + c.name + '” was deleted.'); return box; }
+  if (c.done === 'kept') { settle('Report “' + c.name + '” was kept.'); return box; }
+  if (c.done === 'failed') { settle(c.why || 'Not deleted.', 'bad'); return box; }
+  if (Date.now() - (c.at || 0) > CONFIRM_MINUTES * 60000) {
+    settle('The Delete button for “' + c.name + '” has run out. Ask again to delete the report.');
+    return box;
+  }
+  box.appendChild(el('span', 'confirm-text', 'Delete report “' + c.name + '”? This cannot be undone.'));
+  const yes = el('button', 'confirm-yes', 'Delete report'); yes.type = 'button';
+  const no = el('button', 'confirm-no', 'Keep it'); no.type = 'button';
+  const send = async keep => {
+    yes.disabled = no.disabled = true;
+    let res = null;
+    try {
+      res = await fetch('report/delete', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(keep ? { token: c.token, keep: true } : { token: c.token }),
+      }).then(r => r.json());
+    } catch (_) { res = { error: 'The Ask server could not be reached. Nothing was deleted.' }; }
+    delete c.token;
+    if (res && res.deleted) { c.done = 'deleted'; retireReport(c.report_id); }
+    else if (keep) { c.done = 'kept'; }
+    else { c.done = 'failed'; c.why = (res && res.error) || 'Not deleted.'; }
+    save();
+    box.replaceWith(confirmBox(turn, c));
+  };
+  yes.onclick = () => send(false);
+  no.onclick = () => send(true);
+  box.appendChild(yes); box.appendChild(no);
+  return box;
 }
 
 function loadButton(body, cohort) {
@@ -3885,7 +4098,7 @@ function render(target, markdown, meta) {
     // a line break inside a string (JSON does not allow one) is read as a space
     let spec;
     try { spec = JSON.parse(body); } catch (_) {
-      try { spec = JSON.parse(body.replace(/\s*\n\s*/g, ' ')); } catch (_) { spec = { __bad: true }; }
+      try { spec = JSON.parse(oneLine(body)); } catch (_) { spec = { __bad: true }; }
     }
     reports.push(spec);
     return `\n\n<div data-report="${key}:${reports.length - 1}"></div>\n\n`;
@@ -3974,7 +4187,9 @@ const Charts = (() => {
   const COUNTS = /\b(patients?|people|persons?|subjects?|diagnos\w*|visits?|encounters?|cases?|counts?|number|admissions?|prescriptions?|records?|events?|procedures?|conditions?|medications?|claims?|deaths?|births?)\b/i;
   // Labels that are steps on a scale (ages, ranges, numbers): ordered groups. Bands in
   // words count too: "Under 18", "18 to 39", "65 and over", "80 years or older".
-  const ORDERED = /^\s*(?:(?:[<>≤≥]=?|under|below|over|above|less than|more than|fewer than|at least|at most|up to)\s*)?\d[\d,.]*\s*(?:(?:-|–|to)\s*\d[\d,.]*)?\s*(?:\+|years?|yrs?|y|months?|mo|days?|d|%)?\s*(?:(?:and|or)\s+(?:over|older|above|more|up|under|younger|less|below))?\s*$/i;
+  // (each optional part takes the spaces in front of it: with the spaces written between the
+  // parts, a label of a digit and a long run of spaces was tried every way of sharing them out)
+  const ORDERED = /^\s*(?:(?:[<>≤≥]=?|under|below|over|above|less than|more than|fewer than|at least|at most|up to)\s*)?\d[\d,.]*(?:\s*(?:-|–|to)\s*\d[\d,.]*)?(?:\s*(?:\+|years?|yrs?|y|months?|mo|days?|d|%))?(?:\s*(?:and|or)\s+(?:over|older|above|more|up|under|younger|less|below))?\s*$/i;
   const DRAWN = new Set();     // charts already shown once: a repaint does not animate them again
   let measurer = null;
 
@@ -3997,9 +4212,9 @@ const Charts = (() => {
     if (typeof raw === 'number') return isFinite(raw) ? { v: raw, t: number(raw) } : { v: null, t: '' };
     if (typeof raw !== 'string') return { v: null, t: '' };
     const s = raw.trim();
-    if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) { const v = Number(s); return { v, t: number(v) }; }
+    if (/^[-+]?(\d+(?:\.\d*)?|\.\d+)(e[-+]?\d+)?$/i.test(s)) { const v = Number(s); return { v, t: number(v) }; }
     const plain = s.replace(/[,\s  ]/g, '').replace(/^[$€£]/, '').replace(/%$/, '');
-    if (/^[-+]?(\d+\.?\d*|\.\d+)$/.test(plain)) return { v: Number(plain), t: s };
+    if (/^[-+]?(\d+(?:\.\d*)?|\.\d+)$/.test(plain)) return { v: Number(plain), t: s };
     return { v: null, t: s };
   }
   function measure(text, font) {
@@ -4486,7 +4701,7 @@ const Charts = (() => {
     };
     return rows(s, true).map(r => r.map(q).join(',')).join('\r\n') + '\r\n';
   }
-  const fileName = (s, ext) => 'ask-' + ((s.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).replace(/^-+|-+$/g, '') || 'chart') + '.' + ext;
+  const fileName = (s, ext) => 'ask-' + ((s.title || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60).split('-').filter(Boolean).join('-') || 'chart') + '.' + ext;
   function save(blob, name) {
     if (!blob) return;
     const a = document.createElement('a');
@@ -4616,7 +4831,8 @@ const Charts = (() => {
   const solid = h => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: ARGB(h) } });
   // Excel's rules for a sheet's name: at most 31 characters, none of []:*?/\, not "History"
   function sheetName(t) {
-    const n = String(t || '').replace(/[\[\]:*?\/\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31).replace(/^['\s]+|['\s]+$/g, '');
+    const cut = String(t || '').replace(/[\[\]:*?\/\\]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 31);
+    const n = endTrim(startTrim(cut, /['\s]/), /['\s]/);
     return !n || /^history$/i.test(n) ? 'Chart' : n;
   }
   // a bar of whole block characters (one glyph draws the same in every font); a value too
@@ -4945,19 +5161,19 @@ const Reports = (() => {
 
   const MAX_ROWS = 1000;    // a longer table is cut here, and the PDF says so
   // report text is plain text: HTML tags a model may write are dropped, never shown or run
-  const str = v => (v == null ? '' : typeof v === 'object' ? '' : String(v)).replace(/<\/?[a-z!][^>]*>/gi, '').trim();
+  const str = v => noTags(v == null ? '' : typeof v === 'object' ? '' : String(v)).trim();
   // The dataset is printed at the foot of every page, so a title that names it drops it:
   // "Asthma by gender, Synthea 300" and "Asthma patients in Synthea 300 by gender" become
   // "Asthma by gender" and "Asthma patients by gender" (a title that is only the name stays).
   function withoutDataset(t) {
     const ds = DATASET ? String(DATASET_NAME || '').trim() : '';
-    if (!t || !ds) return t;
+    if (!t || !ds || t.length > 300) return t;   // (a title is short; a text that long is not tidied)
     const d = ds.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const cut = t.replace(new RegExp(`\\s*\\(${d}\\)`, 'gi'), '')
       .replace(new RegExp(`\\s+(?:in|from|for|on|at|across)\\s+(?:the\\s+)?${d}(?:\\s+(?:dataset|data|database))?(?=[\\s,.;:)]|$)`, 'gi'), '')
       .replace(new RegExp(`\\s*[,:;\u2013\u2014-]\\s*${d}\\s*$`, 'i'), '')
-      .replace(/\s{2,}/g, ' ').replace(/[\s,;:\u2013\u2014-]+$/, '').trim();
-    return cut || t;
+      .replace(/\s{2,}/g, ' ');
+    return endTrim(cut, /[\s,;:\u2013\u2014-]/).trim() || t;
   }
   // a title, heading, label or table cell is plain text: markdown marks in it are dropped
   const inline = v => str(v).replace(/\*\*([^*]+)\*\*/g, '$1').replace(/`([^`]*)`/g, '$1').trim();
@@ -5022,19 +5238,22 @@ const Reports = (() => {
 
   // The PDF's font (Roboto) has no arrows, check marks, shapes or emoji: those become words
   // or are left out, so nothing prints as an empty box.
-  const SWAP = [[/\s*\u2192\ufe0f?\s*/g, ' to '], [/\s*\u2190\ufe0f?\s*/g, ' from '], [/[\u2191\u25b2\u25b4\u2b06]\ufe0f?/g, 'up'],
+  // (an arrow takes the spaces around it with it: around(), not a pattern, does that)
+  const ARROWS = [['\u2192', ' to '], ['\u2190', ' from ']];
+  const SWAP = [[/[\u2191\u25b2\u25b4\u2b06]\ufe0f?/g, 'up'],
                 [/[\u2193\u25bc\u25be\u2b07]\ufe0f?/g, 'down'], [/[\u2713\u2714\u2705\u2611]\ufe0f?/g, 'yes'], [/[\u2717\u2718\u274c\u274e]\ufe0f?/g, 'no'],
                 [/\u26a0\ufe0f?/g, 'Note:'], [/[\u25cf\u25cb\u25a0\u25a1\u25c6\u25c7\u2605\u2606\u25aa\u25ab\u2023\u2043]/g, '\u2022'],
                 [/[\u223c\uff5e]/g, '~'], [/[\ufe63\uff0d]/g, '-'], [/\u2261/g, '='], [/\u2194\ufe0f?/g, '-']];
   const KEEP = '\u00a9\u00ae\u203c\u2122';   // in the font, though counted as pictographs
   function plain(v) {
     let s = String(v == null ? '' : v);
+    ARROWS.forEach(([arrow, to]) => { if (s.includes(arrow)) s = around(s.split(arrow + '\ufe0f').join(arrow), arrow, to); });
     SWAP.forEach(([re, to]) => { s = s.replace(re, to); });
     return s.replace(/\p{Extended_Pictographic}/gu, c => (KEEP.includes(c) ? c : '')).replace(/[\ufe00-\ufe0f\u200d\u20e3]/g, '').replace(/[ \t]{2,}/g, ' ');
   }
   // Text for the PDF: **bold** stays bold; other markdown marks and links become plain text.
   function runs(text) {
-    const clean = plain(text).replace(/\[([^\]]+)\]\([^)]*\)/g, '$1').replace(/`([^`]*)`/g, '$1').replace(/^#+\s*/gm, '');
+    const clean = noLinks(plain(text)).replace(/`([^`]*)`/g, '$1').replace(/^#+\s*/gm, '');
     const out = [];
     const re = /\*\*([^*]+)\*\*/g;
     let last = 0, m;
@@ -5046,11 +5265,11 @@ const Reports = (() => {
     if (last < clean.length) out.push(clean.slice(last));
     return out.length ? out : [''];
   }
-  const paragraphs = text => String(text || '').split(/\n\s*\n/).map(p => p.replace(/\s*\n\s*/g, ' ').trim()).filter(Boolean);
+  const paragraphs = text => String(text || '').split(/\n\s*\n/).map(p => oneLine(p).trim()).filter(Boolean);
   const cell = v => (typeof v === 'number' ? Charts._number(v) : v == null ? '' : String(v));
   const numeric = (rows, j) => rows.length > 0 && rows.every(r => {
     const v = r[j];
-    return v == null || v === '' || typeof v === 'number' || /^[-+<>~≤≥]?\s*[$€£]?\s*[\d.,]+\s*%?$/.test(String(v).trim());
+    return v == null || v === '' || typeof v === 'number' || /^[-+<>~≤≥]?\s*(?:[$€£]\s*)?[\d.,]+\s*%?$/.test(String(v).trim());
   });
 
   function summaryBox(text) {
@@ -5272,12 +5491,13 @@ const Reports = (() => {
   // to " -", a slash to "-", the rest dropped), no leading or trailing dot or space, at most
   // about 120 characters cut at a word, and never a name Windows keeps for itself.
   function fileName(r) {
-    let n = plain(r.title).replace(/\s*:\s*/g, ' - ').replace(/[\/\\]+/g, '-').replace(/[*?"<>|\u0000-\u001f\u007f]+/g, ' ')
-      .replace(/\s+/g, ' ').trim().replace(/^[.\s-]+|[.\s]+$/g, '');
+    let n = around(plain(r.title), ':', ' - ').replace(/[\/\\]+/g, '-').replace(/[*?"<>|\u0000-\u001f\u007f]+/g, ' ')
+      .replace(/\s+/g, ' ').trim();
+    n = endTrim(startTrim(n, /[.\s-]/), /[.\s]/);
     if (n.length > 120) {
       n = n.slice(0, 120);
       const cut = n.lastIndexOf(' ');
-      n = (cut > 60 ? n.slice(0, cut) : n).replace(/[\s.,;:-]+$/, '');
+      n = endTrim(cut > 60 ? n.slice(0, cut) : n, /[\s.,;:-]/);
     }
     if (!n) n = 'Report';
     else if (/^(con|prn|aux|nul|com\d|lpt\d)(\.|$)/i.test(n)) n += ' report';

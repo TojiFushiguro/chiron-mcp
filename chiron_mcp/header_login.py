@@ -19,8 +19,17 @@ bogus header sent from the browser must not show up there. (The PCGC gateway, me
 X-Remote-User through: only Oblix-Uid may be trusted there.) A request with no header
 at all is left as it is, logged in or not: the gateway adds the header to every request
 it lets through, so such a request came from inside, where the deploy check and the test
-suites make their sessions without any header. The Ask server trusts only the Django
-session this creates, never the header itself.
+suites make their sessions without any header.
+
+A request that carries the header is that person from start to end. At the start, a session
+for someone else is switched. At the end, a login as someone else that a view made on the
+way (the password form, the Django admin's own login) is undone before the session is
+saved, and the password form is not even run: behind a gateway nobody has a password, and
+anyone who knows one (an account with a published demo password, a colleague's) must not
+come away holding that account's session. The Ask server, which is reached beside Chiron
+with the same cookie, holds to the same rule on its own (chiron_mcp.webapp, Handler._who): it
+acts for the Django session, and only when that session is the person the header names.
+The reading of the header that both share is in chiron_mcp.gateway.
 
 Settings (read from the environment by deploy/settings_custom.py):
 
@@ -53,31 +62,31 @@ import sys
 
 from urllib.parse import urlsplit
 
+from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.contrib import auth
+from django.contrib.auth import get_user_model
 from django.contrib.auth.backends import RemoteUserBackend
 from django.contrib.auth.middleware import RemoteUserMiddleware
 from django.http import HttpResponseRedirect
 from django.utils.http import url_has_allowed_host_and_scheme
+
+from chiron_mcp import gateway
 
 LEVELS = ("agg", "deid", "phi")
 # Where the project serves Django's own login and logout (django.contrib.auth.urls under
 # accounts/), as Django sees the path: the proxy has taken any prefix off by then.
 LOGIN_PATH = "/accounts/login"
 LOGOUT_PATH = "/accounts/logout"
+# The Django admin's own login form (admin.site.urls under admin/). It takes a password too.
+ADMIN_LOGIN_PATH = "/admin/login"
 
 
 def header_key(name: str | None) -> str | None:
     """The request.META key for a header name as written in an HTTP request: X-Remote-User
     is HTTP_X_REMOTE_USER, OBLIX_UID is HTTP_OBLIX_UID. REMOTE_USER and anything already
     spelled HTTP_... are taken as they are."""
-    name = (name or "").strip()
-    if not name:
-        return None
-    key = name.upper().replace("-", "_")
-    if key == "REMOTE_USER" or key.startswith("HTTP_"):
-        return key
-    return "HTTP_" + key
+    return gateway.meta_key(name)
 
 
 def setting(name: str, default: str = "") -> str:
@@ -132,13 +141,57 @@ class HeaderLoginMiddleware(RemoteUserMiddleware):
         return header_key(setting("CHIRON_SSO_USER_HEADER")) or "REMOTE_USER"
 
     def __call__(self, request):
-        # Django's own __call__ drops what process_request returns; the redirect away from
-        # the login page (below) is such a return. Under an async server it is left to
-        # Django's own path, where that one redirect does not happen and nothing else changes.
+        # Django's own __call__ drops what process_request returns (the redirects away from
+        # the login page, below, are such returns) and has nothing at the end of a request.
+        # Both ways of serving, one after the other and async, go through the same steps here.
         if self.is_async:
-            return super().__call__(request)
+            return self.__acall__(request)
         response = self.process_request(request)
-        return response if response is not None else self.get_response(request)
+        if response is None:
+            response = self.get_response(request)
+        self.keep(request)
+        return response
+
+    async def __acall__(self, request):
+        response = await sync_to_async(self.process_request, thread_sensitive=True)(request)
+        if response is None:
+            response = await self.get_response(request)
+        await sync_to_async(self.keep, thread_sensitive=True)(request)
+        return response
+
+    def person(self, request) -> str:
+        """The header's value on this request, trimmed; "" when it carries none."""
+        return (request.META.get(self.header) or "").strip() if setting("CHIRON_SSO_USER_HEADER") else ""
+
+    def keep(self, request) -> None:
+        """The end of a request that carries the header: its session is still the person the
+        header names, or nobody's. A view may have signed someone else in on the way (any
+        view that takes a password does); that login is undone here, before the session is
+        saved and its cookie sent, and the person is put back. Signing out is left alone:
+        a session that is nobody's stays nobody's until the next request."""
+        value = self.person(request)
+        session = getattr(request, "session", None)
+        if not value or session is None:
+            return
+        held = session.get(auth.SESSION_KEY)
+        if held is None:
+            return
+        # read as the sign-on backend reads it, whatever backend the session was made by
+        wanted = gateway.username(value, setting("CHIRON_SSO_STRIP_DOMAIN").lower() in gateway.YES)
+        try:
+            holder = get_user_model()._default_manager.filter(pk=held).first()
+        except (ValueError, TypeError):
+            holder = None
+        if holder is not None and holder.get_username() == wanted:
+            return
+        auth.logout(request)   # ends the session the view made, in the store too
+        user = auth.authenticate(request, remote_user=value)
+        if user:
+            request.user = user
+            auth.login(request, user)
+        print(f"sso: {wanted!r} ended a request signed in as "
+              f"{holder.get_username() if holder is not None else 'an unknown account'!r}; undone",
+              file=sys.stderr, flush=True)
 
     def process_request(self, request):
         if not setting("CHIRON_SSO_USER_HEADER"):
@@ -152,14 +205,22 @@ class HeaderLoginMiddleware(RemoteUserMiddleware):
             request.META.pop(key, None)
         path = _path(request)
         # Signing out, and the page that says so, are left alone: signing the person in
-        # again on those two requests would undo it before they had read the page.
-        if path == LOGOUT_PATH or signed_out_landing(request):
+        # again on those two requests would undo it before they had read the page. Only the
+        # page: a form sent to it is a sign-in like any other (below).
+        if path == LOGOUT_PATH or (signed_out_landing(request) and request.method in ("GET", "HEAD")):
             return None
         out = super().process_request(request)
         # The login page is no use to someone the gateway has signed in: it asks for a
-        # password they do not have. Send them on to where they were going.
-        if value and path == LOGIN_PATH and request.method in ("GET", "HEAD") and request.user.is_authenticated:
+        # password they do not have. Send them on to where they were going. That goes for
+        # the form as well as the page: a password sent with the header is not tried at all,
+        # so it signs nobody in and tells nobody whether it was right.
+        if value and path == LOGIN_PATH and request.user.is_authenticated:
             return HttpResponseRedirect(after_login(request))
+        # The Django admin has a password form of its own. Its page is left alone (it is
+        # where the admin sends someone who is not staff, and sending them on from it would
+        # go round in a circle); a form sent to it is not run, as above.
+        if value and path == ADMIN_LOGIN_PATH and request.method == "POST" and request.user.is_authenticated:
+            return HttpResponseRedirect(str(getattr(settings, "LOGIN_REDIRECT_URL", "") or "/"))
         return out
 
 
@@ -194,10 +255,7 @@ class HeaderLoginBackend(RemoteUserBackend):
         return super().authenticate(request, remote_user=remote_user)
 
     def clean_username(self, username):
-        username = (username or "").strip().lower()
-        if setting("CHIRON_SSO_STRIP_DOMAIN").lower() in ("1", "true", "yes") and "@" in username:
-            username = username.split("@", 1)[0]
-        return username
+        return gateway.username(username, setting("CHIRON_SSO_STRIP_DOMAIN").lower() in gateway.YES)
 
     def configure_user(self, request, user, created=True):
         changed = False

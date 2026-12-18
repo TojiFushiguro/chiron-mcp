@@ -18,7 +18,8 @@ back, for a site something else already guards, and admin's password is the demo
 		{% comment %}
 		Behind a sign-on gateway nobody has a password to type here. Someone the gateway has
 		signed in never sees this page (header_login sends them on); it shows after signing
-		out, and to a request from inside, which carries no sign-on header.
+		out, and to a request from inside, which carries no sign-on header. Only that request
+		from inside gets the password form: through the gateway it signs nobody in.
 		{% endcomment %}
 		{% if user.is_authenticated %}
 		<h2>You are signed in</h2>
@@ -35,6 +36,7 @@ back, for a site something else already guards, and admin's password is the demo
 		{% endif %}
 		<p><a class="btn btn-primary" href="{{ CHIRON_HOME_URL }}">Open Chiron</a></p>
 
+		{% if not CHIRON_SSO_PERSON %}
 		<details class="mt-5"{% if form.errors %} open{% endif %}>
 			<summary class="text-muted">Administrator and test accounts</summary>
 			{% if form.errors %}
@@ -54,6 +56,7 @@ back, for a site something else already guards, and admin's password is the demo
 				<button class="btn btn-secondary">Sign in</button>
 			</form>
 		</details>
+		{% endif %}
 		{% else %}
 		<h2>Login</h2>
 

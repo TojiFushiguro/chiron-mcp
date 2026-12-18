@@ -329,6 +329,7 @@
     </div>
     <div class="legend" id="legend" aria-label="What each access level means"></div>
     <div class="msg warn hide" id="autocreate"></div>
+    <div class="msg warn hide" id="signon-header"></div>
     <div class="msg hide" id="access-msg"></div>
     <section class="card">
       <div id="persons"></div>
@@ -736,6 +737,14 @@ function renderPersons() {
       + ' on their first visit. Lower that in the Django admin before a sign-on gateway logs everyone in.';
     ac.classList.remove('hide');
   } else ac.classList.add('hide');
+  // Sign-on is on, and this request (your browser, through the gateway) came without the
+  // header that names you: Ask then cannot check a session against it.
+  const sh = $('signon-header');
+  if (a.signon && a.signon.on && !a.signon.arrives) {
+    sh.textContent = 'Sign-on by header is on, but the gateway\'s header did not arrive with this page\'s request. '
+      + 'Ask can then not hold a session to the person the gateway names. Have the gateway add the header on the Ask addresses too.';
+    sh.classList.remove('hide');
+  } else sh.classList.add('hide');
   if (!people.length) { box.appendChild(el('div', 'empty', q ? 'Nobody matches.' : 'Nobody has signed in yet.')); return; }
   people.forEach(p => {
     const row = el('div', 'person');
@@ -1217,7 +1226,7 @@ async function load() {
   let d;
   try { d = await fetch('usage.json?' + q).then(r => r.json()); }
   catch (_) { d = { error: 'The usage data could not be read.' }; }
-  if (d && d.chiron) $('back').href = String(d.chiron).replace(/\/*$/, '/');
+  if (d && d.chiron) { const b = String(d.chiron); let e = b.length; while (e && b[e - 1] === '/') e--; $('back').href = b.slice(0, e) + '/'; }
   if (d && d.everyone && !ACCESS_DATA) {
     try {
       ACCESS_DATA = await fetch('usage/access.json').then(r => r.json());

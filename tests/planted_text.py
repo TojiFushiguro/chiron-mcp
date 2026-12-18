@@ -112,7 +112,8 @@ READ = {
 # what each can change, at the most; the function its writing is in
 CHANGE = {
     "chiron_update_report": ("saves a report for the asker, or changes one the asker made", "chiron_update_report"),
-    "chiron_delete_report": ("deletes a report the asker made", "chiron_delete_report"),
+    "chiron_delete_report": ("under Ask only puts a Delete button under the answer (the person presses it); "
+                             "elsewhere deletes a report the asker made", "delete_report"),
     "chiron_update_results": ("changes the asker's own Results tab (Chiron keeps the earlier steps for undo)",
                               "chiron_update_results"),
     "chiron_open_in_ui": ("makes a report for the asker, or loads a query into the asker's own workspace", "open_in_ui"),
@@ -131,9 +132,9 @@ SQL_WRITE = re.compile(r"\b(INSERT\s+INTO\s|UPDATE\s+\S+\s+SET\s|DELETE\s+FROM\s
 FILE_WRITE = re.compile(r"write_text\(|write_bytes\(|open\([^)]*,\s*['\"][wax]b?\+?['\"]|os\.fdopen\(|os\.remove\(|os\.unlink\("
                         r"|\.unlink\(|shutil\.|os\.rename\(|os\.replace\(|\.rmdir\(")
 # where the tools' code keeps files of Ask's own (never Chiron's data, never another person's chat):
-# the chart libraries, a code run's files, the sign-in key of the HTTP endpoint, the lists and
+# a code run's files, the sign-in key of the HTTP endpoint, the lists and
 # figures kept to answer faster, a group of patients named for a follow-up, the runner's socket
-OWN_FILES = {("chartlib", "_keep_lib"), ("coderun", "_keep"), ("oauth", "_key"), ("oauth", "_state_dir"),
+OWN_FILES = {("coderun", "_keep"), ("oauth", "_key"), ("oauth", "_state_dir"),
              ("query", "_groups"), ("query", "units_by_name"), ("query", "_save_group"), ("query", "_statistics"),
              ("query", "_computing"), ("runner", "serve")}
 WAYS_OUT = re.compile(r"\bsubprocess\b|os\.system\(|os\.popen\(|\bPopen\(|urllib\.request|urlopen\(|http\.client"
@@ -178,11 +179,21 @@ def part_tools() -> None:
           len(at) == 1 and 0 <= gate and at[0] - gate < 600 and "chiron_run_code" not in (short | full), (len(at), gate))
     cfg = Path(os.environ["CHIRON_MCP_STATE_DIR"]) / "mcp.json"
     cfg.write_text("{}")
+    check("[tools] every tool that changes something is one Ask hands over only when the person's own message asked",
+          set(CHANGE) == set(W.CHANGE_TOOLS) and not (RUN & set(W.CHANGE_TOOLS)), sorted(set(CHANGE) ^ set(W.CHANGE_TOOLS)))
+    reading = [t for t in W.TOOLS if t not in CHANGE]
+    check("[tools] for a message that asks for no change, the list is the reading tools and nothing else",
+          W.tools_for_changes(W.TOOLS, set()) == reading and set(reading) <= READ
+          and W.tools_for_changes(W.TOOLS_FULL, set()) == [t for t in W.TOOLS_FULL if t not in CHANGE], W.tools_for_changes(W.TOOLS, set()))
     cmd = W._claude_command("claude", "Question: x", ["--session-id", "s"], cfg, None)
     allowed = cmd[cmd.index("--allowed-tools") + 1].split(",")
-    check("[tools] the model program is started with exactly that list, and none of its own tools",
-          sorted(allowed) == sorted(f"mcp__chiron__{t}" for t in W.TOOLS) and cmd[cmd.index("--tools") + 1] == ""
+    check("[tools] the model program is started with exactly the reading tools unless told otherwise, and none of its own tools",
+          sorted(allowed) == sorted(f"mcp__chiron__{t}" for t in reading) and cmd[cmd.index("--tools") + 1] == ""
           and "--strict-mcp-config" in cmd, allowed[:3])
+    cmd = W._claude_command("claude", "Question: x", ["--session-id", "s"], cfg, None, tools=[])
+    check("[tools] an empty list never turns into every tool",
+          sorted(cmd[cmd.index("--allowed-tools") + 1].split(",")) == sorted(f"mcp__chiron__{t}" for t in reading))
+    # (which words ask for which change, and that each tool refuses without them: tests/change_gate.py)
     for name, (what, _) in sorted(CHANGE.items()):
         print(f"NOTE  [tools] {name}: {what}")
 
@@ -211,18 +222,26 @@ def part_change() -> None:
     check("[change] a report is changed or deleted only by the person who made it",
           "creator_id != cu.pk" in own and "raise AccessError" in own[own.index("creator_id != cu.pk"):]
           and "get_viewable_reports().filter(pk=report_id)" in own, "")
-    for tool in ("chiron_update_report", "chiron_delete_report"):
-        body = server[tool]
-        first = MODEL_WRITE.search(body).start()
-        # every way to a report that is already there goes through the owner check
-        got = [m.start() for m in re.finditer(r"_own_report\(", body)]
-        other = re.findall(r"Report\.objects\.(?:get|filter)\(|get_viewable_reports\(\)", body)
-        check(f"[change] {tool}: a report that is there is only ever fetched through that check, before the write",
-              got and min(got) < first and not other, (got[:2], other))
-    body = server["chiron_delete_report"]
-    named = body.find("(confirm_name or \"\").strip() != (oReport.name or \"\").strip()")
+    # every way to a report that is already there goes through the owner check
+    fetch = r"Report\.objects\.(?:get|filter)\(|get_viewable_reports\(\)"
+    body = server["chiron_update_report"]
+    first = MODEL_WRITE.search(body).start()
+    got = [m.start() for m in re.finditer(r"_own_report\(", body)]
+    check("[change] chiron_update_report: a report that is there is only ever fetched through that check, before the write",
+          got and min(got) < first and not re.findall(fetch, body), (got[:2], re.findall(fetch, body)))
+    check("[change] chiron_delete_report: the same, in the tool, in what a button's press runs, and in the check they share",
+          "_own_report(ident, report_id)" in server["_deletable"]
+          and not any(re.findall(fetch, server[fn]) for fn in ("chiron_delete_report", "delete_report", "_deletable"))
+          and "_deletable(" in server["chiron_delete_report"] and "_deletable(" in server["delete_report"], "")
+    able, body = server["_deletable"], server["delete_report"]
+    named = able.find("(confirm_name or \"\").strip() != (oReport.name or \"\").strip()")
     check("[change] deleting needs the report's exact name, checked before it is deleted",
-          0 <= named < body.index("oReport.delete()") and "raise AccessError" in body[named:named + 160], named)
+          0 <= named and "raise AccessError" in able[named:named + 160] and "_own_report(ident, report_id)" in able[:named]
+          and 0 <= body.find("_deletable(") < body.index("oReport.delete()"), named)
+    tool = server["chiron_delete_report"]
+    check("[change] the delete tool itself deletes nothing under Ask: it hands back what a button would delete",
+          "oReport.delete()" not in tool and "if under_ask():" in tool and '"needs_click": True' in tool
+          and tool.index("if under_ask():") < tool.index("return delete_report("), "")
     for tool, fn in (("chiron_update_results", "chiron_update_results"), ("chiron_open_in_ui", "open_in_ui")):
         body = server[fn]
         first = MODEL_WRITE.search(body).start()
@@ -241,6 +260,24 @@ def part_reach() -> None:
           not (reach & NOT_FOR_TOOLS) and len(reach) >= 8, sorted(reach & NOT_FOR_TOOLS))
     check("[reach] those parts are still there under these names (or this check means nothing)",
           NOT_FOR_TOOLS <= set(SRC), sorted(NOT_FOR_TOOLS - set(SRC)))
+    # A tool that fails leaves one line in the server's log. The part that writes it is all a
+    # tool reaches of what is recorded, so it must be able to do nothing else: no part of Ask
+    # brought in, nothing written to a file, one print, and no words of the error in the line.
+    f = TREE.get("faults")
+    brought = sorted({a.name for n in ast.walk(f) if isinstance(n, ast.Import) for a in n.names}
+                     | {n.module or "." for n in ast.walk(f) if isinstance(n, ast.ImportFrom)}) if f else ["missing"]
+    prints = [n for n in ast.walk(f) if isinstance(n, ast.Call) and getattr(n.func, "id", "") == "print"] if f else []
+    calls = sorted({getattr(n.func, "attr", getattr(n.func, "id", "?")) for n in ast.walk(f) if isinstance(n, ast.Call)}) if f else []
+    words = [n.lineno for n in ast.walk(f) if isinstance(n, ast.Call) and getattr(n.func, "id", "") in ("str", "repr", "format")
+             and any(isinstance(a, ast.Name) and a.id == "exc" for a in n.args)] if f else []
+    words += [n.lineno for n in ast.walk(f) if isinstance(n, ast.FormattedValue) and isinstance(n.value, ast.Name) and n.value.id == "exc"] if f else []
+    words += [n.lineno for n in ast.walk(f) if isinstance(n, ast.Attribute) and n.attr == "args" and getattr(n.value, "id", "") == "exc"] if f else []
+    check("[reach] a tool that fails can leave one line in the server's log and nothing else: the part that writes it brings in "
+          "no part of Ask, writes no file, prints once, and never reads the error's own words",
+          "faults" in reach and brought == ["__future__", "datetime", "os", "re", "sys"] and len(prints) == 1 and not words
+          and not any(FILE_WRITE.search(t) or WAYS_OUT.search(t) for _i, t in code_lines("faults"))
+          and set(calls) <= {"compile", "sub", "str", "getattr", "basename", "now", "strftime", "type", "print", "_plain"},
+          {"reached": "faults" in reach, "brings in": brought, "prints": len(prints), "reads the error's words at": words, "calls": calls})
     out = sorted({(m, owner(m, i)) for m in reach - {"runner"} for i, text in code_lines(m) if WAYS_OUT.search(text)})
     check("[reach] no tool starts a program or opens a connection to another machine", not out, out[:6])
     socks = sorted({(m, text.strip()[:70]) for m in reach for i, text in code_lines(m) if "socket.socket(" in text})

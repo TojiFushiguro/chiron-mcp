@@ -10,14 +10,19 @@ Every line has the same shape, so a line is one grep away from its neighbours:
     2026-11-03T15:40:13.021Z ask chiron answer=2f1a... thread=6c3e... user=demouser dataset=synthea-10k tool=query status=ok count=179 rows=0 ms=410
     2026-11-03T15:40:20.114Z ask answer answer=2f1a... thread=6c3e... user=demouser dataset=synthea-10k turn=1 status=ok model=us.anthropic.claude-haiku-5-5 model_calls=3 chiron_calls=2 chiron_errors=0 in=12600 cache_read=11700 out=240 cost_usd=0.004210 ms=7770
 
-The kinds are `request`, `model`, `chiron`, `retry`, `reroute`, `restart` and `answer`.
+The kinds are `request`, `model`, `chiron`, `retry`, `reroute`, `restart` and `answer`,
+`change` when a person's click changes something in Chiron (a report deleted), and `fault`
+when a part of Ask fails in a way it did not expect (see fault).
 No question text, tool arguments, filter values or results are written: a filter value
 can be a patient's name, and the server log is read by people the trace is not shown
-to. Error lines carry a status, not the message; the trace has the message.
+to. Error lines carry a status, not the message; the trace has the message. A value is
+never longer than VALUE_MAX characters, whatever it is (tests/log_scan.py plants a marker
+in everything a person, the data or the model can put in, and reads the log for them).
 
 `CHIRON_MCP_CALL_LOG` chooses where the lines go: unset or `stderr` (the default) is the
-server's own log, which Docker collects; a path appends to that file; `0` or `off`
-writes nothing. The lines come from the trace, so `CHIRON_MCP_TRACE=0` silences them too.
+server's own log, which Docker collects; a path appends to that file, which is made for
+the server's user alone; `0` or `off` writes nothing. The lines come from the trace, so
+`CHIRON_MCP_TRACE=0` silences them too. A `fault` line always goes to the server's own log.
 
 Standard library only.
 """
@@ -32,12 +37,15 @@ import re
 import sys
 import threading
 
+from chiron_mcp import faults
+
 LOGGER = logging.getLogger("chiron_mcp.calls")
 LOGGER.propagate = False
 
 _SETUP = threading.Lock()
 _ready = False
 _PLAIN = re.compile(r"^[A-Za-z0-9_.:/@+\-]+$")
+VALUE_MAX = 160
 
 
 def setting() -> str:
@@ -66,9 +74,13 @@ def _setup() -> None:
             handler: logging.Handler = logging.StreamHandler(sys.stderr)
         else:
             try:
+                # the lines name people and their conversations: for the server's user alone
+                os.close(os.open(where, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600))
+                if os.stat(where).st_mode & 0o077:
+                    os.chmod(where, 0o600)
                 handler = logging.FileHandler(where, encoding="utf-8")
             except OSError as exc:
-                print(f"chiron_mcp: cannot open the call log {where!r} ({exc}); writing to stderr",
+                print(f"chiron_mcp: cannot open the call log {where!r} ({type(exc).__name__}); writing to stderr",
                       file=sys.stderr)
                 handler = logging.StreamHandler(sys.stderr)
         handler.setFormatter(logging.Formatter("%(message)s"))
@@ -104,6 +116,8 @@ def _value(v) -> str | None:
         if not v:
             return None
     s = str(v)
+    if len(s) > VALUE_MAX:
+        s = s[:VALUE_MAX] + "..."
     return s if _PLAIN.match(s) else json.dumps(s)
 
 
@@ -132,6 +146,14 @@ def write(kind: str, **fields) -> str | None:
         return text
     except Exception:  # noqa: BLE001
         return None
+
+
+def fault(where: str, exc: BaseException) -> str | None:
+    """One line in the server's own log for an error a part of Ask did not expect: which part,
+    what kind of error and where in Ask's code it was raised, never the error's own words
+    (faults.py, which is all the tool server can reach of this). Always written to the
+    server's log, wherever the call lines go. Never raises."""
+    return faults.fault(where, exc)
 
 
 def ms(t0, t1) -> int | None:

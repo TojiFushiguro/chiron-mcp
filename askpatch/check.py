@@ -64,10 +64,15 @@ def arg(name, default=None):
     return default
 
 
-def get(url, headers=None, timeout=30):
+def get(url, headers=None, timeout=30, data=None):
     """(status, body, seconds between the first and the last byte); status 0 with the
-    reason as the body when nothing answered."""
-    req = urllib.request.Request(url, headers=dict(headers or {}))
+    reason as the body when nothing answered. With `data`, a JSON POST (how a question is
+    sent: in the body, so it is in no address and no web server's log)."""
+    headers = dict(headers or {})
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, headers=headers, method="POST" if data is not None else "GET",
+                                 data=json.dumps(data).encode() if data is not None else None)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             # Line by line: a read of a fixed size would wait for that many bytes, and a
@@ -231,9 +236,8 @@ def main():
     count = int(out) if out.isdigit() else None
     check(f"Chiron counts {dataset}", count is not None, f"{count} subjects" if count else last_line(err))
 
-    q = urllib.parse.quote("How many patients are in this dataset?")
-    status, body, spread = get(f"{ask}/ask?q={q}&dataset={urllib.parse.quote(dataset)}",
-                               cookie, timeout=300)
+    status, body, spread = get(f"{ask}/ask", cookie, timeout=300,
+                               data={"q": "How many patients are in this dataset?", "dataset": dataset})
     events = dict(re.findall(r"event: (\w+)\ndata: (.*)", body))
     answer = json.loads(events["answer"]) if "answer" in events else ""
     error = json.loads(events["error"]) if "error" in events else ""

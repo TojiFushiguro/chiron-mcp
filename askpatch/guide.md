@@ -156,7 +156,9 @@ flowchart LR
   your own computer). Behind a proxy? See [Behind a proxy](#behind-a-proxy).
 - **Chiron's normal login.** Ask sees who is signed in through Chiron's own login. Single
   sign-on in front of Chiron is fine, as long as people end up logged in to Chiron. A
-  gateway that signs people in with a header works too.
+  gateway that signs people in with a header works too; name that header in `.env`
+  (`CHIRON_SSO_USER_HEADER`, see `env.example`) and Ask takes a session only for the
+  person the gateway names.
 
 It works on a Mac, on a Windows PC (see [On Windows](#on-windows)) and on a server.
 

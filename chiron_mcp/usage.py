@@ -33,6 +33,9 @@ import time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+from chiron_mcp import calllog
+from chiron_mcp import cells
+
 COLUMNS = (
     "id", "thread", "user", "dataset", "access_level", "started", "ended", "turn",
     "followup", "status", "model", "model_calls", "chiron_calls", "chiron_errors",
@@ -202,7 +205,7 @@ def record(fields: dict, *, started: float | None = None, ended: float | None = 
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
-        print(f"usage ledger: {exc}", file=sys.stderr)
+        calllog.fault("usage", exc)
         return False
 
 
@@ -219,7 +222,7 @@ def prune() -> int:
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
-        print(f"usage ledger: {exc}", file=sys.stderr)
+        calllog.fault("usage", exc)
         return 0
 
 
@@ -236,7 +239,7 @@ def audit(actor: str, username: str, dataset: str | None, change: str) -> None:
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
-        print(f"usage ledger: {exc}", file=sys.stderr)
+        calllog.fault("usage", exc)
 
 
 def group_event(thread: str, dataset: str | None, actor: str, action: str,
@@ -255,7 +258,7 @@ def group_event(thread: str, dataset: str | None, actor: str, action: str,
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
-        print(f"usage ledger: {exc}", file=sys.stderr)
+        calllog.fault("usage", exc)
 
 
 def group_events(thread: str | None = None, limit: int = 200) -> list[dict]:
@@ -273,7 +276,7 @@ def group_events(thread: str | None = None, limit: int = 200) -> list[dict]:
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
-        print(f"usage ledger: {exc}", file=sys.stderr)
+        calllog.fault("usage", exc)
         return []
 
 
@@ -291,7 +294,7 @@ def group_totals() -> dict:
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
-        print(f"usage ledger: {exc}", file=sys.stderr)
+        calllog.fault("usage", exc)
         return {}
 
 
@@ -310,7 +313,7 @@ def changes(limit: int = 50, username: str | None = None) -> list[dict]:
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
-        print(f"usage ledger: {exc}", file=sys.stderr)
+        calllog.fault("usage", exc)
         return []
 
 
@@ -329,7 +332,7 @@ def delete_users(users: list[str]) -> int:
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
-        print(f"usage ledger: {exc}", file=sys.stderr)
+        calllog.fault("usage", exc)
         return 0
 
 
@@ -399,7 +402,7 @@ def flag(*, user: str, dataset: str | None, thread: str | None, trace: str | Non
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
-        print(f"usage ledger: {exc}", file=sys.stderr)
+        calllog.fault("usage", exc)
         return None
 
 
@@ -423,7 +426,7 @@ def flags(limit: int = 200, status: str | None = None, user: str | None = None) 
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
-        print(f"usage ledger: {exc}", file=sys.stderr)
+        calllog.fault("usage", exc)
         return []
 
 
@@ -442,7 +445,7 @@ def set_flag(flag_id: int, status: str, actor: str) -> bool:
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
-        print(f"usage ledger: {exc}", file=sys.stderr)
+        calllog.fault("usage", exc)
         return False
 
 
@@ -503,7 +506,8 @@ def summary(*, since: str | None = None, until: str | None = None, user: str | N
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
-        out["error"] = str(exc)
+        calllog.fault("usage_report", exc)
+        out["error"] = "The usage figures could not be read just now."
     return out
 
 
@@ -530,14 +534,16 @@ def csv_text(**scope) -> str:
     w = csv.writer(buf)
     w.writerow(COLUMNS)
     for r in rows(**scope):
-        w.writerow([r.get(c) for c in COLUMNS])
+        # opened in a spreadsheet: a name or a dataset that starts like a formula is marked as text
+        w.writerow([cells.safe_cell(r.get(c)) for c in COLUMNS])
     return buf.getvalue()
 
 
 # --- from the call log ---------------------------------------------------------------
 
 _LINE = re.compile(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z) ask (request|answer) (.*)$")
-_FIELD = re.compile(r'(\w+)=("(?:[^"\\]|\\.)*"|\S+)')
+# a field's name starts where its word starts, so a long word is read once (tests/slow_patterns.py)
+_FIELD = re.compile(r'(?<!\w)(\w+)=("(?:[^"\\]|\\.)*"|\S+)')
 
 
 def parse_line(ln: str) -> tuple[float, str, dict] | None:
@@ -603,7 +609,7 @@ def average_cost(dataset: str | None = None, days: int = 30) -> float | None:
         finally:
             con.close()
     except Exception as exc:  # noqa: BLE001
-        print(f"usage ledger: {exc}", file=sys.stderr)
+        calllog.fault("usage", exc)
     return None
 
 

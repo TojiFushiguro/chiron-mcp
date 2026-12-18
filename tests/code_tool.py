@@ -246,6 +246,81 @@ open("ok.csv", "w").write("a,b\n1,2\n")
     check("no box is left behind", not left, (left, f"waited {time.time() - t0:.0f} s"))
 
 
+def part1_words() -> None:
+    """What the runner says when Docker itself fails: the kind of trouble, never Docker's or
+    Python's own words (they name folders, images and ids of the server). Needs no Docker:
+    each runner here is given a stand-in for it."""
+    print("\n# Part 1, in words: what the runner says when Docker fails")
+    from chiron_mcp import runner as R
+
+    kinds = {
+        "docker: Error response from daemon: unknown or invalid runtime name: runsc.": "runtime",
+        "Unable to find image 'ask-sandbox-python:1' locally\ndocker: Error response from daemon: pull access denied": "image",
+        "docker: Cannot connect to the Docker daemon at unix:///var/run/docker.sock. Is the docker daemon running?": "reached",
+        "write /var/lib/docker/overlay2/3f9a/merged/x: no space left on device": "disk",
+        "tar: /work/run/Jane_Doe_1961.csv: Cannot open: Permission denied": "Docker reported a problem",
+    }
+    said = {text: R.docker_trouble(text) for text in kinds}
+    check("each kind of Docker trouble is named in the runner's own words",
+          all(word in said[text] for text, word in kinds.items()) and R.docker_trouble("") == "" and R.docker_trouble("  \n") == "", said)
+    check("and never in Docker's: no folder, image, socket or file name of the server's comes through",
+          not any(w in " ".join(said.values()) for w in ("/var", "overlay2", "docker.sock", "ask-sandbox", "Jane_Doe", "runsc", "3f9a")),
+          list(said.values()))
+
+    tmp = Path(tempfile.mkdtemp(prefix="code-tool-words-"))
+    fake = tmp / "docker"
+    # a stand-in for Docker that fails as Docker does, naming a folder of the server's and a file the code chose
+    fake.write_text("#!/bin/sh\ncase \"$1\" in run) cat >/dev/null; "
+                    "echo 'docker: Error response from daemon: OCI runtime create failed: /var/lib/docker/overlay2/3f9a77/merged "
+                    "(Jane_Doe_1961.csv): no such file or directory' >&2; exit 125;; *) exit 0;; esac\n")
+    fake.chmod(0o755)
+    for label, docker, want in (("a Docker that fails to start a box", str(fake), "problem"),
+                                ("no Docker at all", str(tmp / "no-such-program"), "error")):
+        sock = Path.home() / ".chiron-mcp" / "runner" / f"w{os.getpid()}{want[0]}.sock"
+        log = tmp / f"runner-{want}.log"
+        with open(log, "w") as fh:
+            proc = subprocess.Popen([sys.executable, "-m", "chiron_mcp.runner", "--socket", str(sock)], cwd=str(ROOT),
+                                    env=dict(os.environ, CHIRON_RUNNER_DOCKER=docker, CHIRON_RUNNER_SECONDS="3", CHIRON_RUNNER_SWEEP="0"),
+                                    stdout=fh, stderr=fh)
+            try:
+                for _ in range(100):
+                    if sock.exists():
+                        break
+                    time.sleep(0.1)
+                s2 = socket.socket(socket.AF_UNIX)
+                s2.settimeout(60)
+                s2.connect(str(sock))
+                s2.sendall(json.dumps({"language": "python", "code": "print(1)", "who": "test", "input_bytes": 0}).encode() + b"\n")
+                buf = b""
+                while not buf.endswith(b"\n"):
+                    c = s2.recv(1 << 20)
+                    if not c:
+                        break
+                    buf += c
+                s2.close()
+                r = json.loads(buf or b"{}")
+            finally:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                sock.unlink(missing_ok=True)
+        text = json.dumps(r)
+        logged = log.read_text()
+        leaks = [w for w in ("/var/lib", "overlay2", "3f9a77", "Jane_Doe", "no-such-program", str(tmp), "Errno", "OCI runtime")
+                 if w in text]
+        check(f"{label}: the run fails with the kind of trouble, in the runner's own words",
+              r.get("ok") is False and bool(r.get(want)) and not leaks, (r.get("problem"), r.get("error"), leaks))
+        check(f"{label}: the runner's log has no word of Docker's or of the error either",
+              not any(w in logged for w in ("/var/lib", "overlay2", "3f9a77", "Jane_Doe", "Errno", "OCI runtime", "Traceback")),
+              logged[-300:])
+        if want == "error":
+            check(f"{label}: the log says what kind of error it was and where in the runner (one fault line)",
+                  len(re.findall(r" ask fault where=runner error=FileNotFoundError at=runner\.py:\d+:\w+", logged)) == 1, logged[-300:])
+    shutil.rmtree(tmp, ignore_errors=True)
+
+
 # --- part 2: the tool, on the dev stack -------------------------------------------------------
 def code_env() -> Path:
     """The tool switched on, pointed at this test's runner, its files in a throwaway folder."""
@@ -330,7 +405,9 @@ print('ids', p['patient'].min(), p['patient'].max(), p['patient'].nunique(), len
 import pandas as pd, matplotlib.pyplot as plt
 pd.DataFrame({'a': range(2000)}).to_csv('many.csv', index=False)
 open('notes.txt', 'w').write('\\n'.join(str(i) for i in range(900)))
-open('chart.html', 'w').write('<html><body><script>document.body.textContent = 1 + 1</script></body></html>')
+open('own.html', 'w').write('<html><body><script>document.body.textContent = 1 + 1</script></body></html>')
+import plotly.express as px
+px.bar(x=['a', 'b'], y=[1, 2], title='A <a href="https://elsewhere.example/">chart</a>').write_html('chart.html', include_plotlyjs=False)
 plt.plot([1, 2]); plt.savefig('chart.png')
 """)
     kept = {f["name"]: f for f in r.get("files") or []}
@@ -341,8 +418,17 @@ plt.plot([1, 2]); plt.savefig('chart.png')
           (len(lines), many.get("cut")))
     notes = kept.get("notes.txt", {})
     check("a text file keeps 500 lines", notes.get("cut") and len((path / notes["stored"]).read_text().splitlines()) == 500, notes.get("cut"))
-    check("an interactive chart and a picture are kept", kept.get("chart.html", {}).get("kind") == "page"
+    chart = kept.get("chart.html", {})
+    check("an interactive chart is kept as its figure, and a picture as a picture", chart.get("kind") == "chart"
+          and str(chart.get("stored", "")).endswith(".fig") and chart.get("traces") == 1
           and kept.get("chart.png", {}).get("kind") == "image", sorted(kept))
+    fig = (path / chart["stored"]).read_bytes() if chart.get("stored") else b""
+    check("the kept figure is data: no script, and a link in its title is gone",
+          fig.startswith(b"{") and b"<script" not in fig and b"elsewhere.example" not in fig and b'"A chart"' in fig, fig[:80])
+    check("a page of the code's own is not kept, and the model is told why",
+          "own.html" not in kept and any(n.startswith("own.html: ") and "plotly" in n for n in r.get("not_kept") or []), r.get("not_kept"))
+    check("nothing a run wrote as a page is on disk", not [f.name for f in path.iterdir() if f.name.lower().endswith(".html")],
+          sorted(f.name for f in path.iterdir()))
     check("files are kept only for the person (0600)", all(oct((path / f["stored"]).stat().st_mode)[-3:] == "600" for f in kept.values()))
 
     # the switches
@@ -453,29 +539,17 @@ def part4() -> None:
     check("an unknown answer gives nothing", W._code_answer("d" * 32, "demouser") is None)
     check("a file name must be a run's own", not W.coderun.STORED.match("../threads.json")
           and not W.coderun.STORED.match("r1-../x") and W.coderun.STORED.match("r1-chart.png"))
-    check("an interactive chart runs sandboxed with no network",
-          "sandbox allow-scripts" in W.CODE_PAGE_POLICY and "connect-src 'none'" in W.CODE_PAGE_POLICY
-          and "allow-same-origin" not in W.CODE_PAGE_POLICY)
-    check("nor may it download, open windows or move the page",
-          not any(x in W.CODE_PAGE_POLICY for x in ("allow-downloads", "allow-popups", "allow-top-navigation", "allow-forms")))
-    page = b"<html><body><div class='js-plotly-plot'></div></body></html>"
-    helped = W.with_picture_helper(page)
-    check("a chart gets the picture helper before its </body>", helped.endswith(b"</body></html>") and b"ask-picture" in helped)
-    check("a chart without </body> gets it at the end", W.with_picture_helper(b"<div>x</div>").endswith(b"</script>"))
-    pg = (W.WEBUI / "index.html").read_text()
-    check("the page takes a chart's picture only right after a click in that chart, and only a PNG",
-          "f.contentWindow === e.source" in pg and "document.activeElement !== frame" in pg
-          and "data:image\\/png;base64" in pg and "0x89" in pg)
-    check("the toolbar's camera is taken over, the Plotly logo hidden",
-          b"download plot" in W.PICTURE_HELPER and b"modebar-btn--logo" in W.PICTURE_HELPER)
-    check("the page keeps chart frames on Ask's own address (frame-src 'self')",
-          "            \"frame-src 'self'\",\n" in (ROOT / "chiron_mcp" / "webapp.py").read_text())
+    check("a chart's kept name is a run's own too, and no file a run names can take its place",
+          W.coderun.STORED.match("r1-chart.fig") and ".fig" not in W.CODE_FILE_TYPES and ".html" not in W.CODE_FILE_TYPES
+          and W.CODE_CHART_KINDS == (".fig", ".html"))
+    # (how a chart is read, cleaned, kept and served, and what the page does with it: tests/figures.py)
     shutil.rmtree(state, ignore_errors=True)
 
 
 try:
     if "1" in PARTS:
         part1()
+        part1_words()
     if "2" in PARTS and os.environ.get("CHIRON_MCP_WAREHOUSE_URL"):
         part2()
     if "3" in PARTS and LAB:

@@ -59,17 +59,56 @@ def _without_joiner(value):
     return value
 
 
+def _argument_error(name: str, exc) -> str:
+    """What the model is told when its arguments do not fit a tool: which argument, what was
+    expected, and what kind of thing it gave. Never the value itself. The tool library's own
+    wording quotes the value, the model program keeps a tool's error in a file of its own
+    (its notes about the tool server), and a value can be a patient's name."""
+    tool = mcp._tool_manager.get_tool(name)
+    known = set(((getattr(tool, "parameters", None) or {}).get("properties") or {}))
+    parts = []
+    for err in exc.errors(include_url=False, include_context=False)[:12]:
+        loc = list(err.get("loc") or ())
+        where = str(loc[0]) if loc and str(loc[0]) in known else "an argument this tool does not have"
+        where += "".join(f"[{p}]" for p in loc[1:] if isinstance(p, int))
+        kind = str(err.get("type") or "")
+        given = "" if kind == "missing" or "input" not in err else f" (a {type(err['input']).__name__} was given)"
+        said = {"missing": "is required", "extra_forbidden": "is not one of its arguments",
+                "unexpected_keyword_argument": "is not one of its arguments"}.get(kind) or str(err.get("msg") or "does not fit")
+        parts.append(f"{where}: {said}{given}")
+    return f"Error executing tool {name}: the arguments do not fit. " + "; ".join(parts or ["see the tool's description"])
+
+
 def _clean_tool_arguments() -> None:
-    """Every tool call's arguments pass _without_joiner first. Done where the library hands
-    a call to its tool (its manager), so no tool, present or future, is left out;
-    tests/cli_walls.py calls one through the real transport to prove it still holds."""
+    """Every tool call's arguments pass _without_joiner first, and a call that fails before
+    or outside its tool says so without the values it was given (_argument_error) and
+    without the error's own words (a fault line instead: faults.fault). Done where the
+    library hands a call to its tool (its manager), so no tool, present or future, is left
+    out; tests/cli_walls.py calls one through the real transport to prove it still holds."""
+    from mcp.server.mcpserver.exceptions import ToolError, UnexpectedToolError
+    from pydantic import ValidationError
+
+    from chiron_mcp import faults
+
     manager = mcp._tool_manager
     if getattr(manager, "_chiron_clean", False):
         return
     inner = manager.call_tool
 
     async def call_tool(name, arguments, *args, **kwargs):
-        return await inner(name, _without_joiner(arguments), *args, **kwargs)
+        try:
+            return await inner(name, _without_joiner(arguments), *args, **kwargs)
+        except UnexpectedToolError as exc:
+            # a tool failed in a way it did not expect: the library would print the whole
+            # error (with what it was working on) to this server's error output
+            cause = exc.__cause__ or exc
+            faults.fault("tool", cause)
+            raise ToolError(f"Error executing tool {name}: it failed in a way it did not expect "
+                            f"({type(cause).__name__}). Try once more, or another way.") from None
+        except ToolError as exc:
+            if isinstance(exc.__cause__, ValidationError):
+                raise ToolError(_argument_error(name, exc.__cause__)) from None
+            raise
 
     manager.call_tool = call_tool
     manager._chiron_clean = True
@@ -1195,10 +1234,14 @@ def chiron_run_code(
     code: the whole program. The data is in the folder in/ (the CSV files of `tables`, and
         in/tables.json describing them). Save charts and files in the current folder. Every
         chart interactive, one HTML file each: Python fig.write_html("name.html",
-        include_plotlyjs=True) with plotly; R htmlwidgets::saveWidget(p, "name.html",
-        selfcontained = TRUE) with plot_ly or ggplotly. No fixed width: the page fits it. A PNG
-        only when a static picture is asked for; CSV for a table. Print the figures the answer needs. There is no network,
-        so nothing can be downloaded or installed. Limits: 60 seconds, 768 MB, 1 CPU.
+        include_plotlyjs=False) with plotly; R htmlwidgets::saveWidget(p, "name.html",
+        selfcontained = TRUE) with plot_ly or ggplotly. The page draws the chart itself from
+        the plotly figure in that file (its traces and layout), so only the figure counts: a
+        page or script of your own is not shown, and links, pictures from web addresses and
+        maps are left out (show places as bars). No fixed width: the page fits it. A PNG only
+        when a static picture is asked for; CSV for a table. Print the figures the answer
+        needs. There is no network, so nothing can be downloaded or installed. Limits: 60
+        seconds, 768 MB, 1 CPU.
     tables: the data to load, each a CSV file in in/ named after its "of" exactly as you
         write it ("condition" is in/condition.csv, "patients" in/patients.csv, {"lab": "HbA1c"}
         in/lab.csv) or after its "name", each with a 'patient' column, a number of this run
@@ -2030,6 +2073,42 @@ def _run_saved_report(dataset_id: str, report_id: int, page: int, records_per_pa
 # --- hand-off to the Chiron UI -----------------------------------------------
 
 
+# What one answer under Ask may change in Chiron. Ask sets CHIRON_MCP_MAY_CHANGE for every
+# answer it starts: the kinds of change the person's own message asked for
+# (webapp.asked_changes), which for most questions is none. A model reads far more than that
+# message (the data, the names of saved reports, what other people wrote in a group chat),
+# and any of it can be written to look like an instruction to save or delete something. So
+# what the model is able to change is settled from the person's words alone, before it has
+# read anything else, and deleting is never done here at all: the model proposes it and the
+# person presses a button (webapp: /report/delete). Unset (this server used straight from an
+# MCP client, which shows each call for approval), CHIRON_MCP_ALLOW_SAVE alone governs.
+CHANGES = {
+    "results": ("change the Results tab or the query builder", "Put these patients in my Results tab"),
+    "save": ("save a new report", "Save this as a report called ..."),
+    "report": ("change a saved report", "In my report ..., add the column ..."),
+    "public": ("make a report public or private", "Make my report ... public"),
+    "delete": ("delete a report", "Delete my report ..."),
+}
+
+
+def under_ask() -> bool:
+    return os.environ.get("CHIRON_MCP_MAY_CHANGE") is not None
+
+
+def may_change(kind: str) -> None:
+    """Raise unless this answer may make that kind of change (see CHANGES)."""
+    allowed = os.environ.get("CHIRON_MCP_MAY_CHANGE")
+    if allowed is None:
+        return
+    if kind not in {k.strip() for k in allowed.split(",")}:
+        what, how = CHANGES[kind]
+        raise AccessError(
+            f"Not done, and nothing was changed: the person's message did not ask to {what}. Ask makes "
+            "a change only when their own message asks for it. Say so in one sentence and how to ask "
+            f"(for example: \"{how}\"). Do not try another way."
+        )
+
+
 def _own_report(ident, report_id: int):
     """The report, if it exists on this dataset and the caller created it.
 
@@ -2086,6 +2165,11 @@ def chiron_update_report(
     try:
         if not CONFIG.allow_save:
             raise AccessError("Writing to Chiron is disabled (CHIRON_MCP_ALLOW_SAVE).")
+        if public is not None:
+            may_change("public")
+        if public is None or any(x is not None for x in (name, description, cohort_def, columns, add_columns,
+                                                         remove_columns, set_aggregation, order, sort)):
+            may_change("report")
         ident = identity.resolve(dataset_id)
         identity.require_workspace(ident)
         identity.require_subject_level(ident)
@@ -2156,18 +2240,52 @@ def chiron_delete_report(dataset_id: str, report_id: int, confirm_name: str) -> 
     `confirm_name` must equal the report's current name exactly; it guards against
     deleting the wrong report from a mistyped id. Only the creator can delete a report.
     Requires CHIRON_MCP_ALLOW_SAVE=1.
+
+    In Ask this does not delete: it puts a Delete button under the answer, and the report
+    is deleted when the person presses it. Say that in one sentence.
     """
     try:
         if not CONFIG.allow_save:
             raise AccessError("Writing to Chiron is disabled (CHIRON_MCP_ALLOW_SAVE).")
-        ident = identity.resolve(dataset_id)
-        identity.require_workspace(ident)
-        oReport = _own_report(ident, report_id)
-        if (confirm_name or "").strip() != (oReport.name or "").strip():
-            raise AccessError(
-                f"confirm_name {confirm_name!r} does not match report {report_id}'s name "
-                f"{oReport.name!r}. Nothing was deleted."
-            )
+        may_change("delete")
+        if under_ask():
+            oReport = _deletable(dataset_id, report_id, confirm_name)
+            return {
+                "deleted": False, "needs_click": True, "report_id": oReport.pk, "name": oReport.name,
+                "dataset_id": dataset_id,
+                "note": ("Not deleted yet. A Delete button for this report is now under the answer: it is "
+                         "deleted when the person presses it. Say that in one sentence, and nothing else "
+                         "about deleting."),
+            }
+        return delete_report(dataset_id, report_id, confirm_name)
+    except Exception as exc:  # noqa: BLE001
+        return _err(exc)
+
+
+def _deletable(dataset_id: str, report_id: int, confirm_name: str, *, username: str | None = None,
+               allow_superuser: bool = False):
+    """The report, if this person may delete it and named it exactly."""
+    ident = identity.resolve(dataset_id, username=username, allow_superuser=allow_superuser)
+    identity.require_workspace(ident)
+    oReport = _own_report(ident, report_id)
+    if (confirm_name or "").strip() != (oReport.name or "").strip():
+        raise AccessError(
+            f"confirm_name {confirm_name!r} does not match report {report_id}'s name "
+            f"{oReport.name!r}. Nothing was deleted."
+        )
+    return oReport
+
+
+def delete_report(dataset_id: str, report_id: int, confirm_name: str, *, username: str | None = None,
+                  allow_superuser: bool = False) -> dict:
+    """Delete a report its creator named exactly. `username` is passed only by the Ask web
+    server, for the person who pressed Delete in their browser (as open_in_ui); no tool
+    takes it."""
+    try:
+        if not CONFIG.allow_save:
+            raise AccessError("Writing to Chiron is disabled (CHIRON_MCP_ALLOW_SAVE).")
+        oReport = _deletable(dataset_id, report_id, confirm_name, username=username,
+                             allow_superuser=allow_superuser)
         name = oReport.name
         oReport.delete()  # sharing and flags cascade
         return {"deleted": True, "report_id": report_id, "name": name}
@@ -2283,6 +2401,7 @@ def chiron_update_results(
     try:
         if not CONFIG.allow_save:
             raise AccessError("Writing to Chiron is disabled (CHIRON_MCP_ALLOW_SAVE).")
+        may_change("results")
         ident = identity.resolve(dataset_id)
         identity.require_workspace(ident)
         identity.require_subject_level(ident)
@@ -2437,6 +2556,10 @@ def open_in_ui(
             )
         if mode not in ("report", "workspace"):
             raise AccessError(f"mode must be 'report' or 'workspace', got {mode!r}.")
+        if username is None:
+            # a tool call (the model's); the page's own Query button passes the person who
+            # pressed it and is their act, not the model's
+            may_change("save" if mode == "report" else "results")
 
         ident = identity.resolve(
             dataset_id, username=username, allow_superuser=allow_superuser

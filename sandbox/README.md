@@ -9,8 +9,10 @@ how the pieces fit.
 | The tool | `chiron_mcp/coderun.py` | Checks who may run code, builds the data through Chiron's own rules, sends it to the runner, keeps the files with the answer |
 | The runner | `chiron_mcp/runner.py` | The only part that starts boxes, with settings fixed in its code |
 | The boxes | `sandbox/python`, `sandbox/r`, `sandbox/run.sh` | The images, and the trusted start of every box |
-| The page | `chiron_mcp/webapp.py` (`/code-file`), `webui/index.html` | Shows the code, output and files under the answer, under the answer's own checks |
-| The checks | `tests/code_tool.py` | The walls, the data rules, the lab accounts, who may open files |
+| The charts | `chiron_mcp/figure.py` | Takes a chart's figure (its numbers and layout) out of the file a run wrote, and cleans it |
+| The tables | `chiron_mcp/cells.py` | Marks any cell of a downloaded table that a spreadsheet would run as a formula |
+| The page | `chiron_mcp/webapp.py` (`/code-file`, `/code-figure`), `webui/index.html` | Shows the code, output, charts and files under the answer, under the answer's own checks |
+| The checks | `tests/code_tool.py`, `tests/figures.py`, `tests/table_cells.py` | The walls, the data rules, the lab accounts, who may open files, what a chart or a table may carry |
 
 ## Build the boxes
 
@@ -24,18 +26,19 @@ builds, except plotly: CRAN's 4.10.4, because Debian's build carries plotly.js 1
 which R plotly cannot drive, and every R chart came out blank). Nothing can be installed
 while code runs: the boxes have no network.
 
-Every chart is interactive by default (plotly, one self-contained HTML file each, in Python
-and R). The page shows it in a sandboxed frame with plotly's own toolbar (the modebar): zoom,
-pan, select, reset, and the camera, which saves the chart as a PNG.
-- The frame may not download anything, so a small helper added as the chart is served takes
-  the camera's click and hands the picture to the Ask page, which saves it: only right after
-  a click in that very chart, one every two seconds at most, and only a real PNG. The Plotly
-  logo (a link out of a frame that may not open one) is hidden.
-- The Ask page only lets its frames load Ask's own address, and a chart opened in a tab of its
-  own gets a locked wrapper page (code-file `view=1`), so a chart can never take itself (and
-  the data it shows) to another site.
-- The chart file itself is not offered as a download: opened from a computer it would run
-  outside every lock.
+Every chart is interactive by default (plotly, in Python and R). A run writes it as an HTML
+file, and that file is never shown to anyone:
+- Ask takes the chart's figure out of it (the numbers and the layout, as JSON), cleans it, and
+  keeps only that. The Ask page draws it itself, with its own pinned copy of plotly and its
+  own settings. No script a run wrote ever runs in a browser, so a chart cannot send what it
+  shows anywhere.
+- A figure's text keeps plotly's plain marks only (bold, italic, sub, sup, line break). Links
+  are shown as plain text, pictures must be inside the figure itself, and maps are not drawn
+  (they fetch their tiles from other sites).
+- A chart written by hand as a web page, without plotly, has no figure to take and is not
+  shown. Static pictures (PNG) and tables are kept as files.
+- A table offered for download (.csv, .tsv) gets an apostrophe in front of any cell that a
+  spreadsheet would run as a formula. The kept file is not changed.
 
 ## Run
 

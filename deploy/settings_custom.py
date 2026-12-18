@@ -95,8 +95,14 @@ CHIRON_SSO_LOGOUT_URL = os.environ.get("CHIRON_SSO_LOGOUT_URL", "").strip()
 
 
 def deploy_globals(request):
-    """Context processor: what the deployment's own templates need to know."""
+    """Context processor: what the deployment's own templates need to know.
+    CHIRON_SSO_PERSON: this request came through the gateway, which named someone on it; the
+    login page then shows no password form, which signs nobody in from there (header_login)."""
+    from chiron_mcp import gateway
+
+    key = gateway.meta_key(CHIRON_SSO_USER_HEADER)
     return {"CHIRON_ADMIN_BUTTON": CHIRON_ADMIN_BUTTON, "CHIRON_SSO_ON": bool(CHIRON_SSO_USER_HEADER),
+            "CHIRON_SSO_PERSON": bool(key and (request.META.get(key) or "").strip()),
             "CHIRON_HOME_URL": LOGIN_REDIRECT_URL, "CHIRON_SIGNED_OUT": request.GET.get("signed_out") == "1"}
 
 

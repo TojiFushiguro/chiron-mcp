@@ -43,6 +43,7 @@ import json
 import os
 import re
 import secrets
+import signal
 import socketserver
 import subprocess
 import sys
@@ -50,6 +51,8 @@ import tarfile
 import threading
 import time
 from pathlib import Path
+
+from chiron_mcp import faults
 
 DOCKER = os.environ.get("CHIRON_RUNNER_DOCKER") or "docker"
 RUNTIME = (os.environ.get("CHIRON_RUNNER_RUNTIME") or "").strip()
@@ -296,9 +299,30 @@ def run_box(language: str, code: str, blob: bytes) -> dict:
     elif exit_code == 137:
         result["problem"] = f"The code was stopped: it used more than its {MEMORY} of memory (or was killed)."
     elif facts.get("broken") or exit_code is None:
-        err = bytes(got["err"]).decode("utf-8", "replace").strip()
-        result["problem"] = "The box did not finish normally." + (f" Docker said: {err[-500:]}" if err else "")
+        kind = docker_trouble(bytes(got["err"]).decode("utf-8", "replace"))
+        result["problem"] = "The box did not finish normally" + (f": {kind}." if kind else ".")
     return result
+
+
+# What Docker says when a box cannot start, by kind. Its own words never leave the runner:
+# they name folders, images and ids of this server, and can repeat a file name the code chose.
+_TROUBLE = (
+    (("no such image", "unable to find image", "pull access denied", "manifest unknown"), "the box's image is not on this server"),
+    (("cannot connect to the docker daemon", "permission denied while trying to connect", "is the docker daemon running"),
+     "Docker could not be reached"),
+    (("unknown or invalid runtime", "runtime not found", "runsc"), "the box's runtime is not set up on this server"),
+    (("no space left on device",), "the server's disk is full"),
+    (("cannot allocate memory", "out of memory"), "the server is out of memory"),
+    (("is already in use by container",), "a box of that name was still there"),
+)
+
+
+def docker_trouble(said: str) -> str:
+    """The kind of trouble in what Docker printed, in the runner's own words ('' for nothing)."""
+    low = (said or "").lower()
+    if not low.strip():
+        return ""
+    return next((kind for words, kind in _TROUBLE if any(w in low for w in words)), "Docker reported a problem starting or reading it")
 
 
 def _kill(name: str) -> None:
@@ -377,10 +401,13 @@ class _Handler(socketserver.StreamRequestHandler):
             reply = handle(header, blob)
         except Refused as exc:
             reply = {"ok": False, "refused": str(exc)}
-        except (ValueError, json.JSONDecodeError) as exc:
-            reply = {"ok": False, "refused": f"a bad request: {exc}"}
+        except (ValueError, json.JSONDecodeError):
+            reply = {"ok": False, "refused": "a bad request: not the one JSON line, then the inputs, that the runner takes"}
         except Exception as exc:  # noqa: BLE001  never take the runner down with one request
-            reply = {"ok": False, "error": f"{type(exc).__name__}: {exc}"}
+            # the kind of error and where, in the runner's log; never the error's own words,
+            # here or in the reply (they name this server's folders and programs)
+            faults.fault("runner", exc)
+            reply = {"ok": False, "error": f"the code box failed in a way it did not expect ({type(exc).__name__})"}
         try:
             self.wfile.write(json.dumps(reply).encode("utf-8") + b"\n")
         except OSError:
@@ -407,6 +434,11 @@ def serve(path: Path) -> None:
     print(f"runner: listening on {path}; boxes {IMAGES}; {SECONDS} s, {MEMORY}, {CPUS} CPU, "
           f"{AT_ONCE} at a time; runtime {RUNTIME or 'default'}"
           + (f"; removed {gone} left-over boxes" if gone else ""), file=sys.stderr, flush=True)
+    def stop(*_):
+        raise SystemExit(0)
+
+    # asked to stop (docker stop, a test ending): leave by the door, so the socket goes with it
+    signal.signal(signal.SIGTERM, stop)
     try:
         server.serve_forever()
     finally:

@@ -23,8 +23,8 @@ STEPS = [
      "You sign in at Chiron's login page, or at your institution's sign-on where the site stands behind one. Chiron starts a session and sets its cookie in your browser. With an institution's sign-on, a newcomer's account is created on the first visit: never staff, never superuser, with the access the site gives newcomers.",
      "Not signed in: the login page."),
     ("1", "plain", "You ask",
-     "The Ask tab is a page served by the Ask server, at the same address as Chiron. A question is one request: `GET /ask` with the question, the dataset, the conversation id and the model you picked. Your browser adds Chiron's session cookie by itself.",
-     "The question is part of the request's address, so a web server's access log keeps it."),
+     "The Ask tab is a page served by the Ask server, at the same address as Chiron. A question is one request: `POST /ask` with the question, the dataset, the conversation id and the model you picked in its body. Your browser adds Chiron's session cookie by itself.",
+     "The question travels in the body of the request, not in its address, so a web server's access log does not hold it."),
     ("2", "plain", "Routed",
      "The site's web server sends `/ask` to the Ask server, the API and the login to Chiron, and serves Chiron's page files for the rest. Ask is at the same address as Chiron, which is why your browser sends it the same cookie.", ""),
     ("3", "gate", "Same site?",
@@ -109,7 +109,7 @@ STORES = [
     ("Value lists", "Ask's cache folder", "For each short variable: its values with counts, lab ranges, units. Never for names, ids or PHI-flagged variables. One copy per set of visible patients {P}.", "Until the next data load, or 7 days", "The tools process and the brief"),
     ("One-off tool file", "A temporary file, readable by the Ask process only", "Username, ceiling, database addresses, tool list.", "Deleted when the answer ends", "The Ask server and the model process it starts"),
     ("Call log", "The Ask server's log", "One line per request, model call, Chiron call and answer: time, ids, user, dataset, model, tokens, status. No question text, arguments or results.", "As the server keeps logs", "People with a shell on the server"),
-    ("Access log", "A web server in front of the site, where one keeps a log", "The address of every request. A question is part of the address of `/ask`.", "As that server rotates logs", "People with a shell on the server"),
+    ("Access log", "A web server in front of the site, where one keeps a log", "The address of every request: which page, which conversation's id. No question text: a question travels in the body of its request.", "As that server rotates logs", "People with a shell on the server"),
     ("At the model provider", "The model service the site is set up with", "Each prompt: instructions, question, brief, tool results.", "As the provider's settings say", "The provider"),
 ]
 
@@ -188,7 +188,6 @@ OUTSIDE = [
     "Where an institution's sign-on is used, the header it sends is believed as it arrives. That is safe while nothing but that gateway can reach the server, which is a network rule, not code.",
     "People with a shell on the server can read the databases, Ask's folder and the logs.",
     "The model provider receives every prompt and tool result.",
-    "A question travels in the address of its request, so a web server's access log keeps it by default.",
     "At the de-identified level Chiron still shows birthdate, zip code and gender per patient where the dictionary does not flag them.",
 ]
 

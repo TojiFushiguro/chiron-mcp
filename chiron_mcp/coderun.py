@@ -17,7 +17,9 @@
    boxes: no network, nobody, limits, deleted after;
 5. keeps the files the code made with this answer (the web server shows them under the
    same checks as the answer), tables cut to Ask's records limit of 500 rows so code is
-   never a way to download a whole dataset, and returns what the code printed.
+   never a way to download a whole dataset, and returns what the code printed. Of an
+   interactive chart only the figure is kept (figure.py), as JSON for Ask's own page to
+   draw: the page the run wrote is not kept, and no script of a run reaches a browser.
 
 Settings (environment): CHIRON_MCP_CODE=1 switches the tool on; CHIRON_MCP_CODE_USERS, a
 comma-separated list of usernames, keeps it to those people; CHIRON_MCP_CODE_SOCKET is the
@@ -38,7 +40,7 @@ import tarfile
 import time
 from pathlib import Path
 
-from chiron_mcp import chartlib, identity
+from chiron_mcp import figure, identity
 from chiron_mcp.identity import AccessError
 
 TABLES_MAX = 6                   # tables one run may ask for
@@ -52,6 +54,13 @@ SOCKET_SECONDS = 400             # the longest a run may take, waiting for its t
 PATIENT_WORDS = {"patients", "patient", "subject", "subjects", "people", "persons", "demographics"}
 FILE_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
 STORED = re.compile(r"^r[0-9]{1,3}-[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+CHART_EXT = ".fig"               # a kept chart's figure; no run can make a file of this kind
+# What is kept of a run's files, by the file's own ending (as runner.KINDS; decided here
+# again, so nothing is kept because a reply merely says what it is).
+KINDS = {".png": "image", ".jpg": "image", ".jpeg": "image", ".gif": "image",
+         ".csv": "table", ".tsv": "table", ".txt": "text", ".json": "text", ".md": "text", ".html": "page"}
+PICTURES = {".png": (b"\x89PNG\r\n\x1a\n",), ".jpg": (b"\xff\xd8\xff",), ".jpeg": (b"\xff\xd8\xff",),
+            ".gif": (b"GIF87a", b"GIF89a")}
 
 HELP = (
     "chiron_run_code(dataset, language='python' or 'r', code, tables=[...], where=[...], start_from='g1'): "
@@ -214,7 +223,7 @@ def run(dataset: str, language: str, code: str, tables: list | None = None, wher
     if reply.get("refused") or reply.get("error"):
         return {"ok": False, "problem": "The code box refused the run: " + str(reply.get("refused") or reply.get("error"))}
 
-    run_id, kept = _keep(reply.get("files") or [])
+    run_id, kept, not_shown = _keep(reply.get("files") or [])
     printed = reply.get("stdout") or ""
     errors = reply.get("stderr") or ""
     out = {
@@ -230,8 +239,8 @@ def run(dataset: str, language: str, code: str, tables: list | None = None, wher
         out["errors"] = errors[-ERRORS_MAX:]
     if reply.get("problem"):
         out["problem"] = reply["problem"]
-    if reply.get("not_kept"):
-        out["not_kept"] = reply["not_kept"]
+    if reply.get("not_kept") or not_shown:
+        out["not_kept"] = list(reply.get("not_kept") or []) + not_shown
     if notes:
         out["notes"] = notes
     out["how_to_answer"] = (
@@ -338,14 +347,15 @@ def _send(header: dict, blob: bytes) -> dict:
         raise AccessError("The code box sent back something unreadable.") from None
 
 
-def _keep(files: list[dict]) -> tuple[str | None, list[dict]]:
+def _keep(files: list[dict]) -> tuple[str | None, list[dict], list[str]]:
     """Save a run's files with the answer (the web server's folder for it), applying Ask's
-    rules: tables and text files keep at most OUT_ROWS rows. Returns the run's id (r1, r2,
-    ... within the answer) and what was kept."""
+    rules: tables and text files keep at most OUT_ROWS rows; of an interactive chart only
+    its figure is kept, cleaned (figure.py). Returns the run's id (r1, r2, ... within the
+    answer), what was kept, and what was not and why (a page that is not a chart)."""
     folder = os.environ.get("CHIRON_MCP_CODE_DIR")
     if not folder:
         return None, [{"name": f.get("name"), "kind": f.get("kind"), "kept": False,
-                       "why": "this server keeps no files from code"} for f in files]
+                       "why": "this server keeps no files from code"} for f in files], []
     d = Path(folder)
     d.mkdir(parents=True, exist_ok=True)
     try:
@@ -354,13 +364,16 @@ def _keep(files: list[dict]) -> tuple[str | None, list[dict]]:
         pass
     n = 1 + max([int(p.name.split("-")[0][1:]) for p in d.iterdir() if STORED.match(p.name)] or [0])
     run_id = f"r{n}"
-    kept = []
+    kept, not_shown = [], []
     for f in files:
-        name, kind = str(f.get("name") or ""), str(f.get("kind") or "")
-        if not FILE_NAME.match(name):
+        name = str(f.get("name") or "")
+        ext = name[name.rfind("."):].lower() if "." in name else ""
+        kind = KINDS.get(ext)
+        if not FILE_NAME.match(name) or kind is None:
             continue
         data = base64.b64decode(f.get("data") or "")
         item = {"name": name, "kind": kind, "bytes": len(data)}
+        stored = f"{run_id}-{name}"
         if kind in ("table", "text"):
             text = data.decode("utf-8", "replace")
             lines = text.splitlines()
@@ -374,17 +387,30 @@ def _keep(files: list[dict]) -> tuple[str | None, list[dict]]:
             if kind == "table":
                 item["rows"] = max(0, min(len(lines) - 1, OUT_ROWS))
         elif kind == "page":
-            # an interactive chart: its libraries (plotly.js, about 4 MB) kept once, not in
-            # every chart (chartlib.py); the page puts them back as it shows the chart
-            data = chartlib.lean(data)
-            item["bytes"] = len(data)
-        stored = f"{run_id}-{name}"
+            # an interactive chart: only its figure is kept, as JSON for Ask's own page to
+            # draw. The page the run wrote (and every script in it) stops here.
+            try:
+                doc = figure.from_page(data)
+            except figure.NotAFigure as why:
+                not_shown.append(f"{name}: {why}")
+                continue
+            data = figure.dumps(doc)
+            item.update(kind="chart", bytes=len(data), **figure.summary(doc))
+            if doc["left_out"]:
+                item["left_out"] = doc["left_out"]
+            stem, n = name[:name.rfind(".")], 2
+            stored = f"{run_id}-{stem}{CHART_EXT}"
+            while (d / stored).exists():  # chart.html beside chart.HTML
+                stored, n = f"{run_id}-{stem[:70]}-{n}{CHART_EXT}", n + 1
+        elif not data.startswith(PICTURES[ext]):
+            not_shown.append(f"{name}: not a {ext[1:].upper()} picture (the file does not start as one)")
+            continue
         p = d / stored
         p.write_bytes(data)
         p.chmod(0o600)
         item["stored"] = stored
         kept.append(item)
-    return run_id, kept
+    return run_id, kept, not_shown
 
 
 def runs_folder(root: Path, thread: str, key: str) -> Path:

@@ -316,13 +316,20 @@ In this order:
    in the UI, and the UI's hour without activity, end the Chiron session and land on a
    page that says so, with a button back in (or on the gateway's logout, with
    `SSO_LOGOUT_URL`). A request that
-   carries the header is always that person, so behind the gateway nobody can stay
-   signed in as a different account (the password form is of no use there); a request
+   carries the header is that person from start to end, in Chiron and in Ask. Chiron
+   switches a session that is someone else's, does not run a password form sent with the
+   header, and undoes any login as another account before the request ends. Ask takes a
+   session only when it belongs to the person the header names on that very request, and
+   answers as nobody otherwise. So someone behind the gateway who knows another
+   account's password (the demo accounts' is published), or who sits down at a browser
+   a colleague just used, never acts as that account. A request
    without the header is left as it is, since the gateway adds it to everything it lets
    through and only the deploy check and the test suites, from inside, send none. To
    retire `ADMIN_BUTTON`, sign in once through the gateway so your account exists, make
    it a superuser in the Django admin (Users, "superuser status") or with
    `docker compose exec -T chiron python -c "..."`, and remove the line from `.env`.
+   Do retire it: behind sign-on the login page shows no admin button, so the line only
+   leaves `admin` with the published demo password, and `check.py` fails on it.
 6. **Prove it**: step 1 again as yourself (your name top right, `/ask/whoami` naming
    you), then the permission suite from "Day to day".
 
@@ -351,6 +358,10 @@ In this order:
   Django signs login sessions with it; the one in Chiron's repository is public.
 - **Only the web service publishes a port.** Postgres, Chiron and Ask are reachable only
   inside Docker.
+- **The app containers hold none of root's powers.** Chiron, Ask and the MCP service run
+  as an ordinary user, with every Linux capability dropped and no way for a program
+  inside to gain one (`no-new-privileges`), so a fault in the app stays an ordinary
+  user's fault.
 - **Questions go to Anthropic** under the logged-in Claude account, with the figures
   and rows they return. Fine for synthetic data; check your rules before real data.
 - `deploy/.env`, `deploy/gate.caddy` and `deploy/.gate-password` hold secrets. They are

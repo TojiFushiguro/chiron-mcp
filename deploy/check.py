@@ -47,12 +47,17 @@ def gate_header():
     return {"Authorization": "Basic " + base64.b64encode(f"{user}:{pw}".encode()).decode()}
 
 
-def get(url, headers=None, timeout=30):
-    """(status, body, headers); status 0 with the reason as body when nothing answered."""
+def get(url, headers=None, timeout=30, data=None):
+    """(status, body, headers); status 0 with the reason as body when nothing answered.
+    With `data`, a JSON POST (how a question is sent: in the body, so it is in no address
+    and no web server's log)."""
     headers = dict(headers or {})
     # Cloudflare's browser check blocks Python's default User-Agent in tunnel mode.
     headers.setdefault("User-Agent", "Mozilla/5.0 (compatible; chiron-check)")
-    req = urllib.request.Request(url, headers=headers)
+    if data is not None:
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, headers=headers, method="POST" if data is not None else "GET",
+                                 data=json.dumps(data).encode() if data is not None else None)
     ctx = ssl.create_default_context()
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=ctx) as r:
@@ -198,9 +203,29 @@ def main():
         check("Ask sees the signed-on person and their default access",
               me.get("username") == probe and level == (env().get("SSO_DEFAULT_ACCESS") or "agg"),
               f"{me.get('username')!r} ({me.get('name')!r}), {level} on {dataset}")
+        # Ask is reached beside Chiron with the same cookie. A cookie can be someone else's
+        # (a password someone knew, a browser two people use), so Ask holds every request
+        # to the person the gateway names on it: the same session is that person when the
+        # header says so, and nobody when the header names anyone else.
+        if m:
+            def asks_as(named: str):
+                _, body, _ = get(f"{base}/ask/whoami", dict(auth, Cookie=f"sessionid={m.group(1)}", **{sso_header: named}))
+                try:
+                    return json.loads(body).get("identity")
+                except ValueError:
+                    return "?"
 
-    q = urllib.parse.quote("How many patients are in this dataset?")
-    status, body, _ = get(f"{base}/ask/ask?q={q}&dataset={dataset}", cookie, timeout=240)
+            same, other = asks_as(probe.upper()), asks_as("check.someone-else")
+            check("Ask takes a session only for the person the gateway names on the request",
+                  same == probe and other is None, f"as themselves: {same!r}; named as someone else: {other!r}")
+        # Behind sign-on the login page shows no admin button, so ADMIN_BUTTON=1 does one
+        # thing only: it leaves admin with the published demo password.
+        check("admin does not keep the published demo password behind sign-on",
+              env().get("ADMIN_BUTTON", "").strip().lower() not in ("1", "true", "yes"),
+              "remove ADMIN_BUTTON from .env, then: docker compose up -d chiron")
+
+    status, body, _ = get(f"{base}/ask/ask", cookie, timeout=240,
+                          data={"q": "How many patients are in this dataset?", "dataset": dataset})
     events = dict(re.findall(r"event: (\w+)\ndata: (.*)", body))
     answer = json.loads(events["answer"]) if "answer" in events else ""
     error = json.loads(events["error"]) if "error" in events else ""

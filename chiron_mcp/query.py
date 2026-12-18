@@ -1189,7 +1189,8 @@ def describe(ident, cd: list) -> str:
     cu = identity.checked_chironuser(ident)
     info = cdfuncs.clean_cohort_def(copy.deepcopy(cd), cu, include_metadata=True)
     raw = cdfuncs.describe_cohort_def(info["extended_cohort_def"])
-    return html.unescape(re.sub(r"<[^>]+>", "", str(raw).replace("<br>", "\n"))).strip()
+    # a tag ends before the next one starts, so each "<" is read once (tests/slow_patterns.py)
+    return html.unescape(re.sub(r"<[^<>]+>", "", str(raw).replace("<br>", "\n"))).strip()
 
 
 # --- conversation groups (plan P5 builds on these) -----------------------------------------------
@@ -2070,7 +2071,7 @@ def _age_spec(ident, spec: dict, number: Var | None = None) -> dict:
         word = D.norm(as_of) if isinstance(as_of, str) else None
         if word in ("death", "at death", "died", "date of death", "death date"):
             mode = "death"
-        elif isinstance(as_of, (int, float)) or re.fullmatch(r"\s*\d{4}\s*", str(as_of)):
+        elif isinstance(as_of, (int, float)) or re.fullmatch(r"\d{4}", str(as_of).strip()):
             raise AccessError(f"'as_of' {as_of!r} is a year: give the day, such as '{str(as_of).strip()}-12-31' (the "
                               f"end of it) or '{str(as_of).strip()}-01-01'.")
         else:

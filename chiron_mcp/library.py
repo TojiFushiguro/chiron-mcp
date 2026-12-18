@@ -34,6 +34,8 @@ import threading
 from datetime import datetime, timezone
 from pathlib import Path
 
+from chiron_mcp import calllog
+
 MAX_TEXT = 1000          # characters in a question
 MAX_NAME = 120           # characters in its name
 MAX_TOPIC = 40           # characters in a team question's topic
@@ -525,7 +527,7 @@ def clear_unfinished() -> int:
                   "check_note = 'The Ask server restarted before this check finished.' "
                   "WHERE check_state IN ('queued', 'running')", (now(),))
     except Exception as exc:  # noqa: BLE001
-        print(f"question library: {exc}", file=sys.stderr)
+        calllog.fault("library", exc)
         return 0
 
 

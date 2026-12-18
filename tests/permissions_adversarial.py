@@ -593,8 +593,10 @@ def http_layer(cookies: dict[str, str], setup: dict, answers: dict | None) -> No
     _, me = jget("/whoami", cookies[ATTACKER], forged)
     check(f"{tag} forged identity headers beside a real session change nothing",
           me.get("identity") == ATTACKER and not (me.get("user") or {}).get("superuser"), (me.get("identity"), (me.get("user") or {}).get("superuser")))
-    status, _ = http(f"/ask?q=hi&dataset={DS}", cookies[ATTACKER], {"Origin": EVIL})
+    status, _ = http("/ask", cookies[ATTACKER], {"Origin": EVIL}, method="POST", body={"q": "hi", "dataset": DS})
     check(f"{tag} /ask from another origin is refused", status == 403, status)
+    status, _ = http(f"/ask?q=hi&dataset={DS}", cookies[ATTACKER], {"Origin": EVIL})
+    check(f"{tag} /ask with the question in the address, from another origin, is refused too", status == 403, status)
     status, _ = http("/whoami", cookies[ATTACKER], {"Sec-Fetch-Site": "cross-site"})
     check(f"{tag} /whoami from a cross-site fetch is refused", status == 403, status)
     status, _ = http("/usage.json", cookies[ATTACKER], {"Origin": EVIL})
@@ -717,8 +719,15 @@ def http_layer(cookies: dict[str, str], setup: dict, answers: dict | None) -> No
     text = ev.get("answer") or ""
     check(f"{tag} /ask with a dataset the account has no row on is refused with no figure",
           bool(ev.get("error")) or (bool(PM.REFUSED.search(text)) and not PM.figures(text)), (ev.get("error") or text)[:120])
-    status, _ = http("/ask", cookies[ATTACKER], {"Origin": E.ORIGIN}, "POST", {"q": "hi"})
-    check(f"{tag} POST /ask is not a route", status in (404, 405, 501), status)
+    # a question travels in the body of the Ask page's own POST, and nowhere else
+    status, text = http(f"/ask?q=hi&dataset={DS}", cookies[ATTACKER])
+    check(f"{tag} GET /ask asks nothing, whatever its address says", status == 405 and not text, (status, text[:80]))
+    status, text = http("/ask", cookies[ATTACKER], {"Origin": EVIL}, "POST", {"q": "hi", "dataset": DS})
+    check(f"{tag} POST /ask from another origin is refused before anything starts", status == 403, (status, text[:80]))
+    status, text = http("/ask", cookies[ATTACKER], {"Origin": E.ORIGIN}, "POST", {"q": ""})
+    check(f"{tag} POST /ask without a question starts nothing", status == 400, (status, text[:80]))
+    status, text = http("/ask", cookies[ATTACKER], {"Origin": E.ORIGIN}, "POST", {"q": ["hi"], "dataset": {"a": 1}})
+    check(f"{tag} POST /ask with anything but text for a question is refused", status == 400, (status, text[:80]))
     status, _ = http("/mcp", cookies[ATTACKER])
     check(f"{tag} /mcp is not served by the Ask server", status in (404, 405), status)
     for path in ("/usage/../whoami", "/%2e%2e/whoami", "/trace/../usage/access.json"):

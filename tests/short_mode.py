@@ -79,7 +79,17 @@ check("low-level tools are not offered", "chiron_edit_cohort" in everything and 
 cfg = webapp._mcp_config("tester", False, thread="t-2")
 env = json.loads(cfg.read_text())["mcpServers"]["chiron"]["env"]
 cfg.unlink()
-check("Ask's config names the short list", env.get("CHIRON_MCP_TOOLS") == ",".join(webapp.TOOLS), env.get("CHIRON_MCP_TOOLS"))
+READING = webapp.tools_for_changes(webapp.TOOLS, set())
+check("Ask's config names the short list: its reading tools, when the message asks for no change",
+      env.get("CHIRON_MCP_TOOLS") == ",".join(READING) and READING and not (set(READING) & set(webapp.CHANGE_TOOLS))
+      and env.get("CHIRON_MCP_MAY_CHANGE") == "", env.get("CHIRON_MCP_TOOLS"))
+cfg = webapp._mcp_config("tester", False, thread="t-2b", may_change={"save", "delete"})
+env = json.loads(cfg.read_text())["mcpServers"]["chiron"]["env"]
+cfg.unlink()
+check("and the tools for a change the message asked for, by name",
+      env.get("CHIRON_MCP_TOOLS") == ",".join(webapp.tools_for_changes(webapp.TOOLS, {"save", "delete"}))
+      and "chiron_delete_report" in env["CHIRON_MCP_TOOLS"] and "chiron_update_results" not in env["CHIRON_MCP_TOOLS"]
+      and env.get("CHIRON_MCP_MAY_CHANGE") == "delete,save", (env.get("CHIRON_MCP_TOOLS"), env.get("CHIRON_MCP_MAY_CHANGE")))
 
 # An aggregate-only account is offered chiron_breakdown beside the list, the one path the
 # instructions name for it; nobody else is, and a dataset that cannot be resolved adds nothing.
@@ -87,7 +97,7 @@ cfg = webapp._mcp_config("tester", False, thread="t-3", extra_tools=["chiron_bre
 env = json.loads(cfg.read_text())["mcpServers"]["chiron"]["env"]
 cfg.unlink()
 check("an aggregate account's config adds chiron_breakdown after the short list",
-      env.get("CHIRON_MCP_TOOLS") == ",".join(webapp.TOOLS + ["chiron_breakdown"]), env.get("CHIRON_MCP_TOOLS"))
+      env.get("CHIRON_MCP_TOOLS") == ",".join(READING + ["chiron_breakdown"]), env.get("CHIRON_MCP_TOOLS"))
 check("no dataset, no access level and no extra tool",
       webapp._access_level(None, "tester", False) is None and webapp._tools_for(None) == [])
 check("an aggregate account gets the breakdown tool, others nothing",
@@ -99,8 +109,8 @@ allowed = cmd[cmd.index("--allowed-tools") + 1]
 check("the CLI's allow-list follows the per-question tools", "mcp__chiron__chiron_breakdown" in allowed
       and "mcp__chiron__chiron_query" in allowed, allowed[-80:])
 cmd = webapp._claude_command("claude", "q", [], _P("cfg.json"), None)
-check("without extras the allow-list is the short list",
-      cmd[cmd.index("--allowed-tools") + 1] == ",".join(f"mcp__chiron__{t}" for t in webapp.TOOLS))
+check("without extras the allow-list is the short list's reading tools",
+      cmd[cmd.index("--allowed-tools") + 1] == ",".join(f"mcp__chiron__{t}" for t in READING))
 check("an unknown dataset has no access level", webapp._access_level("no-such-dataset", "tester", False) is None)
 
 print()

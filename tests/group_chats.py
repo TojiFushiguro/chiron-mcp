@@ -83,6 +83,9 @@ def scope_of(dataset, user):
 
 W.access_of = access_of
 W.scope_of = scope_of
+# the check every question passes first (its dataset is one the asker can open), on this suite's people
+W.dataset_refusal = lambda dataset, user, allow_superuser=False: (
+    None if not dataset or access_of(dataset, user)[0] else W.NO_DATASET)
 W.display_name = lambda u: (u or "").title()
 W.find_account = lambda text: Account(text.strip().lower()) if text.strip().lower() in ACCESS or text.strip().lower() in SUPER else None
 W._account_active = lambda u: u in ACTIVE

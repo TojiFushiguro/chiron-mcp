@@ -23,6 +23,12 @@ services:
         USE_CONSTRAINTS: ${USE_CONSTRAINTS:-1}
     image: chiron-askpatch:latest
     command: ["python", "-m", "chiron_mcp.webapp"]
+    # The server runs as an ordinary user and needs none of root's powers: none are left in
+    # the container, and no program in it can gain any.
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
     # Everything in .env reaches the container, so the deployment's settings module can
     # read whatever it reads, and the model settings (ASK/ANTHROPIC/AWS/CLAUDE_CODE_*)
     # need no restating here.

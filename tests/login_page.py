@@ -109,8 +109,8 @@ if MODE == "sso":
     page = r.content.decode()
     check("which says the person is signed out, and why", r.status_code == 200 and "You are signed out of Chiron" in page and "an hour without activity" in page)
     check("offers the way back in, with the site's prefix", f'href="{HOME}"' in page and "Open Chiron" in page)
-    check("keeps the password form out of the way, for the administrator and test accounts",
-          '<details class="mt-5">' in page and 'name="password"' in page)
+    check("shows no password form to someone who came through the gateway: it signs nobody in from there",
+          'name="password"' not in page and "<details" not in page and "Open Chiron" in page)
     check("shows no one-click demo logins", "demo1234" not in page and "Login as" not in page)
     check("and did not sign the person in again on the way", "_auth_user_id" not in c.session)
     r = c.get("/api/v2/auth/")
@@ -122,6 +122,10 @@ if MODE == "sso":
     page = r.content.decode()
     check("a request from inside gets the page, which says how this site signs people in",
           r.status_code == 200 and "There is no password" in page and "Open Chiron" in page, r.status_code)
+    check("with the password form out of the way, for the administrator and test accounts",
+          '<details class="mt-5">' in page and 'name="password"' in page)
+    r = inside.get(LOGIN, {"signed_out": "1"})
+    check("on the page that says 'signed out' too", 'name="password"' in r.content.decode())
     r = inside.post(LOGIN, {"username": "nobody", "password": "wrong"})
     page = r.content.decode()
     check("a wrong password says so, with the form open", r.status_code == 200 and "did not match" in page and "<details" in page and " open>" in page)
@@ -131,13 +135,60 @@ if MODE == "sso":
     r = inside.get(LOGOUT)
     check("and signs out by address too", r.status_code == 302 and "_auth_user_id" not in inside.session)
 
+    # Someone the gateway signed in who knows another account's password (a demo account's
+    # published one, a colleague's, the administrator's): no page hands them that account.
+    # The Ask server is reached beside Chiron with the same cookie, so what counts is the
+    # cookie the browser ends up holding, and every session that exists afterwards.
+    from django.contrib.auth import SESSION_KEY
+    from django.contrib.sessions.models import Session
+
+    from chiron_mcp.identity import session_username
+
+    WORD = "a-word-for-this-test-only"
+    User.objects.create_user("other.account", password=WORD, is_staff=True, is_superuser=True)
+    other = str(User.objects.get(username="other.account").pk)
+
+    def cookie_of(cl) -> str:
+        return f"{settings.SESSION_COOKIE_NAME}={cl.cookies[settings.SESSION_COOKIE_NAME].value}"
+
+    def sessions_of(pk: str) -> int:
+        return sum(1 for row in Session.objects.all() if row.get_decoded().get(SESSION_KEY) == pk)
+
+    for form, fields in ((LOGIN, {}), (LOGIN + "?signed_out=1", {}), ("/admin/login/", {"next": "/admin/"})):
+        c3 = client(**who)
+        c3.get("/api/v2/auth/")
+        seen = {cookie_of(c3)}
+        r = c3.post(form, dict({"username": "other.account", "password": WORD}, **fields))
+        seen.add(cookie_of(c3))
+        took = {session_username(ck) for ck in seen}
+        check(f"signed in by the gateway, a right password for another account signs nobody else in ({form})",
+              took <= {"pat.person@example.org", None} and session_username(cookie_of(c3)) == "pat.person@example.org"
+              and sessions_of(other) == 0, (r.status_code, sorted(map(str, took)), sessions_of(other)))
+        right = (r.status_code, r.get("Location"))
+        r = c3.post(form, dict({"username": "other.account", "password": "not-the-word"}, **fields))
+        check(f"and a wrong one is answered the same way, so the form tells nobody which passwords are right ({form})",
+              session_username(cookie_of(c3)) == "pat.person@example.org" and (r.status_code, r.get("Location")) == right
+              and r.status_code == 302, (right, r.status_code, r.get("Location")))
+    c4 = client(**who)
+    r = c4.get("/admin/login/", {"next": "/admin/"})
+    check("the Django admin's own page still opens for someone who is not staff (no going round in a circle)",
+          r.status_code == 200 and "not authorized" in r.content.decode(), r.status_code)
+    r = client().post(LOGIN, {"username": "other.account", "password": WORD})
+    check("from inside the same form and password do sign in (the administrator, the deploy check)",
+          r.status_code == 302 and sessions_of(other) == 1, (r.status_code, sessions_of(other)))
+    # that session, sent through the gateway by someone else: switched, and gone
+    took_inside = client(**who)
+    took_inside.cookies[settings.SESSION_COOKIE_NAME] = [row.session_key for row in Session.objects.all()
+                                                           if row.get_decoded().get(SESSION_KEY) == other][0]
+    took_inside.get("/api/v2/auth/")
+    check("and a session made inside, sent through the gateway, becomes the person the gateway names",
+          session_username(cookie_of(took_inside)) == "pat.person@example.org" and sessions_of(other) == 0, sessions_of(other))
+
     # a page on another site cannot sign someone out
     c2 = client(**who)
     c2.get("/api/v2/auth/")
     key = c2.session.session_key
     c2.get(LOGOUT, HTTP_SEC_FETCH_SITE="cross-site")
-    from django.contrib.sessions.models import Session
-
     check("a page on another site cannot sign someone out", Session.objects.filter(session_key=key).exists())
 else:
     check("without header sign-on there is no header login", "chiron_mcp.header_login.HeaderLoginMiddleware" not in mw)

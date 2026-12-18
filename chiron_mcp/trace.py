@@ -131,9 +131,15 @@ def _short(concept_id: str) -> str:
     return " ".join(p.replace("_", " ") for p in parts[1:]) or str(concept_id)
 
 
+def _one_line(text: str) -> str:
+    """`text` with every stretch of white space that holds a line break made one space (what
+    r"\\s*\\n\\s*" to " " does, without reading a long run of spaces once from each of them)."""
+    return re.sub(r"\s+", lambda m: " " if "\n" in m.group(0) else m.group(0), text)
+
+
 def _plain_html(text: str) -> str:
     text = re.sub(r"<br\s*/?>", "\n", str(text or ""))
-    text = re.sub(r"<[^>]+>", "", text)
+    text = re.sub(r"<[^<>]+>", "", text)   # a tag ends before the next one starts: each "<" is read once
     return "\n".join(line.strip() for line in text.splitlines() if line.strip())
 
 
@@ -334,7 +340,10 @@ def _norm_num(v: float) -> str:
 
 # --- charts -----------------------------------------------------------------------------
 
-_CHART = re.compile(r"```chart\s*([\s\S]*?)```")
+# A block's text is taken with the white space before it (what reads it strips that): with
+# "\s*" in front, a block that is never closed and starts with a long run of spaces was read
+# once from each of them (tests/slow_patterns.py).
+_CHART = re.compile(r"```chart([\s\S]*?)```")
 
 
 def _chart_issues(spec) -> list[str]:
@@ -382,7 +391,7 @@ def chart_audit(text: str) -> list[dict]:
     return out
 
 
-_REPORT = re.compile(r"```report\s*([\s\S]*?)```")
+_REPORT = re.compile(r"```report([\s\S]*?)```")
 
 
 def report_audit(text: str) -> list[dict]:
@@ -397,7 +406,7 @@ def report_audit(text: str) -> list[dict]:
             # As on the page: a line break inside a string (JSON does not allow one) is
             # read as a space; whitespace between values was free anyway.
             try:
-                spec, loose = json.loads(re.sub(r"\s*\n\s*", " ", body)), True
+                spec, loose = json.loads(_one_line(body)), True
             except ValueError:
                 item.update(ok=False, issues=[f"Not valid JSON ({exc}), so the page cannot make the PDF."])
                 out.append(item)

@@ -32,6 +32,15 @@ x-app-env: &app-env
   CHIRON_SSO_DEFAULT_DATASETS: ${SSO_DEFAULT_DATASETS:-}
   CHIRON_SSO_LOGOUT_URL: ${SSO_LOGOUT_URL:-}
 
+# Every container made from the app image (chiron, ask, mcp). The app runs as an ordinary
+# user and needs none of root's powers: none are left in the container, and no program in
+# it can gain any (a setuid program runs as the user who started it).
+x-app-locked: &app-locked
+  security_opt:
+    - no-new-privileges:true
+  cap_drop:
+    - ALL
+
 services:
   db:
     image: postgres:17
@@ -54,6 +63,7 @@ services:
     restart: unless-stopped
 
   chiron:
+    <<: *app-locked
     build:
       context: ..
       dockerfile: deploy/Dockerfile
@@ -82,6 +92,7 @@ services:
     restart: unless-stopped
 
   ask:
+    <<: *app-locked
     image: chiron-ask-app:latest
     pull_policy: never
     command: ["python", "-m", "chiron_mcp.webapp"]
@@ -111,6 +122,15 @@ services:
       # switches them on. The most people one group may hold, its owner included.
       CHIRON_MCP_GROUP_CHATS: ${ASK_GROUP_CHATS:-0}
       CHIRON_MCP_GROUP_MAX_MEMBERS: ${ASK_GROUP_MAX_MEMBERS:-50}
+      # Limits, all with defaults that suit most servers. The most answers written at once for
+      # everyone together (unset: about one per gigabyte of memory, 2 to 16), and for one
+      # person (4, and never more than half the total); the longest question, in characters
+      # (12000). The browser policy every Ask page is sent: on (the default), report (only
+      # reports what it would refuse, to try it first) or off.
+      CHIRON_MCP_MAX_TOTAL: ${ASK_MAX_TOTAL:-}
+      CHIRON_MCP_MAX_AT_ONCE: ${ASK_MAX_AT_ONCE:-}
+      CHIRON_MCP_MAX_QUESTION: ${ASK_MAX_QUESTION:-}
+      CHIRON_MCP_PAGE_POLICY: ${ASK_PAGE_POLICY:-}
       # A model server of your own instead of Anthropic or Bedrock (Ollama, or LiteLLM in
       # front of vLLM and the like): its address and, if it wants one, a token. Both
       # unset: the Claude login or the Bedrock settings in your override apply. See
@@ -140,6 +160,7 @@ services:
   # (COMPOSE_PROFILES=mcp in .env): it needs MCP_PUBLIC_URL to be HTTPS, and chiron-mcp
   # refuses to start otherwise. See "Connect your own Claude" in README.md.
   mcp:
+    <<: *app-locked
     image: chiron-ask-app:latest
     pull_policy: never
     profiles: ["mcp"]

@@ -18,6 +18,8 @@ someone already signed in, with the answering itself replaced by a stand-in.
 Exit code 0 means every check held.
 """
 
+import base64
+import hashlib
 import http.client
 import inspect
 import json
@@ -90,18 +92,62 @@ try:
     PAGE = {"Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty",
             "Accept": "text/event-stream"}
     ASK = "/ask?q=how+many+patients&dataset=d"
+    QUESTION = json.dumps({"q": "how many patients", "dataset": "d"}).encode()
+    JSON_BODY = {"Content-Type": "application/json"}
 
 
-    def asked(headers: dict) -> tuple[int, bool]:
+    def asked(headers: dict, method: str = "POST", body: bytes | None = None, path: str = "/ask") -> tuple[int, bool]:
+        """Send a question the way given; whether the server went on to answer it."""
         before = len(ASKED)
-        status, _, _ = call("GET", ASK, headers)
+        if method == "POST":
+            status, _, _ = call("POST", path, {**JSON_BODY, **headers}, QUESTION if body is None else body)
+        else:
+            status, _, _ = call(method, ASK, headers)
         return status, len(ASKED) > before
 
 
     status, ran = asked(PAGE)
-    check("[site] the Ask page's own request asks the question", status == 200 and ran, (status, ran))
+    check("[site] the Ask page's own request (a POST, the question in its body) asks the question",
+          status == 200 and ran, (status, ran))
     status, ran = asked({})
     check("[site] a tool with no browser behind it (no such headers) asks too", status == 200 and ran, (status, ran))
+    check("[site] the question is what the body said", ASKED and ASKED[-1][:2] == ("how many patients", "d"), ASKED[-1:])
+
+    # A question in an address is never asked, whoever sends it: an address is written to the
+    # log of every web server on the way, and is what a link or a picture can carry.
+    status, ran = asked(PAGE, "GET")
+    check("[site] a question in the address is not asked, even by the Ask page's own script", not ran, (status, ran))
+    status, _, body = call("GET", ASK, PAGE)
+    check("[site] a page loaded before that change is told to reload, in words",
+          status == 200 and "event: error" in body and "Reload the page" in body and "event: done" in body, (status, body[:90]))
+    status, ran = asked({}, "GET")
+    check("[site] nor by a tool: the address answers 'use POST'", status == 405 and not ran, (status, ran))
+    FORMS = {
+        "a form (urlencoded)": ("application/x-www-form-urlencoded", b"q=how+many+patients&dataset=d"),
+        "a form (plain text made to look like JSON)": ("text/plain", QUESTION),
+        "a form (multipart)": ("multipart/form-data; boundary=x", b'--x\r\nContent-Disposition: form-data; name="q"\r\n\r\nhi\r\n--x--\r\n'),
+        "a body that names no type": ("", QUESTION),
+    }
+    for label, (kind, body) in FORMS.items():
+        before = len(ASKED)
+        status, _, _ = call("POST", "/ask", {**PAGE, **({"Content-Type": kind} if kind else {})}, body)
+        check(f"[site] a question is not asked by {label}, from the same site or not", status == 403 and len(ASKED) == before,
+              (status, len(ASKED) - before))
+    BAD = {
+        "a list where the question should be": b'{"q": ["how many"], "dataset": "d"}',
+        "an object where the conversation's id should be": b'{"q": "how many", "thread": {"a": 1}}',
+        "a number for the dataset": b'{"q": "how many", "dataset": 7}',
+        "a list for a body": b'["how many"]',
+        "text that is not JSON": b'{"q": "how many"',
+    }
+    for label, body in BAD.items():
+        before = len(ASKED)
+        status, _, _ = call("POST", "/ask", {**PAGE, **JSON_BODY}, body)
+        check(f"[site] a body with {label} is refused as a bad request, and nothing is asked",
+              status == 400 and len(ASKED) == before, (status, len(ASKED) - before))
+    before = len(ASKED)
+    status, _, _ = call("POST", "/ask", {**PAGE, **JSON_BODY}, b'{"q": "   ", "dataset": "d"}')
+    check("[site] an empty question is not asked", status == 400 and len(ASKED) == before, status)
 
     LOADS = {
         "a link someone was sent, opened (the browser calls that 'none')":
@@ -138,13 +184,15 @@ try:
     for label, headers in LOADS.items():
         status, ran = asked(headers)
         check(f"[site] a question is not asked by {label}", status == 403 and not ran, (status, ran))
+        status, ran = asked(headers, "GET")
+        check(f"[site] nor by {label} with the question in the address", status in (403, 405) and not ran, (status, ran))
 
     GET_OPEN = {"/", "/index.html", "/pdf-sw.js", "/health", "/usage", "/how"}
     GET_GUARDED = {"/datasets", "/whoami", "/usage/groups.json", "/usage.json", "/usage.csv", "/usage/access.json",
-                   "/ask", "/trace", "/code-file", "/code-lib", "/threads", "/typing", "/questions",
+                   "/ask", "/trace", "/code-file", "/code-figure", "/threads", "/typing", "/questions",
                    "/questions/admin.json", "/questions/expected"}
     POSTS = {"/load", "/forget", "/save", "/share", "/clone", "/group/", "/flag", "/usage/access", "/usage/flag",
-             "/questions/"}
+             "/questions/", "/report/delete", "/ask"}
     found_get = set(re.findall(r'"(/[^"\s]*)"', inspect.getsource(W.Handler.do_GET)))
     found_post = set(re.findall(r'"(/[^"\s]*)"', inspect.getsource(W.Handler.do_POST)))
     # (an address on the list that this version of the server does not have yet is no hole:
@@ -190,8 +238,13 @@ try:
 
 
     def policy_of(path: str, name="content-security-policy") -> dict:
-        _, got, _ = call("GET", path)
+        _, got, body = call("GET", path)
+        got["body"] = body
         return {d.split()[0]: d.split()[1:] for d in (got.get(name) or "").split(";") if d.strip()}, got
+
+
+    def fingerprint(text: str) -> str:
+        return "'sha256-" + base64.b64encode(hashlib.sha256(text.encode("utf-8")).digest()).decode() + "'"
 
 
     for path in ("/", "/usage", "/how"):
@@ -202,13 +255,31 @@ try:
               set(pol.get("img-src", ["*"])) <= {"'self'", "data:", "blob:"}, pol.get("img-src"))
         check(f"[policy] {path}: the page's script may call this site only", pol.get("connect-src") == ["'self'"], pol.get("connect-src"))
         check(f"[policy] {path}: a form may post to this site only", pol.get("form-action") == ["'self'"], pol.get("form-action"))
-        check(f"[policy] {path}: frames only of this site (a chart can never take its frame elsewhere)",
-              pol.get("frame-src") == ["'self'"], pol.get("frame-src"))
+        check(f"[policy] {path}: no frame at all (the page shows none: a chart is drawn by the page itself)",
+              pol.get("frame-src") == ["'none'"], pol.get("frame-src"))
         check(f"[policy] {path}: no sound or video, no plugins, no base address",
               pol.get("media-src") == ["'none'"] and pol.get("object-src") == ["'none'"] and pol.get("base-uri") == ["'none'"])
-        check(f"[policy] {path}: scripts from this site and the one library address, nowhere else",
-              set(pol.get("script-src", ["*"])) <= {"'self'", "'unsafe-inline'", "'unsafe-eval'", W.PAGE_LIBRARIES}
-              and W.PAGE_LIBRARIES == "https://cdnjs.cloudflare.com", pol.get("script-src"))
+        # What may run as script, read from the very page that came with the policy (by this
+        # test's own reading of the page, not the server's).
+        page = got["body"]
+        own = [fingerprint(m.group(1)) for m in re.finditer(r"<script(?![^>]*\bsrc=)(?![^>]*\btype=\"application/)[^>]*>(.*?)</script>", page, re.S)]
+        tags = re.findall(r'<script\b[^>]*\bsrc="([^"]+)"', page)
+        named = set(re.findall(r"https://cdnjs\.cloudflare\.com/ajax/libs/[A-Za-z0-9._@-]+/[0-9][A-Za-z0-9.+-]*/[A-Za-z0-9._/-]+\.js", page))
+        src = pol.get("script-src", ["*"])
+        marks, files = [x for x in src if x.startswith("'sha256-")], [x for x in src if x.startswith("https://")]
+        check(f"[policy] {path}: script may be the page's own script, by its fingerprint ({len(own)} block(s)), and nothing else written in a page",
+              own and sorted(marks) == sorted(set(own)), (marks, own))
+        check(f"[policy] {path}: and the exact library files the page names ({len(files)}), each at a fixed version, not the library site as a whole",
+              set(files) == named and set(tags) <= named and W.PAGE_LIBRARIES not in src
+              and all(re.fullmatch(r"https://cdnjs\.cloudflare\.com/ajax/libs/[^/]+/\d[^/]*/.+\.js", f) for f in files), sorted(set(files) ^ named))
+        check(f"[policy] {path}: nothing else may run: no script written into the page later, no handler in a tag, no text turned into code",
+              len(src) == len(marks) + len(files)
+              and not any(w in " ".join(src) for w in ("unsafe-inline", "unsafe-eval", "unsafe-hashes", "strict-dynamic", "wasm-unsafe-eval", "'self'", "*", "data:", "blob:")),
+              [x for x in src if x not in marks and x not in files])
+        handlers = re.findall(r"<[a-zA-Z][^<>]*\son[a-z]+\s*=", page)
+        check(f"[policy] {path}: the page needs none of that itself (no handler written in a tag, no 'javascript:' address, no text run as code)",
+              not handlers and "javascript:" not in page and not re.search(r"new Function\(|[^\w.]eval\(|set(?:Timeout|Interval)\(\s*['\"`]|document\.write", page),
+              handlers[:2])
         wide = [f"{k} {v}" for k, vs in pol.items() for v in vs if v in ("*", "http:", "https:", "ws:", "wss:") or v.startswith("*.")]
         check(f"[policy] {path}: no rule names every address", not wide, wide)
         check(f"[policy] {path}: only this site (and the Chiron it belongs to) may frame it",
@@ -225,6 +296,22 @@ try:
     pol, got = policy_of("/")
     check("[policy] or switch it off, which leaves the frame rule there was before", pol == {"frame-src": ["'self'"]}, pol)
     os.environ.pop("CHIRON_MCP_PAGE_POLICY")
+
+    # The fingerprint is of the page as sent: a page changed on disk gets its own, and a script
+    # block added to a page is not covered by the fingerprint of the one that was there.
+    sample = b"<!doctype html><html><head><script src=\"https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js\"></script></head>" \
+             b"<body><script>one()</script><script type=\"application/json\">{\"a\": 1}</script><script>two()</script><script>one()</script>" \
+             b"<p>https://cdnjs.cloudflare.com/ajax/libs/evil/latest/x.js https://cdnjs.cloudflare.com/ https://cdnjs.cloudflare.com.evil.example/ajax/libs/a/1/x.js</p></body></html>"
+    got_src = W.page_scripts(sample)
+    check("[policy] each script block of a page has its own fingerprint; a block of data has none; a library needs a version",
+          got_src == [fingerprint("one()"), fingerprint("two()"), "https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.2/marked.min.js"], got_src)
+    check("[policy] a page with no script may run none", "script-src 'none'" in W.Handler._page_headers(
+        type("H", (), {"_allowed_origins": lambda self: set()})(), b"<html><body>hello</body></html>")["Content-Security-Policy"])
+    odd = [o for o in ("https://ui.example.org", "https://x.example.org; script-src *", "https://y.example.org, *", "'unsafe-inline'", "*", "https://z.example.org 'unsafe-eval'")]
+    pol_text = W.Handler._page_headers(type("H", (), {"_allowed_origins": lambda self: set(odd)})(), b"<script>one()</script>")["Content-Security-Policy"]
+    plain = W.Handler._page_headers(type("H", (), {"_allowed_origins": lambda self: set()})(), b"<script>one()</script>")["Content-Security-Policy"]
+    check("[policy] an operator's list of sites that may frame the page cannot add a rule or widen one",
+          pol_text == plain + " https://ui.example.org" and plain.endswith("frame-ancestors 'self'") and pol_text.count(";") == 13, pol_text[-120:])
 except Exception as exc:  # noqa: BLE001
     stopped("policy", exc)
 
@@ -360,6 +447,48 @@ try:
 
     R = fresh.THREADS
     check("[load] the most answers one person may have being written at once is set", 0 < fresh.MAX_AT_ONCE <= 8, fresh.MAX_AT_ONCE)
+    if not hasattr(fresh, "MAX_TOTAL"):
+        check("[load] there is a limit on answers across everyone together", False, "this code has none")
+    else:
+        check("[load] the most answers written at once for everyone together is set, from the memory",
+              2 <= fresh.MAX_TOTAL <= 16 and fresh._memory_bytes(), fresh.MAX_TOTAL)
+        os.environ["CHIRON_MCP_MAX_TOTAL"] = "3"
+        check("[load] an operator can set it", fresh._max_total() == 3)
+        os.environ["CHIRON_MCP_MAX_TOTAL"] = "many"
+        check("[load] a setting that is not a number falls back to the memory rule, not to no limit",
+              2 <= fresh._max_total() <= 16, fresh._max_total())
+        os.environ.pop("CHIRON_MCP_MAX_TOTAL")
+        was = fresh.MAX_TOTAL, fresh.MAX_AT_ONCE
+        for total, each, want in ((4, 4, 2), (5, 4, 2), (16, 4, 4), (2, 4, 1), (8, 2, 2), (0, 4, 4), (6, 0, 3)):
+            fresh.MAX_TOTAL, fresh.MAX_AT_ONCE = total, each
+            check(f"[load] a person's share with {total or 'no'} in all and {each or 'no'} each is {want}",
+                  fresh.per_person() == want, fresh.per_person())
+        fresh.MAX_TOTAL, fresh.MAX_AT_ONCE = was
+        T = fresh._Threads()
+        check("[load] a place is taken and counted in one step", T.take("a", "ana", 2, 3) == "ok" and T.held() == 1)
+        check("[load] the same conversation again is not counted twice", T.take("a", "ana", 2, 3) == "ok" and T.held() == 1)
+        T.take("b", "ana", 2, 3)
+        check("[load] a person over their share is told so", T.take("c", "ana", 2, 3) == "person" and T.held() == 2)
+        check("[load] someone else still gets a place", T.take("d", "ben", 2, 3) == "ok" and T.held() == 3)
+        check("[load] when the server is full, the next one is told the server is full, whoever they are",
+              T.take("e", "cy", 2, 3) == "total" and T.take("f", "ben", 2, 3) == "total" and T.held() == 3)
+        T.claim("a", None)
+        check("[load] a place freed is a place for the next", T.take("e", "cy", 2, 3) == "ok" and T.held() == 3)
+        import threading as _th
+        T2, got = fresh._Threads(), []
+        def grab(i):
+            got.append(T2.take(f"t{i}", f"u{i}", 2, 5))
+        ts = [_th.Thread(target=grab, args=(i,)) for i in range(40)]
+        [t.start() for t in ts]; [t.join() for t in ts]
+        check("[load] forty people asking in the same instant: exactly the total get a place",
+              got.count("ok") == 5 and got.count("total") == 35 and T2.held() == 5, (got.count("ok"), T2.held()))
+        check("[load] the line for a place is short: a person's share each",
+              T2.wait_in("ana", 2, 10) and T2.wait_in("ana", 2, 10) and not T2.wait_in("ana", 2, 10))
+        for i in range(8):
+            T2.wait_in(f"w{i}", 2, 10)
+        check("[load] and bounded for everyone together", not T2.wait_in("late", 2, 10) and sum(T2._waiting.values()) == 10)
+        T2.wait_out("ana"); T2.wait_out("ana"); T2.wait_out("ana")
+        check("[load] leaving the line frees the place in it", "ana" not in T2._waiting and T2.wait_in("late", 2, 10))
     for i in range(fresh.MAX_AT_ONCE):
         R.claim(f"busy-{i}", "greedy")
     R.claim("other-1", "someone-else")
@@ -389,6 +518,45 @@ try:
     for i in range(real.MAX_AT_ONCE):
         R.claim(f"busy-{i}", None)
     check("[load] when their answers end, the count is back to none", R.held_by("greedy") == 0)
+    if hasattr(real, "MAX_TOTAL"):
+        # the whole server full of other people's answers: a question waits a moment, then is
+        # turned away in words; nothing is started and nothing stays held
+        for t in list(R._claims):
+            R.claim(t, None)
+        (STATE / "started.txt").unlink(missing_ok=True)
+        real.MAX_TOTAL, real.WAIT_SECONDS = 3, 1
+        for i in range(3):
+            R.claim(f"full-{i}", f"person-{i}")
+        t0 = time.time()
+        events = list(real.ask_stream("How many patients?", None, "latecomer", False))
+        names = [e for e, _ in events if e != "ping"]
+        check("[load] the server full: the question waits, is told so, then is turned away, and no model program is started",
+              names == ["step", "error"] and events[0][1] == "waiting" and "as many questions as it can" in events[-1][1]
+              and not (STATE / "started.txt").exists() and 0.8 <= time.time() - t0 < 8, (names, round(time.time() - t0, 1)))
+        check("[load] and it leaves nothing held and nobody in the line",
+              sorted(R._claims) == ["full-0", "full-1", "full-2"] and not R._waiting, (sorted(R._claims), R._waiting))
+        real.WAIT_SECONDS = 20
+        import threading as _th2
+        _th2.Timer(1.2, lambda: R.claim("full-0", None)).start()
+        t0 = time.time()
+        events = list(real.ask_stream("How many patients?", None, "latecomer", False))
+        names = [e for e, _ in events if e != "ping"]
+        check("[load] a place frees while it waits: the question goes ahead (the model program is started)",
+              names[:1] == ["step"] and (STATE / "started.txt").exists() and time.time() - t0 < 15
+              and "as many questions" not in json.dumps(events), (names[:4], round(time.time() - t0, 1)))
+        check("[load] afterwards its place is free again and the line is empty",
+              sorted(R._claims) == ["full-1", "full-2"] and not R._waiting, (sorted(R._claims), R._waiting))
+        # leaving while waiting (the browser closed): nothing stays held
+        R.claim("full-0", "person-0")
+        gen = real.ask_stream("How many patients?", None, "leaver", False)
+        first = next(gen)
+        gen.close()
+        check("[load] leaving while waiting frees everything it held",
+              first == ("step", "waiting") and sorted(R._claims) == ["full-0", "full-1", "full-2"] and not R._waiting
+              and all(not lk.locked() for t, lk in R._locks.items() if not t.startswith("full-")),
+              (first, sorted(R._claims), R._waiting))
+        for t in list(R._claims):
+            R.claim(t, None)
 except Exception as exc:  # noqa: BLE001
     stopped("load", exc)
 
@@ -475,6 +643,45 @@ try:
     check("[wire] an honest request with a body is still read", status == 200 and body.startswith("{"), (status, body[:60]))
 except Exception as exc:  # noqa: BLE001
     stopped("wire", exc)
+
+# ================================================================ [reply]
+try:
+    print("\n# [reply] every reply, whatever sends it")
+
+    def heads(got: bytes) -> dict:
+        end = got.find(b"\r\n\r\n")
+        lines = got[:end].decode("latin-1").split("\r\n")[1:] if end > 0 else []
+        return {k.strip().lower(): v.strip() for k, v in (ln.split(":", 1) for ln in lines if ":" in ln)}
+
+    REPLIES = {
+        "the page": req("GET", "/", {}),
+        "a JSON answer": req("GET", "/health", {}),
+        "an address that is not there": req("GET", "/no-such-address", {}),
+        "a POST to an address that is not there": req("POST", "/no-such-address", {"Content-Length": 0}),
+        "a method the server does not take": req("PUT", "/health", {"Content-Length": 0}),
+        "a HEAD": req("HEAD", "/", {}),
+        "a refusal for where a request came from": req("POST", "/forget", {"Origin": EVIL, "Content-Type": "application/json", "Content-Length": 2}, b"{}"),
+        "a request line the server cannot read": b"GET <script>alert(1)</script> nonsense words here\r\n\r\n",
+        "a request line with a version that is not one": b"GET / HTTP/9.9\r\nHost: x\r\n\r\n",
+        "a body with no stated length": req("POST", "/flag", {"Origin": OWN, "Transfer-Encoding": "chunked"}, b"0\r\n\r\n"),
+        "a code file that is not there": req("GET", "/code-file?trace=" + "0" * 32 + "&name=r1-x.csv", {"Sec-Fetch-Site": "same-origin"}),
+    }
+    got = {label: raw(data) for label, data in REPLIES.items()}
+    seen = {label: heads(g) for label, g in got.items()}
+    missing = [label for label, h in seen.items() if h.get("x-content-type-options") != "nosniff"]
+    check(f"[reply] no reply can be read as another kind of file than it says it is ({len(REPLIES)} kinds of reply, the server's own refusals included)",
+          not missing and all(seen.values()), missing or [k for k, v in seen.items() if not v])
+    loose = [label for label, h in seen.items() if h.get("content-type", "").startswith("text/html") and "content-security-policy" not in h
+             and "content-security-policy-report-only" not in h]
+    check("[reply] no HTML reply is without rules: a page of Ask's has its own, any other (a refusal's page) may do nothing at all",
+          not loose and "default-src 'none'" in seen["an address that is not there"].get("content-security-policy", "")
+          and "sandbox" in seen["an address that is not there"].get("content-security-policy", ""), loose or seen["an address that is not there"])
+    named = sorted({h.get("server", "") for h in seen.values()})
+    check("[reply] the server names itself Ask, and not the program or version it runs on", named == ["Ask"], named)
+    echoed = [label for label, g in got.items() if b"<script>alert(1)</script>" in g]
+    check("[reply] a request the server cannot read is not written back into its reply as it came", not echoed, echoed)
+except Exception as exc:  # noqa: BLE001
+    stopped("reply", exc)
 
 srv.shutdown()
 print()

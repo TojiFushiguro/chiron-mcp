@@ -167,8 +167,8 @@ def ask(who: str, q: str, picked: str | None = None) -> dict:
     params = {"q": q, "dataset": DS}
     if picked:
         params["from"] = picked
-    r = urllib.request.Request(f"{ASK}/ask?" + urllib.parse.urlencode(params),
-                               headers={"Cookie": f"sessionid={SESSIONS[who]}"})
+    r = urllib.request.Request(f"{ASK}/ask", data=json.dumps(params).encode(), method="POST",
+                               headers={"Cookie": f"sessionid={SESSIONS[who]}", "Content-Type": "application/json"})
     events: dict = {}
     event = None
     with urllib.request.urlopen(r, timeout=360) as resp:

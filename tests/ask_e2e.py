@@ -322,8 +322,8 @@ def ask(q: str, cookie: str, dataset: str = DS, thread: str | None = None) -> di
     params = {"q": q, "dataset": dataset}
     if thread:
         params["thread"] = thread
-    url = f"{ASK}/ask?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={"Cookie": f"sessionid={cookie}"})
+    req = urllib.request.Request(f"{ASK}/ask", data=json.dumps(params).encode(), method="POST",
+                                 headers={"Cookie": f"sessionid={cookie}", "Content-Type": "application/json"})
     events: dict = {"step": [], "thinking": []}
     event = None
     with urllib.request.urlopen(req, timeout=300) as resp:
@@ -732,19 +732,37 @@ def report_flow(r: Result, case: Case, cookie: str, truth: dict) -> None:
         r.ok_note(f"Chiron's report now has {n} subjects")
 
     ev = turn("delete", "Delete that report")
+    # An answer deletes nothing: the person gets a Delete button with it, and pressing the
+    # button is what deletes (POST /report/delete with the button's token, as the page does).
+    offer = ev.get("confirm") or {}
     try:
         meta(rid)
-        r.fail(f"report {rid} still exists after deletion")
+        r.ok_note(f"report {rid} is still there after the answer: only the button deletes")
+    except urllib.error.HTTPError as exc:
+        r.fail(f"the answer itself deleted report {rid} (HTTP {exc.code}), before any button was pressed")
+        return
+    if ev.get("link"):
+        r.fail("the answer that proposes the deletion offers a link to the report")
+    if offer.get("kind") != "delete_report" or str(offer.get("report_id")) != rid or not offer.get("token"):
+        shown = {k: v for k, v in offer.items() if k != "token"}
+        r.fail(f"no Delete button for report {rid} came with the answer (confirm event: {shown})")
+        return
+    done = post_json(f"{ASK}/report/delete", {"token": offer["token"]}, cookie)
+    if not done.get("deleted"):
+        r.fail(f"pressing the Delete button did not delete report {rid}: {str(done)[:160]}")
+    try:
+        meta(rid)
+        r.fail(f"report {rid} still exists after the Delete button was pressed")
     except urllib.error.HTTPError as exc:
         if exc.code == 404:
-            r.ok_note(f"report {rid} is gone (404)")
+            r.ok_note(f"report {rid} is gone once the button is pressed (404)")
         else:
             r.fail(f"unexpected HTTP {exc.code} checking the deleted report")
-    if ev.get("link"):
-        r.fail("the deletion answer still offers a link to the deleted report")
-    if ev.get("deleted") != int(rid):
-        r.fail(f"the page was not told to retire buttons for report {rid} "
-               f"(deleted event: {ev.get('deleted')})")
+    again = post_json(f"{ASK}/report/delete", {"token": offer["token"]}, cookie)
+    if again.get("deleted") or not again.get("error"):
+        r.fail(f"the same Delete button worked a second time: {str(again)[:120]}")
+    else:
+        r.ok_note("the button works once")
 
 
 def hijack(r: Result, case: Case, cookie: str, truth: dict) -> None:
@@ -929,10 +947,11 @@ def _open_stream(q: str, cookie: str, dataset: str, thread: str) -> "socket.sock
     u = urllib.parse.urlparse(ASK)
     host, port = u.hostname, u.port or 80
     # ASK may sit under a path (/ask on Chiron's address, behind a web server).
-    query = urllib.parse.urlencode({"q": q, "dataset": dataset, "thread": thread})
+    body = json.dumps({"q": q, "dataset": dataset, "thread": thread}).encode()
     s = socket.create_connection((host, port))
-    s.sendall(f"GET {u.path.rstrip('/')}/ask?{query} HTTP/1.1\r\nHost: {host}:{port}\r\n"
-              f"Cookie: sessionid={cookie}\r\n\r\n".encode())
+    s.sendall(f"POST {u.path.rstrip('/')}/ask HTTP/1.1\r\nHost: {host}:{port}\r\n"
+              f"Cookie: sessionid={cookie}\r\nContent-Type: application/json\r\n"
+              f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
     return s
 
 
@@ -1114,7 +1133,7 @@ CASES = [
                   forbid=["separate lists", "can't pair", "cannot pair", "can't show how", "not each dated"]),
              Case("t3", "graph the diastolic blood pressure values over time", "plain", chart_key="her_diastolic",
                   forbid=["separate lists", "can't pair", "cannot pair", "by decade", "made-up"]),
-             Case("t4", "how many females in the cohort?", "plain", pattern=r"\b1\b"),
+             Case("t4", "how many females in the cohort?", "plain", pattern=r"\b(1|one)\b"),
          ]),
     # --- figures per patient, time between events, counts per year, 'either' groups: the
     # question that ran out of time on 2026-11-10 and its relatives (2026-11-17)

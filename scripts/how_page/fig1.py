@@ -30,7 +30,7 @@ def build() -> str:
     b0 = N(1, "Sign-on", ["Chiron's own login page, or your institution's sign-on standing in front of the site."], kind="gate", tag="gate")
     c0 = N(5, "Chiron signs you in", ["Starts a session and sets its cookie in your browser. With an institution's sign-on, a newcomer's account is made here: never staff."])
 
-    s1 = N(0, "You ask", ["GET /ask: the question, the dataset, the conversation, the model picked. The browser adds Chiron's session cookie."], num=1)
+    s1 = N(0, "You ask", ["POST /ask: the question, the dataset, the conversation, the model picked, in its body. The browser adds Chiron's session cookie."], num=1)
     s2 = N(1, "Routed", ["The site's web server passes /ask to the Ask server. Ask is at the same address as Chiron, so the browser sends it the same cookie."], num=2)
     s3 = N(2, "Same site?", ["Only Ask's own page may call: the browser's Sec-Fetch-Site and Origin say where a request comes from."], kind="gate", num=3, tag="gate", no="403 for any other site")
     s4 = N(2, "Who is asking?", ["Only the session cookie says. No header, no address field, nothing typed in the chat."], kind="gate", num=4, tag="gate", no="\"Log in to Chiron first\"")
