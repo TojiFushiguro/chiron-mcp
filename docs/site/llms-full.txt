@@ -10,7 +10,7 @@ The pages of the Ask docs, in reading order, as Markdown: Overview, What Ask is,
 
 What Ask is, how it keeps Chiron's permissions, and how to add it to a Chiron you already run.
 
-New: [The code tool, and a security review in seven rounds](changelog.html#v-f961409)
+New: [Security updates for Ask's packages and images](changelog.html#v-17c5411)
 
 Ask is an add-on for Chiron. People ask about a dataset in plain words, and the answer comes from Chiron's own query engine, run with their own permissions.
 
@@ -2397,6 +2397,26 @@ What changed in Ask, newest first, and the version each change arrived in.
 **Which version do you run?** Ask's releases are not numbered: a version is a commit in the repository. In your `chiron-mcp` folder, `git log -1 --format="%h %ad" --date=short` shows yours. Every entry above it on the timeline is what an update brings.
 
 ## December 2026
+
+### Security updates, and a group chat from a conversation (19 Dec, version 17c5411)
+
+Django and Django REST framework security releases, images built from base images pinned by their fingerprint, and a shared conversation can become a group chat. These docs now open from Ask itself.
+
+**Security**
+
+- Django 5.2.20 and Django REST framework 3.18.3, with their makers' security fixes (Django rates two of them high), and newer certifi, PyJWT and urllib3.
+- Every image starts from a base image pinned by its fingerprint and takes Debian's security updates when it is built. The image that serves people and the code boxes keep no package installer.
+
+**New**
+
+- Turn into a group chat: the owner of a shared conversation can make it a group chat from Share. The group can be no lower than the answers so far, and each person it was shared with is checked at the group's level first.
+- These docs open from the new chat area ("Learn more about Ask"), served by Ask at `/ask/docs/`.
+
+**Fixed**
+
+- A chat removed by the limit on kept chats no longer comes back.
+
+**When you update:** Update as usual ([Update Ask](updating.html#update)). Where the code tool is on, build its two box images again as well ([The code tool](code-tool.html#on)).
 
 ### The code tool, sealed tighter (18 Dec, version f961409)
 

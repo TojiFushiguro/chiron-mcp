@@ -19,6 +19,27 @@ KINDS = [
 
 RELEASES = [
     {
+        "date": "2026-12-19", "version": "17c5411",
+        "title": "Security updates, and a group chat from a conversation",
+        "announce": "Security updates for Ask's packages and images",
+        "summary": "Django and Django REST framework security releases, images built from base images pinned by their "
+                   "fingerprint, and a shared conversation can become a group chat. These docs now open from Ask itself.",
+        "changes": [
+            ("security", "Django 5.2.20 and Django REST framework 3.18.3, with their makers' security fixes (Django rates "
+                         "two of them high), and newer certifi, PyJWT and urllib3."),
+            ("security", "Every image starts from a base image pinned by its fingerprint and takes Debian's security "
+                         "updates when it is built. The image that serves people and the code boxes keep no package "
+                         "installer."),
+            ("new", "Turn into a group chat: the owner of a shared conversation can make it a group chat from Share. The "
+                    "group can be no lower than the answers so far, and each person it was shared with is checked at "
+                    "the group's level first."),
+            ("new", "These docs open from the new chat area (\"Learn more about Ask\"), served by Ask at `/ask/docs/`."),
+            ("fixed", "A chat removed by the limit on kept chats no longer comes back."),
+        ],
+        "update": "Update as usual ([Update Ask](updating.html#update)). Where the code tool is on, build its two box "
+                  "images again as well ([The code tool](code-tool.html#on)).",
+    },
+    {
         "date": "2026-12-18", "version": "f961409",
         "title": "The code tool, sealed tighter",
         "announce": "The code tool, and a security review in seven rounds",
