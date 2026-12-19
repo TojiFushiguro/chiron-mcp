@@ -1,0 +1,45 @@
+---
+title: Settings
+lead: Every setting, with its default and what it does.
+---
+<p>In the add-on, settings go in <code>askpatch/.env</code>, and <code>docker compose up -d</code> applies a change. Defaults are the add-on's, and they are the careful end of each choice. Where the <a href="full-stack.html">full stack</a> uses another name in <code>deploy/.env</code>, it is shown under the setting.</p>
+
+<h2 id="chiron">Your Chiron</h2>
+<p>Where the Chiron is that Ask is added to. The full stack sets these itself.</p>
+{{settings:chiron}}
+
+<h2 id="site">The site, sign-on and the browser</h2>
+{{settings:site}}
+
+<h2 id="access">What Ask may show</h2>
+{{settings:access}}
+
+<h2 id="conversations">Conversations</h2>
+{{settings:conversations}}
+
+<h2 id="limits">Limits</h2>
+<p>Each has a default that suits most servers. Together they keep one person, or one long text, from stalling Ask for everyone.</p>
+{{settings:limits}}
+
+<h2 id="models">Models</h2>
+<p>Set the lines of one model. <a href="models.html#lines">Choose the model</a> has them in full.</p>
+{{settings:models}}
+
+<h2 id="admin">Usage, traces and logs</h2>
+{{settings:admin}}
+
+<h2 id="code">The code tool</h2>
+<p>Only in the <a href="full-stack.html">full stack</a> for now, so these are the names in <code>deploy/.env</code>. <a href="code-tool.html#on">The code tool</a> says how to switch it on.</p>
+{{settings:code}}
+
+<h2 id="stack">The full stack only</h2>
+<p>These go in <code>deploy/.env</code>.</p>
+{{settings:stack}}
+
+<h2 id="build">Building and checking</h2>
+{{settings:build}}
+
+<h2 id="fixed">Set for you</h2>
+<p>The compose files set these. They are listed so that you know what they are.</p>
+{{settings:fixed}}
+<p>The Chiron tools can also be used from other AI clients, as a server of their own. Its settings are in the repository's README, under "HTTP endpoint".</p>

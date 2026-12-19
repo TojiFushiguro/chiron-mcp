@@ -59,8 +59,9 @@ finally:
     srv.shutdown()
 
 index = (W.WEBUI / "index.html").read_text()
-link = re.search(r'<a href="how" target="_blank" rel="noopener">Learn more about Ask</a>', index)
-check("the new chat area links to it, in a new tab", bool(link) and "const how = el('p', 'how');" in index)
+link = re.search(r'<a href="docs/" target="_blank" rel="noopener">Learn more about Ask</a>', index)
+check("the new chat area's 'Learn more about Ask' opens Ask's docs, in a new tab (this page stays at /how)",
+      bool(link) and "const how = el('p', 'how');" in index)
 line = index[index.index("const how = el('p', 'how');"):index.index("h.appendChild(how);")]
 check("in one short, plain line", "Curious how it works?" in line and "not the AI" not in line and len(re.sub(r"<[^>]+>", "", line)) < 400)
 

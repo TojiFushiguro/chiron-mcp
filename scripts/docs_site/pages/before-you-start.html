@@ -1,0 +1,102 @@
+---
+title: Before you start
+lead: Four decisions your site has to make, and what the machine needs. Settle these and the setup itself is about an hour's work.
+---
+<h2 id="decisions">Four decisions</h2>
+<p>None of these is technical. Each one is easier to make before anything is installed than after.</p>
+
+<h3 id="d-model">1. Which model answers, and who pays for it</h3>
+<p>Ask needs an AI model: Claude (with an Anthropic key, or on Amazon Bedrock), OpenAI, Google Gemini, or a model on your own network. A hosted model charges for each question, to whoever holds the key or the cloud account. A model of your own costs hardware instead. <a href="models.html">Choose the model</a> compares them.</p>
+
+<h3 id="d-data">2. Whether your data may go to that model</h3>
+<p>To answer, Ask sends the model each question and what it read from Chiron for it: a short description of the dataset, counts, and patient rows when the person asking may see them. With a hosted model, that leaves your network.</p>
+<div class="callout phi">
+  <p class="callout-title">With PHI, this decides everything else</p>
+  <p>Use only a model service your organization has approved for PHI (one covered by a business associate agreement), or a model on your own network. Never a personal account. Ask your privacy or compliance office before you install, not after.</p>
+</div>
+
+<h3 id="d-cap">3. How much Ask may show</h3>
+<p>Ask has a cap of its own, on top of each person's access in Chiron. Out of the box it is <b>de-identified</b>: even a person with full access in Chiron gets de-identified answers through Ask. Raising it to full access is one setting (<code>CHIRON_MCP_MAX_ACCESS_LEVEL=phi</code>), and makes sense only with a model approved for PHI.</p>
+<p>Names are a separate switch on each person's row in Chiron ("may see identifying columns"). Without it Ask shows no names, at any level.</p>
+<p>Check one Chiron setting while you are here. In the Django admin, each dataset has "autocreate chiron user" and "auto access level": Chiron's own pages give anyone new that level on their first visit. Ask never creates access by asking, but its Admin page warns while that level is above aggregate.</p>
+
+<h3 id="d-admin">4. Who looks after it</h3>
+<p>One named person, a superuser in Chiron. They read the <a href="running.html#admin">Admin page</a> (usage, cost, the answers people reported), keep Ask up to date, and decide how long conversations are kept. By default a conversation is kept until its owner deletes it. <code>CHIRON_MCP_THREAD_TTL_HOURS</code> deletes idle ones instead, and <code>CHIRON_MCP_KEEP_CHATS</code> keeps only each person's latest so many.</p>
+<p>One more choice can wait: the <a href="code-tool.html">code tool</a>, which runs Python and R on a person's own data. It is off until a site switches it on, and so far it runs only in the full stack.</p>
+
+<h2 id="answers">Your site's answers</h2>
+<p>Tick these off as you settle them. The ticks are kept in this browser only.</p>
+<div class="check-bar" data-for="decisions"><span class="count"></span><span class="track"><span class="fill"></span></span><button type="button">Copy the list</button></div>
+<ul class="checklist" data-checklist="decisions">
+  <li><label><input type="checkbox" data-key="model"><span><b>The model, and who pays for it</b><span>Which service or which server, and whose key or account.</span></span></label></li>
+  <li><label><input type="checkbox" data-key="approval"><span><b>Approval for that model to receive this data</b><span>From your privacy or compliance office, when a dataset holds PHI.</span></span></label></li>
+  <li><label><input type="checkbox" data-key="cap"><span><b>The access cap</b><span>De-identified (the default) or full access.</span></span></label></li>
+  <li><label><input type="checkbox" data-key="autocreate"><span><b>Chiron's auto-create rule, per dataset</b><span>What a newcomer gets on their first visit to Chiron's own pages.</span></span></label></li>
+  <li><label><input type="checkbox" data-key="admin"><span><b>A named admin</b><span>Who reads the Admin page and keeps Ask up to date.</span></span></label></li>
+  <li><label><input type="checkbox" data-key="retention"><span><b>How long conversations are kept</b><span>For good, or deleted after so many idle hours.</span></span></label></li>
+  <li><label><input type="checkbox" data-key="machine"><span><b>The machine meets the list below</b><span>Chiron 6.5 or 7.2 on Postgres, Docker, memory, the web server.</span></span></label></li>
+</ul>
+
+<h2 id="needs">What the machine needs</h2>
+<ul>
+  <li><b>Chiron 6.5 or 7.2</b> (tried on 6.5.4 and 7.2.0), with its databases on Postgres. A Chiron that keeps its metadata in SQLite runs Ask <a href="setup.html#sqlite">on the host instead of in Docker</a>.</li>
+  <li><b>Your Chiron source code and Django project folder</b> on the same machine. A site's own Chiron, with its own settings module, settings read from the environment or extra packages, works too: <a href="setup.html#step-2">step 2</a> says what to add.</li>
+  <li><b>The Chiron UI source code</b> (<code>is4r-chiron-ui</code>, tried on 4.3 and 4.8.1), so that you can rebuild it with the Ask tab.</li>
+  <li><b>Docker</b> with Compose 2.17 or newer, and about 5 GB of free disk to build Ask. The finished image is about 1.5 GB.</li>
+  <li><b>About 2 GB of free memory</b> for Ask, a little more with the translator for OpenAI or Gemini.</li>
+  <li><b>Access to the web server</b> in front of Chiron: nginx, Apache or Caddy. Not needed for a Chiron on your own computer.</li>
+  <li><b>Chiron's normal login.</b> Ask sees who is signed in through Chiron's own login, with sessions in Django's database or cache (the default). Single sign-on in front of Chiron is fine, as long as people end up logged in to Chiron. A gateway that names the person in a header works too: <a href="setup.html#gateway">name that header</a>.</li>
+  <li><b>Internet access</b> to build Ask, and to reach the model unless it runs on your own network. <a href="setup.html#proxy">Behind a proxy</a> works.</li>
+  <li><b>People's browsers reach <code>cdnjs.cloudflare.com</code>.</b> The Ask page gets its chart, PDF and spreadsheet libraries from there, each pinned to its fingerprint.</li>
+</ul>
+<p>So far the add-on has been set up on a Mac. A Linux server and <a href="setup.html#windows">Windows</a> should work, and have not been tried with the add-on yet.</p>
+
+<h2 id="unchanged">What Ask does not change</h2>
+<p>Chiron's code, settings and databases. Ask reads Chiron's metadata and warehouse, as the person who is logged in. Installing it runs no migration and writes to no Chiron file. Remove the container, the route and the tab, and Chiron is as it was.</p>
+<p>Ask carries three small fixes for Chiron and applies them inside its own process only, when your Chiron lacks them. Your Chiron's files are not touched.</p>
+<div class="callout warn">
+  <p class="callout-title">One of those fixes matters to Chiron itself</p>
+  <p>On pandas 3, Chiron's own Analysis page hides small counts only in the first column of a two-way table for aggregate-only accounts. Ask's answers are not affected, but Chiron's page is, with or without Ask. A site with aggregate-only accounts should apply <code>askpatch/chiron-fixes.patch</code> to its Chiron. <code>askpatch/Chiron-upstream-changes.pdf</code> is the write-up.</p>
+</div>
+
+<h2 id="kept">What will be kept on your server</h2>
+<p>Worth showing your privacy office along with the model.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>What</th><th>Holds</th><th>Kept</th></tr></thead>
+<tbody>
+<tr><td class="k">Conversations</td><td>Each answer's trace and the model's transcript, and the files code made where the code tool is on. They can hold patient rows, at the level the person was allowed.</td><td>Until the owner deletes the conversation, or as the limits you set say. In Ask's own storage, not in Chiron.</td></tr>
+<tr><td class="k">Usage ledger</td><td>One row per answer: who, which dataset, which model, tokens, cost. No question text.</td><td>For good, unless you set a number of days.</td></tr>
+<tr><td class="k">Ask's log</td><td>One line per call. No question text, no values.</td><td>As your server keeps logs.</td></tr>
+<tr><td class="k">Your web server's access log</td><td>The address of every request: which page, which conversation's id. No question text: a question travels in the body of its request.</td><td>As your web server rotates logs.</td></tr>
+<tr><td class="k">At the model service</td><td>Each prompt: the question, the dataset description, the tool results.</td><td>As that service's settings say.</td></tr>
+</tbody></table></div>
+<p><a href="permissions.html#kept">Permissions</a> has the full list.</p>
+
+<h2 id="tried">What has been tried, and what has not</h2>
+<div class="cols">
+  <div class="box yes">
+    <p class="box-title"><span class="pill yes">Tried</span></p>
+    <ul>
+      <li>The add-on on Chiron 6.5.4 with UI 4.3.0, behind nginx, Apache and Caddy: every step, the check, turning Ask off, removing it, adding it back, updating.</li>
+      <li>The add-on on a site's own Chiron 7.2.0 with UI 4.8.1, set up by following the add-on's own guide alone: its own settings module, 13 extra packages, settings read from the environment, and sign-on by a gateway header.</li>
+      <li>A Chiron on a Mac with no web server, and Ask joined to the Docker network of a Chiron in Docker.</li>
+      <li>Claude on Amazon Bedrock. A model on the same computer (Ollama), directly and through the translator.</li>
+      <li>The full stack on a Linux server, behind an institution's sign-on, with Claude on Bedrock.</li>
+      <li>The <a href="permissions.html#checked">permission checks</a>, on a test copy and on that live server.</li>
+      <li>Every <a href="security.html">security check</a> and the code tool, on that live server, on 18 December 2026.</li>
+    </ul>
+  </div>
+  <div class="box nope">
+    <p class="box-title"><span class="pill no">Not tried yet</span></p>
+    <ul>
+      <li>The add-on on a Linux server. Every add-on test so far ran on a Mac with Docker Desktop.</li>
+      <li>Windows.</li>
+      <li>Real OpenAI, Gemini and Anthropic API keys.</li>
+      <li>In the add-on: charts, Excel, PDF reports and group chats. They are the same code as in the full stack, where they were tried.</li>
+      <li>The code tool in the add-on, or anywhere but a Linux server.</li>
+      <li>Chiron versions other than 6.5 and 7.2.</li>
+      <li>A real dataset's own PHI flags and permission groups. The rules were checked on made-up data.</li>
+    </ul>
+  </div>
+</div>
+<p>The check at the end of the setup tells you quickly whether something does not fit. The first site to install from these pages will find things they got wrong: please write them down.</p>

@@ -3,9 +3,14 @@
 # A box has no network when it runs, so every package code may load is installed here
 # (Debian's own builds of the CRAN packages, fixed by the Debian release). plotly and
 # htmlwidgets make interactive charts, saved as one self-contained HTML file.
-FROM debian:bookworm-slim
+# Base images by digest (the list for every platform, so a Mac and a server build the same):
+# a rebuild uses exactly these until they are raised on purpose, like the pins in
+# constraints.txt. Raised 19 Dec 2026.
+FROM debian:bookworm-slim@sha256:8fc23199a66929a35c183c2592c022cd5a99f07fd512fc0e1b9cee4b7329fe2c
 
+# Debian's security updates published since the base image was made, then the packages.
 RUN apt-get update \
+ && apt-get -y upgrade \
  && apt-get install -y --no-install-recommends \
       r-base-core r-cran-survival r-cran-ggplot2 r-cran-dplyr r-cran-tidyr r-cran-broom \
       r-cran-readr r-cran-jsonlite r-cran-plotly r-cran-htmlwidgets fonts-dejavu-core \

@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Using Ask · Ask docs</title>
+<meta name="description" content="For the people who type the questions: how to ask, how to read and check an answer, and how to keep, share and report a chat.">
+<script>(function(){try{var q=new URLSearchParams(location.search).get('theme');var t=q||localStorage.getItem('ask-docs-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body class="page" data-page="using-ask">
+<a class="skip" href="#content">Skip to the page</a>
+<header class="top">
+  <button class="icon-btn nav-toggle" type="button" aria-label="Show the list of pages" aria-expanded="false"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
+  <button class="search-open" type="button" aria-label="Search the docs"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><span>Search the docs</span><kbd class="search-key">&#8984;K</kbd></button>
+  <div class="top-right">
+    <a class="top-link" href="how-it-works.html">How it works</a>
+    <a class="top-link" href="setup.html">Set it up</a>
+    <a class="top-link" href="changelog.html">Changelog</a>
+    <button class="icon-btn theme-toggle" type="button" aria-label="Switch between light and dark"><svg class="i-sun" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.6v1.8M10 15.6v1.8M2.6 10h1.8M15.6 10h1.8M4.8 4.8l1.3 1.3M13.9 13.9l1.3 1.3M4.8 15.2l1.3-1.3M13.9 6.1l1.3-1.3"/></svg><svg class="i-moon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.2 11.9A6.6 6.6 0 0 1 8.1 3.8a6.6 6.6 0 1 0 8.1 8.1z"/></svg></button>
+  </div>
+</header>
+<div class="shell">
+  <nav class="side" aria-label="All pages"><div class="nav-group"><p class="nav-title">Start here</p><ul><li><a href="index.html">Overview</a></li><li><a href="what-ask-is.html">What Ask is</a></li><li><a href="using-ask.html" aria-current="page">Using Ask</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="accuracy.html">Accuracy</a></li><li><a href="security.html">Security</a></li></ul></div><div class="nav-group"><p class="nav-title">Bring it to your site</p><ul><li><a href="before-you-start.html">Before you start</a></li><li><a href="models.html">Choose the model</a></li><li><a href="setup.html">Add Ask to your Chiron</a></li><li><a href="full-stack.html">Run the full stack</a></li></ul></div><div class="nav-group"><p class="nav-title">Run it</p><ul><li><a href="running.html">Day to day</a></li><li><a href="updating.html">Updating</a></li><li><a href="code-tool.html">The code tool</a></li><li><a href="permissions.html">Permissions</a></li><li><a href="troubleshooting.html">When something goes wrong</a></li></ul></div><div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="words.html">Words</a></li><li><a href="changelog.html">Changelog</a></li></ul></div></nav>
+  <main id="content" class="content">
+    <article>
+<header class="page-head"><h1>Using Ask</h1><p class="lead">For the people who type the questions: how to ask, how to read and check an answer, and how to keep, share and report a chat.</p></header>
+<p>Ask is a tab in Chiron, on the dataset you have open. Type a question in plain words, or pick one of the cards. Chiron's own query engine counts every answer with your own access, so Ask never shows you a patient or a field that Chiron would not.</p>
+<figure class="shot" id="shot-new-chat"><div class="shot-frame"><img src="img/new-chat.webp" width="808" height="696" alt="A new chat in Ask: the heading Ask about Synthea 10k, topic chips (All, Counts, Breakdowns, Charts, Results, Reports), six starter questions in cards, a line offering a new group chat, a link to learn more about Ask, and the question box with the model menu." loading="lazy" decoding="async"><button class="shot-zoom" type="button" aria-label="See this picture at full size"></button></div><figcaption>A new chat. The six cards are questions built from the dataset's own values, each showing something different Ask can do, and they change with every new chat.</figcaption></figure>
+
+<h2 id="ask">Ask a question<a class="anchor" href="#ask" aria-label="Link to this section: Ask a question">#</a></h2>
+<p>Ask the way you would ask a colleague who knows the dataset. Every question below is in the fixed set Ask is tested with, where each answer is compared with a count made straight from the database (<a href="accuracy.html#measured">Accuracy</a>). The names come from a test dataset of made-up patients: use your own dataset's.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>To get</th><th>Ask, for example</th></tr></thead>
+<tbody>
+<tr><td class="k">A count</td><td>"How many female patients have asthma?"</td></tr>
+<tr><td class="k">Numbers and dates</td><td>"How many patients earn between $30,000 and $60,000?" "How many patients were born before 1950?"</td></tr>
+<tr><td class="k">Patients without something</td><td>"How many patients do not have hypertension?"</td></tr>
+<tr><td class="k">A follow-up</td><td>"How many of them are women?", then "And of those, how many earn over $50,000?"</td></tr>
+<tr><td class="k">A breakdown or a chart</td><td>"Break down asthma patients by gender and race." "Which 5 conditions affect the most patients? Chart it."</td></tr>
+<tr><td class="k">Change over time</td><td>"How many patients were first diagnosed with asthma in each year? Chart it."</td></tr>
+<tr><td class="k">One patient</td><td>"Show the health trajectory of the patient born on 1929-12-14", then "Graph the diastolic blood pressure values over time." Only where your access shows patient records</td></tr>
+<tr><td class="k">A figure per patient</td><td>"Which asthma patient has the highest total visit cost?"</td></tr>
+<tr><td class="k">Patients in Chiron</td><td>"Load a COPD cohort into my query." "Save a type 2 diabetes cohort as a report."</td></tr>
+<tr><td class="k">What there is</td><td>"What can I filter on?"</td></tr>
+</tbody></table></div>
+<ul>
+  <li><b>Say exactly what you mean by numbers and dates.</b> "More than 3", "at least 3", "between 2015 and 2020", "before 1950".</li>
+  <li><b>Follow-ups build on the last answer.</b> "Of those", "them" and "now only" narrow the group it counted. For a new subject, start a new chat, so nothing carries over.</li>
+  <li><b>Ask for the form you want:</b> "chart it", "as a table", "by gender and race", "make a PDF of this", "put these patients in my Results with birthdate and city".</li>
+  <li><b>After your access changes, start a new chat.</b> An old chat may repeat an earlier "no", because the model remembers what it said.</li>
+  <li><b>Send turns into Stop</b> while Ask works on an answer.</li>
+</ul>
+
+<h2 id="answer">Read the answer<a class="anchor" href="#answer" aria-label="Link to this section: Read the answer">#</a></h2>
+<figure class="shot" id="shot-answer"><div class="shot-frame"><img src="img/answer.webp" width="808" height="294" alt="An answer to &quot;How many patients have asthma?&quot;: it leads with 841 patients, says what was counted and the four spellings that were merged, and has a Query · 841 button, two suggested follow-ups, and the buttons Trace, Report a problem and Save question." loading="lazy" decoding="async"><button class="shot-zoom" type="button" aria-label="See this picture at full size"></button></div><figcaption>The answer to "How many patients have asthma?", on made-up patients.</figcaption></figure>
+<p>An answer opens with the figure, then says what was counted: which value, which of its spellings, what was left out. Read that line first. If Ask counted the wrong thing, that is where it shows.</p>
+<ul>
+  <li><b>Query · 841</b> opens the same patients in Chiron's query builder, to go on working with them there. The number on the button is Chiron's own count, made again as you. Ask shows the button only when that count matches a figure the answer opens with.</li>
+  <li><b>The two follow-ups</b> are questions to ask next. A click asks one.</li>
+  <li><b>Trace</b> shows how the answer was made. <a href="#report">Report a problem</a> and <a href="#keep">Save question</a> are further down this page.</li>
+</ul>
+
+<h3 id="trace">The Trace<a class="anchor" href="#trace" aria-label="Link to this section: The Trace">#</a></h3>
+<figure class="shot" id="shot-trace"><div class="shot-frame"><img src="img/trace.webp" width="800" height="544" alt="The Trace of an answer, opened at Summary: total time, model and Chiron time, tokens and cost; what happened, including one Chiron call that returned 841 patients; and two passed checks, that every figure in the answer traces back to a Chiron result and that only counts came back." loading="lazy" decoding="async"><button class="shot-zoom" type="button" aria-label="See this picture at full size"></button></div><figcaption>The Trace of that answer, at Summary.</figcaption></figure>
+<p>Under every answer. It names the model that answered, lists each call to Chiron with what came back, and shows the time and cost. <b>Show step</b> opens a call in full. The <b>Checks</b> compare every figure in the answer with what Chiron returned. They say so when a figure appears in no result, or when the model worked it out itself, as with a percentage or a difference: check that arithmetic against the counts.</p>
+<p>Summary is enough for most questions. Detailed adds where each figure came from, and Debug the raw record, for an admin looking into a wrong answer. Copy JSON and Download hand the whole trace on. A trace can hold patient rows, so send it only where patient data may go.</p>
+
+<h2 id="files">Charts, tables and files<a class="anchor" href="#files" aria-label="Link to this section: Charts, tables and files">#</a></h2>
+<figure class="shot" id="shot-chart"><div class="shot-frame"><img src="img/chart.webp" width="784" height="387" alt="A chart card titled Asthma patients by race and gender, Synthea 10k, with bars for Female and Male across five groups, and the buttons Image, Excel and Table." loading="lazy" decoding="async"><button class="shot-zoom" type="button" aria-label="See this picture at full size"></button></div><figcaption>A chart in an answer, with its three buttons.</figcaption></figure>
+<ul>
+  <li><b>Under a chart,</b> Image saves it as a picture and Excel as a spreadsheet. Table shows the numbers instead, and Chart brings the chart back.</li>
+  <li><b>A PDF report:</b> ask for one. "Make a PDF of asthma patients by gender and race." The answer holds a card with Download PDF and Open. The PDF is made in your browser and holds what you asked for, with its charts.</li>
+  <li><b>The whole chat as a PDF:</b> Export PDF, at the top right of the chat, opens a printable copy of the conversation to save as a PDF. On a narrow screen it is under the <b>⋯</b> button.</li>
+  <li><b>Patients into Chiron:</b> "Put these patients in my Results with birthdate and city" fills Chiron's Results tab, and "save this as a report" saves a Chiron report. Chiron's own rules for whose report is whose still apply. Deleting a report takes a button.</li>
+</ul>
+
+<h2 id="code">Questions that need code<a class="anchor" href="#code" aria-label="Link to this section: Questions that need code">#</a></h2>
+<p>Where your site has switched on <a href="code-tool.html">the code tool</a>, Ask can also run a statistical test, fit a model or draw a chart of its own. "Is asthma more common in women than men? Use a chi-square test." The code runs on your own data, with your access, in a sealed box with no network.</p>
+<figure class="shot" id="shot-opus-offer"><div class="shot-frame"><img src="img/opus-offer.webp" width="792" height="204" alt="Above the question box: &quot;This question needs code (a test, a model or a custom chart). Opus 5.5 checks its work more carefully. Switch to Opus 5.5 for this answer?&quot; with the buttons Switch to Opus 5.5 and Keep Haiku 5.5." loading="lazy" decoding="async"><button class="shot-zoom" type="button" aria-label="See this picture at full size"></button></div><figcaption>The offer, above the question box.</figcaption></figure>
+<p>Where the site offers Opus 5.5 and another model is chosen, Ask suggests Opus for questions like these and for PDF reports. Either button sends the question, and the chat remembers the choice. After yes, its later code or PDF questions go to Opus 5.5 by themselves. After no, it does not ask again in that chat.</p>
+<figure class="shot" id="shot-code"><div class="shot-frame"><img src="img/code.webp" width="784" height="360" alt="The code block of an answer: Python, how long it ran and on 10,000 patients, the buttons Copy, Show output and Hide code, and the Python that ran: it reads the patients and their conditions, makes a table of gender against asthma, and runs a chi-square test." loading="lazy" decoding="async"><button class="shot-zoom" type="button" aria-label="See this picture at full size"></button></div><figcaption>The code block of an answer that ran a chi-square test, with its code shown.</figcaption></figure>
+<p>Show code shows exactly what ran, and Show output what it printed. The answer gives the result in words.</p>
+
+<h2 id="chats">Your chats<a class="anchor" href="#chats" aria-label="Link to this section: Your chats">#</a></h2>
+<div class="beside">
+<div>
+<ul>
+  <li><b>They follow you</b> to any browser, named from their first answer.</li>
+  <li><b>The star saves a chat.</b> Saved chats come first.</li>
+  <li><b>Search chats</b> looks through their names and the questions in them.</li>
+  <li><b>Delete</b> asks first. A deleted chat cannot be brought back.</li>
+  <li><b>Where a site keeps only each person's latest chats,</b> a note under the list says how many. A new chat beyond that deletes the oldest, and a notice names it. Saved, shared and group chats are always kept.</li>
+  <li><b>Your own total,</b> questions and cost, is at the foot of the list.</li>
+</ul>
+</div>
+<figure class="shot" id="shot-sidebar"><div class="shot-frame"><img src="img/sidebar.webp" width="272" height="425" alt="The list of chats: New chat, Search chats, one chat under Saved with a filled star, two chats under Today, and the note &quot;Ask keeps your 50 latest chats here. Saved, shared and group chats are always kept.&quot;" loading="lazy" decoding="async"><button class="shot-zoom" type="button" aria-label="See this picture at full size"></button></div><figcaption>The list of chats, with one saved.</figcaption></figure>
+</div>
+
+<h2 id="sharing">Sharing and group chats<a class="anchor" href="#sharing" aria-label="Link to this section: Sharing and group chats">#</a></h2>
+<p><b>Share</b>, at the top right of a chat of your own, lets named colleagues read it. The rules, in short:</p>
+<ul>
+  <li><b>A reader sees only what their own access covers.</b> An answer given above it shows a note in its place.</li>
+  <li><b>You may let a colleague continue the chat</b> if their access covers yours. Their questions there run at your access, because the model remembers the earlier answers. The share box says why someone cannot.</li>
+  <li><b>A reader may share it on,</b> for reading only, or <b>Clone</b> it: a copy of their own, continued at their own access.</li>
+  <li><b>Others see your questions</b> in a shared chat and a group chat. Leave out patient identifiers.</li>
+</ul>
+<p>Where your site has them, <b>group chats</b> start from the line under the cards on a new chat. A group is one conversation on one dataset for several named people.</p>
+<ul>
+  <li><b>One level for everyone.</b> Whoever makes the group picks the access every answer is given at, and nobody below it can join.</li>
+  <li><b>Roles.</b> The owner and admins add and remove people under <b>People</b>, members ask, and viewers read.</li>
+  <li><b>Together.</b> Each question shows who asked it, and the page shows who is typing. A group chat cannot be copied, and the code tool is not offered in it.</li>
+</ul>
+<p>The full rules, for admins, are in <a href="running.html#sharing">Day to day</a>.</p>
+
+<h2 id="report">When an answer looks wrong<a class="anchor" href="#report" aria-label="Link to this section: When an answer looks wrong">#</a></h2>
+<p>Check it first: the line that says what was counted, the Query button, the Trace. <a href="accuracy.html#check">Check an answer yourself</a> goes through them. Then press <b>Report a problem</b> under the answer:</p>
+<ol class="steps small">
+  <li><p><b>Pick what is wrong:</b> Wrong figure or answer, Incomplete, Could not do what I asked, or Something else.</p></li>
+  <li><p><b>Add a note</b> if it helps: what you expected, or what you were after.</p></li>
+  <li><p><b>Send report.</b> The question, the answer and its Trace go to the people who run Ask, on their Admin page.</p></li>
+</ol>
+
+<h2 id="cannot">When Ask cannot answer<a class="anchor" href="#cannot" aria-label="Link to this section: When Ask cannot answer">#</a></h2>
+<p>It says so in a sentence, and does not guess. Some questions take too long: after 4 minutes (the default) Ask stops and says so. A narrower question, such as one lab or condition, a smaller group or a date range, usually answers in seconds.</p>
+
+<h2 id="keep">Questions to keep<a class="anchor" href="#keep" aria-label="Link to this section: Questions to keep">#</a></h2>
+<p><b>Save question</b>, under an answer, keeps the question to ask again. <b>Questions</b>, at the top right, lists your saved questions and the team questions an admin picked for this dataset. A click puts one in the question box, to send as it is or change first.</p>
+
+    </article>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="what-ask-is.html"><span><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10H4M9 5l-5 5 5 5"/></svg>Previous</span><b>What Ask is</b></a><a class="next" href="how-it-works.html"><span>Next<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg></span><b>How it works</b></a></nav>
+    <footer class="foot"><p>Ask is an add-on for Chiron. These pages are built from <code>scripts/docs_site</code> in the chiron-mcp repository and describe the code they ship with.</p><p class="foot-links"><a href="changelog.html">Changelog</a><a href="security.html">Security</a><a href="#content">Back to top</a></p></footer>
+  </main>
+  <nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#ask">Ask a question</a></li><li class="l2"><a href="#answer">Read the answer</a></li><li class="l3"><a href="#trace">The Trace</a></li><li class="l2"><a href="#files">Charts, tables and files</a></li><li class="l2"><a href="#code">Questions that need code</a></li><li class="l2"><a href="#chats">Your chats</a></li><li class="l2"><a href="#sharing">Sharing and group chats</a></li><li class="l2"><a href="#report">When an answer looks wrong</a></li><li class="l2"><a href="#cannot">When Ask cannot answer</a></li><li class="l2"><a href="#keep">Questions to keep</a></li></ul></nav>
+</div>
+<div class="scrim" hidden></div>
+<div class="search" role="dialog" aria-modal="true" aria-label="Search the docs" hidden>
+  <div class="search-box">
+    <label class="search-field"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><input type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-label="Search the docs"><kbd>esc</kbd></label>
+    <div class="search-results" role="listbox" aria-label="Results"></div>
+    <p class="search-hint"><span><kbd>&uarr;</kbd><kbd>&darr;</kbd> to move</span><span><kbd>enter</kbd> to open</span><span><kbd class="search-key">&#8984;K</kbd> or <kbd>/</kbd> opens search on any page</span></p>
+  </div>
+</div>
+<div class="zoom" role="dialog" aria-modal="true" aria-label="At full size" hidden><button class="zoom-close" type="button" aria-label="Close">Close</button><div class="zoom-body"></div></div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

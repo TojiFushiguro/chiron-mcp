@@ -1,0 +1,53 @@
+<div class="tabs" data-group="model">
+  <div class="tab-panel" data-tab="claude" data-label="Claude API key">
+    ```env
+    ANTHROPIC_API_KEY=sk-ant-...
+    ```
+    <p>The simplest choice. For a menu of models, add for example <code>CHIRON_MCP_ASK_MODELS=claude-haiku-5-5=Haiku 5.5,claude-sonnet-5-5=Sonnet 5.5</code>.</p>
+  </div>
+  <div class="tab-panel" data-tab="bedrock" data-label="Bedrock">
+    ```env
+    CLAUDE_CODE_USE_BEDROCK=1
+    AWS_REGION=us-east-1
+    ANTHROPIC_MODEL=us.anthropic.claude-haiku-5-5
+    ```
+    <p><b>On an EC2 server</b> the server's own AWS role is used. Its metadata hop limit must be 2, or the container cannot reach the role and every answer fails with "Could not load AWS credentials". <b>Anywhere else</b>, set <code>AWS_PROFILE</code> too and add <code>COMPOSE_FILE=compose.yml:compose.aws.yml</code>.</p>
+    <p>On Bedrock the model ids start with <code>us.anthropic.</code>, and the role must be allowed to call each model you list.</p>
+  </div>
+  <div class="tab-panel" data-tab="openai" data-label="OpenAI or Gemini">
+    <p>Ask talks to these through a small translator, LiteLLM, which comes with the add-on and starts next to Ask.</p>
+    ```env
+    OPENAI_API_KEY=sk-...
+    GEMINI_API_KEY=...
+    # any long random string, for example from: python3 -c "import secrets; print(secrets.token_hex(24))"
+    LITELLM_MASTER_KEY=...
+    # the models people can pick, as id=Label, separated by commas
+    CHIRON_MCP_ASK_MODELS=gpt-6.2-sol=GPT-6.2 Sol,gemini-3.8-flash=Gemini 3.8 Flash
+    # start the translator together with Ask
+    COMPOSE_FILE=compose.yml:compose.litellm.yml
+    ```
+    <p>The models are listed in <code>litellm.yaml</code>. To use others, change the names there and in <code>CHIRON_MCP_ASK_MODELS</code>. One key is enough.</p>
+  </div>
+  <div class="tab-panel" data-tab="own" data-label="Your own model">
+    <p>Ollama speaks Ask's format itself. Nothing leaves your network, which makes this a choice that suits PHI.</p>
+    ```env
+    ANTHROPIC_BASE_URL=http://host.docker.internal:11434
+    ANTHROPIC_AUTH_TOKEN=not-needed
+    DISABLE_PROMPT_CACHING=1
+    CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS=1
+    CHIRON_MCP_ASK_MODELS=your-model=Your model
+    ```
+    <ul>
+      <li>The model needs good tool calling and a context of at least 64k tokens. In Ollama, make a version of the model with <code>PARAMETER num_ctx 65536</code> in its Modelfile.</li>
+      <li>On Linux, start Ollama with <code>OLLAMA_HOST=0.0.0.0</code>, so Ask's container can reach it.</li>
+      <li>Other model servers (vLLM, LM Studio) go through the translator: add them to <code>litellm.yaml</code>. For vLLM, write the model as <code>hosted_vllm/</code> and its name, with the server's address as <code>api_base</code>, and add <code>additional_drop_params: ["thinking", "reasoning_effort"]</code>.</li>
+    </ul>
+  </div>
+  <div class="tab-panel" data-tab="account" data-label="Claude account">
+    <p>Only for trying Ask by yourself. Never for a team, and never with PHI. Leave the model lines unset and log the container in once, in a real terminal:</p>
+    ```bash
+    docker compose exec -it ask claude
+    ```
+    <p>Choose the subscription login, open the link it prints, approve, paste the code back, then type <code>/exit</code>.</p>
+  </div>
+</div>

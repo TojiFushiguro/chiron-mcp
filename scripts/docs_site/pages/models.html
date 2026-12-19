@@ -1,0 +1,64 @@
+---
+title: Choose the model
+lead: Ask sends each question, and what it reads from Chiron for it, to an AI model. Which model is your choice, and with PHI it is the most important one you make.
+---
+<h2 id="phi">PHI first</h2>
+<p>For each question the model receives the question, a short description of the dataset (the variables the person may use and their common values), and every result Ask looks up: counts, and patient rows when the person may see them. With a hosted model, all of that leaves your network.</p>
+<div class="callout phi">
+  <p class="callout-title">The rule</p>
+  <p>If a dataset holds PHI, use only a model service your organization has approved for PHI (one covered by a business associate agreement), or a model on your own computer or network. Never a personal account or a free plan.</p>
+</div>
+<p>Ask's cap is de-identified unless you raise it, so PHI-flagged variables reach the model in their de-identified forms or not at all. That does not make the model's approval unnecessary: at the de-identified level Chiron still shows birthdate, zip code and gender for each patient, where the dictionary does not flag them.</p>
+
+<h2 id="choices">The choices</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Model</th><th>Where the data goes</th><th>You need</th><th>Tried</th></tr></thead>
+<tbody>
+<tr><td class="k">Claude, with an Anthropic API key</td><td>To Anthropic</td><td>An API key</td><td><span class="pill maybe">Not with a real key yet</span></td></tr>
+<tr><td class="k">Claude on Amazon Bedrock</td><td>To Bedrock in your own AWS account</td><td>An AWS role or profile allowed to call the models</td><td><span class="pill yes">Yes, the most</span></td></tr>
+<tr><td class="k">OpenAI or Google Gemini</td><td>To OpenAI or Google</td><td>Their API key. The translator (LiteLLM) comes with the add-on</td><td><span class="pill maybe">Through the translator, not with real keys</span></td></tr>
+<tr><td class="k">A model on your own network</td><td>Nowhere</td><td>A model server such as Ollama, a model with good tool calling and a 64k context</td><td><span class="pill yes">Yes, with Ollama</span></td></tr>
+<tr><td class="k">Your own Claude account</td><td>To Anthropic, under your personal account</td><td>A Claude Pro or Max account</td><td><span class="pill no">For trying only</span></td></tr>
+</tbody></table></div>
+
+<h2 id="lines">The lines for each</h2>
+<p>These go in the add-on's <code>.env</code>. Set one, then run <code>docker compose up -d</code>.</p>
+{{partial:model-lines}}
+<p>In the <a href="full-stack.html">full stack</a> the same settings have shorter names in <code>deploy/.env</code>: <code>ASK_MODELS</code>, <code>ASK_BASE_URL</code>, <code>ASK_AUTH_TOKEN</code>, <code>ASK_DISABLE_PROMPT_CACHING</code> and <code>ASK_DISABLE_BETAS</code>. <a href="settings.html#models">Settings</a> lists both.</p>
+
+<h2 id="menu">The model menu</h2>
+<p><code>CHIRON_MCP_ASK_MODELS</code> lists the models people may switch between on the Ask page, as <code>id=Label</code> pairs separated by commas. Haiku is the default when it is listed, else Opus, else the first. Without the setting there is one model and no menu.</p>
+<ul>
+  <li>Only listed models can be chosen. A name that is not on the list is ignored.</li>
+  <li>The trace under each answer names the model that answered.</li>
+  <li>Where the menu has Opus 5.5 and another model is picked, the page offers to switch to Opus 5.5 before a question that asks for a PDF, or one that needs the code tool where it is on. The person says OK or keeps their model, and that choice holds for the rest of the chat. An answer from the switch says so. Group chats are not offered it.</li>
+  <li>On Bedrock, the AWS role must be allowed to call each listed model. A model Bedrock refuses is dropped from the menu for as long as the server runs, and the next one answers. The trace says so.</li>
+</ul>
+
+<h2 id="two-servers">Two servers in one menu</h2>
+<p>The menu can mix models from two places: your provider's, and a few on a second model server. A model on your own network next to Claude on Bedrock, for example. Name the second server and say which of the listed models it answers:</p>
+```env
+CHIRON_MCP_ASK_MODELS=us.anthropic.claude-haiku-5-5=Haiku 5.5,my-model=My model (our server)
+CHIRON_MCP_ASK_SERVER_URL=http://litellm:4000
+CHIRON_MCP_ASK_SERVER_TOKEN=...
+CHIRON_MCP_ASK_SERVER_MODELS=my-model
+```
+<ul>
+  <li>A question for one of those models goes to that server and nowhere else. Your provider's keys and sign-ins are left out of that run.</li>
+  <li>Such a model answers only when a person picks it. It is never the default, and a model your provider refuses is never replaced by one on the other server.</li>
+  <li>A follow-up asked of a model on the other server sends it the conversation so far, the earlier answers and results included. Put a place in the label, as above, so people can see where a model runs.</li>
+  <li>The second server has to be reachable from the machine Ask runs on. A server that only answers inside one network cannot be used from outside it.</li>
+</ul>
+
+<h2 id="expect">What to expect from a model that is not Claude</h2>
+<p>Ask was built and tuned on Claude. Other models answer through the same tools and the same checks, so permissions hold whichever model you pick. What differs is how often the answer is right.</p>
+<p>On a benchmark of 49 questions over a made-up dataset of 100,000 patients, Claude Haiku 5.5 answered 48 correctly. Qwen3.8 27B, served by vLLM on an institution's own network, answered 46. Qwen3-VL 235B and Qwen3-Coder Next answered 41, Qwen3-Next 80B answered 39, and gpt-oss-20b on a laptop answered 22, with 20 questions timing out.</p>
+<div class="callout">
+  <p class="callout-title">For a model of your own</p>
+  <p>It has to call tools well and hold a context of 64k tokens: the dataset description, the tool results and a long conversation. A model of the Qwen3 class with 80B parameters or more is the place to start. Compare a few answers with Chiron before people rely on it. Local models are also slower: raise <code>CHIRON_MCP_TURN_SECONDS</code> if answers stop at four minutes.</p>
+</div>
+
+<h2 id="cost">What it costs</h2>
+<p>A hosted model charges in tokens for each call. Only a question, and an admin's check of a team question, call the model. A follow-up carries the conversation so far, so a long conversation costs more per question than a new one.</p>
+<p>You do not have to estimate: the <a href="running.html#admin">Admin page</a> shows the real spend per day, per person, per model and per dataset, and the trace under an answer shows what that answer cost. <a href="how-it-works.html#tokens">What uses tokens</a> has the full list.</p>
+<p>Those costs are Claude's list prices, so answers from a model that is not Claude show no cost there. Your provider's bill has the real figure.</p>

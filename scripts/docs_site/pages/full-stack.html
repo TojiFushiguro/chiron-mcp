@@ -1,0 +1,141 @@
+---
+title: Run the full stack
+lead: Chiron, its UI with the Ask tab, and made-up patients, started together with Docker behind one address. For trying Ask before you touch your own Chiron, or for starting a new site.
+---
+<div class="callout">
+  <p class="callout-title">Already running a Chiron?</p>
+  <p>Then this is not the page for it. <a href="setup.html">Add Ask to your Chiron</a> adds Ask beside the Chiron you have, without changing it.</p>
+</div>
+
+<h2 id="what">What starts</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Service</th><th>What it is</th><th>Reachable from outside</th></tr></thead>
+<tbody>
+<tr><td class="k">web</td><td>Caddy: the built UI, HTTPS, the password in front, the routes</td><td><span class="pill yes">Yes, the only one</span></td></tr>
+<tr><td class="k">chiron</td><td>Chiron's Django app. It builds the demo data on its first start</td><td><span class="pill">No</span></td></tr>
+<tr><td class="k">ask</td><td>The Ask server</td><td><span class="pill">No</span></td></tr>
+<tr><td class="k">db</td><td>Postgres 17: the warehouse and Chiron's metadata</td><td><span class="pill">No</span></td></tr>
+<tr><td class="k">runner</td><td>Only with the <a href="code-tool.html">code tool</a>: the one container that can start code boxes, and the only one given Docker's socket</td><td><span class="pill">No network at all</span></td></tr>
+<tr><td class="k">tunnel</td><td>A Cloudflare tunnel, only in tunnel mode</td><td><span class="pill">Outbound only</span></td></tr>
+</tbody></table></div>
+<p>The demo holds about 300 made-up patients, plus Chiron's small test datasets.</p>
+
+<h2 id="reach">Pick how it is reached</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Mode</th><th>Use it when</th><th>What it needs</th></tr></thead>
+<tbody>
+<tr><td class="k"><code>local</code></td><td>Trying it on this machine only</td><td>Nothing. It serves <code>http://localhost:8088</code></td></tr>
+<tr><td class="k"><code>tunnel</code></td><td>The domain's DNS is on Cloudflare. The easiest way to a real address: no router changes, no open ports</td><td>A new Cloudflare tunnel, its token in <code>deploy/.env</code>, and a public hostname pointed at <code>http://web:80</code></td></tr>
+<tr><td class="k"><code>https</code></td><td>The name points at your public address and ports 80 and 443 reach this machine</td><td>Nothing else. Caddy gets and renews the certificate</td></tr>
+</tbody></table></div>
+
+<h2 id="setup">Set it up</h2>
+<p>You need Docker, running, with at least 6 GB of memory (in Docker Desktop: Settings, Resources), and about 10 GB of disk.</p>
+<ol class="steps">
+<li>
+<h3>Get it and start it</h3>
+```bash
+git clone {{repo}}
+cd chiron-mcp/deploy
+./setup.sh --local
+```
+<p>For a real address, replace <code>--local</code> with <code>--domain chiron.example.org --mode tunnel</code> or <code>--mode https</code>. The first run builds the images and then the demo data, about 10 minutes in all. It is safe to run again: the secrets in <code>deploy/.env</code> are kept, and an interrupted first start finishes on the next one.</p>
+<p>When it finishes it prints the address and the site password, which is also saved in <code>deploy/.gate-password</code>.</p>
+</li>
+<li>
+<h3>Connect a model</h3>
+<p>For a quick look by yourself, log the server in to your own Claude account, in a separate terminal window:</p>
+```bash
+cd chiron-mcp/deploy && docker compose exec -it ask claude
+```
+<p>Choose the subscription login, open the link it prints, approve, paste the code back, then type <code>/exit</code>. This is fine for made-up data, and for nothing else.</p>
+<p>For anything more, use one of the choices on <a href="models.html">Choose the model</a>. A model server of your own goes in <code>deploy/.env</code>:</p>
+```env
+ASK_BASE_URL=http://ollama.example.org:11434
+ASK_AUTH_TOKEN=not-needed
+ASK_DISABLE_PROMPT_CACHING=1
+ASK_DISABLE_BETAS=1
+ASK_MODELS=your-model=Your model
+```
+<p>Claude on Bedrock goes in a <code>compose.override.yml</code> beside <code>compose.yml</code>, which Docker reads by itself:</p>
+```yaml
+services:
+  ask:
+    environment:
+      CLAUDE_CODE_USE_BEDROCK: "1"
+      AWS_REGION: us-east-1
+```
+<p>with the models people may pick in <code>deploy/.env</code>, for example <code>ASK_MODELS=us.anthropic.claude-haiku-5-5=Haiku 5.5</code>. On an EC2 server the machine's role is used, and its metadata hop limit must be 2. Then <code>docker compose up -d ask</code>.</p>
+</li>
+<li>
+<h3>Check it</h3>
+```bash
+python3 check.py
+```
+<p>Every line should say PASS. The last one asks Ask a real question, through the same front door a browser uses.</p>
+<p>Then open the address, type the site password, and click one of the demo login buttons. <b>Ask</b> is the tab beside Aggregate.</p>
+</li>
+</ol>
+
+<h2 id="path">Under a path, behind another web server</h2>
+<p>To put the whole site at a path such as <code>https://example.org/chiron/</code>, behind a web server that forwards that path with its prefix intact (Apache: <code>ProxyPass /chiron http://localhost:8088/chiron</code>), set two lines in <code>deploy/.env</code>:</p>
+```env
+BASE_PATH=/chiron
+PUBLIC_URL=https://example.org/chiron
+```
+<p>Then rebuild and restart with <code>docker compose up -d --build</code>. The UI is built for that prefix, Django adds it to every address it makes, and the Ask tab moves to <code>/chiron/ask/</code>.</p>
+
+<h2 id="sign-on">A sign-on gateway in front</h2>
+<p>Chiron has its own login page. On a site that already signs people in (an access manager, a Shibboleth service provider), everyone would meet a second login. Such a gateway forwards each request with headers that name the person, and with those Chiron can log the person in as themselves. Do it in this order:</p>
+<ol class="steps small">
+  <li><p><b>See what arrives.</b> Open <code>/ask/whoami</code> on the site, signed in as <code>admin</code>. It lists every request header the server received, and the values of those that may carry an identity.</p></li>
+  <li><p><b>Check that a visitor cannot forge one.</b> In the browser's console, on any page of the site (with the site's own path before <code>/ask</code>):</p>
+```js
+await (await fetch('/ask/whoami', {headers: {'X-Remote-User': 'forged'}})).json()
+```
+  <p>If the reply shows <code>forged</code> under the header you meant to use, the gateway passes a visitor's own value through, and that header is not safe to sign on with. Only a header the gateway strips or overwrites may be used. Gateways differ per header: check the exact one.</p></li>
+  <li><p><b>Check that nothing but the gateway reaches the web server.</b> <code>HTTP_PORT</code> in <code>deploy/.env</code> must bind the loopback address the proxy in front uses (<code>127.0.0.1:8088</code>), never every interface. A request that skipped the gateway could carry any header.</p></li>
+  <li><p><b>Lower Chiron's auto-create rule.</b> In the Django admin each dataset has "autocreate chiron user" and "auto access level". The demo datasets ship with full access there. Set it to aggregate or switch it off.</p></li>
+  <li><p><b>Turn it on</b>, in <code>deploy/.env</code>, then <code>docker compose up -d chiron ask</code>:</p>
+```env
+# the header that names the person (step 1)
+SSO_USER_HEADER=X-Remote-User
+# optional: names and email
+SSO_FIRST_NAME_HEADER=...
+SSO_LAST_NAME_HEADER=...
+SSO_EMAIL_HEADER=...
+# a newcomer's level on every dataset: agg (the default), deid, phi or none
+SSO_DEFAULT_ACCESS=agg
+# optional: the gateway's logout, so that Logout ends both sessions
+SSO_LOGOUT_URL=https://...
+```
+  <p>From then on a person who reaches the site is logged in to Chiron as themselves on their first request. A newcomer's account is made on first sight: never staff, never superuser, with the default access. An admin raises individuals on the <a href="running.html#access">Admin page</a>.</p>
+  <p>From then on the person the gateway names is the person, on every request: a session that belongs to someone else is not used, and behind the gateway the password form signs nobody in.</p>
+  <p>Nobody behind the gateway has a password, so Chiron's login page sends a signed-in person straight on to the site. Logout, and Chiron's hour without activity, end the Chiron session and land on a page that says so, with a button back in. With <code>SSO_LOGOUT_URL</code> set they go to the gateway's logout instead.</p></li>
+  <li><p><b>Prove it.</b> Open <code>/ask/whoami</code> as yourself: it should name you. Then run the <a href="permissions.html#run">permission checks</a>.</p></li>
+</ol>
+<div class="callout warn">
+  <p class="callout-title">What this rests on</p>
+  <p>The header is believed as it arrives. That is safe while the gateway overwrites it and nothing else can reach the web server. Both are properties of your network, not of this code, which is why steps 2 and 3 come before step 5.</p>
+</div>
+
+<h2 id="security">How the stack is closed</h2>
+<ul>
+  <li><b>A password in front, by default.</b> The demo login page has one-click buttons, so without the gate anyone who found the address could ask questions on your model account. Use <code>--no-gate</code> only when something else guards the site.</li>
+  <li><b>No one-click admin.</b> <code>admin</code> signs in with its own password, <code>ADMIN_PASSWORD</code> in <code>deploy/.env</code>, which the setup makes.</li>
+  <li><b>Only the web service publishes a port.</b> Postgres, Chiron and Ask are reachable only inside Docker.</li>
+  <li><b>The app containers hold none of root's powers.</b> Chiron, Ask and the runner run as an ordinary user, with every Linux capability dropped and no way to gain one.</li>
+  <li><b>Only the code runner can reach Docker,</b> and only when the code tool is on. No other container is given Docker's socket.</li>
+  <li><b>Every Ask page sends the browser a strict policy:</b> its own scripts and pinned libraries only, nothing sent to any other address (<code>ASK_PAGE_POLICY</code>).</li>
+  <li><b>Chiron's published secret key is replaced</b> with a random one. Django signs login sessions with it, and the one in Chiron's repository is public.</li>
+  <li><code>deploy/.env</code>, <code>deploy/gate.caddy</code> and <code>deploy/.gate-password</code> hold secrets. They are kept out of git. Do not paste them anywhere.</li>
+</ul>
+
+<h2 id="undo">Undo it all</h2>
+<ol>
+  <li>If you logged in to Claude: <code>docker compose exec -it ask claude</code>, then <code>/logout</code>, then <code>/exit</code>.</li>
+  <li><code>docker compose down -v --rmi all</code> removes the containers, the images and the data, with the conversations. With the code tool, also <code>docker image rm ask-sandbox-python:1 ask-sandbox-r:1</code>.</li>
+  <li>Tunnel mode: delete the tunnel, its public hostname and its DNS record in the Cloudflare dashboard. Https mode: remove the port forwards and the DNS record.</li>
+  <li>Delete <code>deploy/.env</code>, <code>deploy/gate.caddy</code> and <code>deploy/.gate-password</code>.</li>
+</ol>
+<p>To switch on the code tool, see <a href="code-tool.html#on">The code tool</a>. <a href="running.html">Day to day</a> and <a href="troubleshooting.html#stack">When something goes wrong</a> cover the rest. The commands there are run in <code>deploy/</code> instead of <code>askpatch/</code>, and updating is <code>git pull && ./setup.sh</code> with the same options as before (<a href="updating.html">Update Ask</a>, with a backup first).</p>

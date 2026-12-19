@@ -249,7 +249,7 @@ try:
 
     found_get = set(re.findall(r'"(/[^"\s]*)"', inspect.getsource(W.Handler.do_GET)))
     found_post = set(re.findall(r'"(/[^"\s]*)"', inspect.getsource(W.Handler.do_POST)))
-    OPEN = {"/", "/index.html", "/pdf-sw.js", "/health", "/usage", "/how"}      # pages and scripts, the same for everyone
+    OPEN = {"/", "/index.html", "/pdf-sw.js", "/health", "/usage", "/how", "/docs", "/docs/"}  # pages and scripts, the same for everyone
     check("[every] the addresses are read from the server itself", len(found_get) >= 15 and len(found_post) >= 8, (len(found_get), len(found_post)))
     QUERY = f"?id={'0' * 32}&q=x&trace={'0' * 32}&name=r1-x.csv&sha=x&thread={tid or 'x'}&dataset=d"
     BODIES = [b"{}", json.dumps({"thread": tid or "x", "q": "what did dana ask", "dataset": "d", "token": "x", "saved": True,

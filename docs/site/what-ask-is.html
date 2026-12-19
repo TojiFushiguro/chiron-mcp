@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>What Ask is · Ask docs</title>
+<meta name="description" content="A tab in Chiron where people ask about a dataset in plain words, and get answers built from Chiron&#x27;s own numbers.">
+<script>(function(){try{var q=new URLSearchParams(location.search).get('theme');var t=q||localStorage.getItem('ask-docs-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body class="page" data-page="what-ask-is">
+<a class="skip" href="#content">Skip to the page</a>
+<header class="top">
+  <button class="icon-btn nav-toggle" type="button" aria-label="Show the list of pages" aria-expanded="false"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
+  <button class="search-open" type="button" aria-label="Search the docs"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><span>Search the docs</span><kbd class="search-key">&#8984;K</kbd></button>
+  <div class="top-right">
+    <a class="top-link" href="how-it-works.html">How it works</a>
+    <a class="top-link" href="setup.html">Set it up</a>
+    <a class="top-link" href="changelog.html">Changelog</a>
+    <button class="icon-btn theme-toggle" type="button" aria-label="Switch between light and dark"><svg class="i-sun" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.6v1.8M10 15.6v1.8M2.6 10h1.8M15.6 10h1.8M4.8 4.8l1.3 1.3M13.9 13.9l1.3 1.3M4.8 15.2l1.3-1.3M13.9 6.1l1.3-1.3"/></svg><svg class="i-moon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.2 11.9A6.6 6.6 0 0 1 8.1 3.8a6.6 6.6 0 1 0 8.1 8.1z"/></svg></button>
+  </div>
+</header>
+<div class="shell">
+  <nav class="side" aria-label="All pages"><div class="nav-group"><p class="nav-title">Start here</p><ul><li><a href="index.html">Overview</a></li><li><a href="what-ask-is.html" aria-current="page">What Ask is</a></li><li><a href="using-ask.html">Using Ask</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="accuracy.html">Accuracy</a></li><li><a href="security.html">Security</a></li></ul></div><div class="nav-group"><p class="nav-title">Bring it to your site</p><ul><li><a href="before-you-start.html">Before you start</a></li><li><a href="models.html">Choose the model</a></li><li><a href="setup.html">Add Ask to your Chiron</a></li><li><a href="full-stack.html">Run the full stack</a></li></ul></div><div class="nav-group"><p class="nav-title">Run it</p><ul><li><a href="running.html">Day to day</a></li><li><a href="updating.html">Updating</a></li><li><a href="code-tool.html">The code tool</a></li><li><a href="permissions.html">Permissions</a></li><li><a href="troubleshooting.html">When something goes wrong</a></li></ul></div><div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="words.html">Words</a></li><li><a href="changelog.html">Changelog</a></li></ul></div></nav>
+  <main id="content" class="content">
+    <article>
+<header class="page-head"><h1>What Ask is</h1><p class="lead">A tab in Chiron where people ask about a dataset in plain words, and get answers built from Chiron's own numbers.</p></header>
+<div class="mock" role="img" aria-label="An illustration of the Ask tab: the question How many patients have asthma, the answer 841 patients with a Query button, and a follow-up question answered with 445.">
+  <div class="mock-bar"><b>Synthea 10k</b><div class="mock-tabs"><span>Aggregate</span><span class="on">Ask</span></div></div>
+  <div class="mock-body">
+    <div class="bubble">How many patients have asthma?</div>
+    <div class="reply">
+      <p class="figure-line"><b>841 patients</b> have asthma.</p>
+      <p>I counted every patient with a condition recorded as asthma, with its different spellings counted as one.</p>
+      <div class="mock-actions"><span class="mock-btn go">Query · 841</span><span class="mock-btn">Trace</span><span class="mock-btn">Save question</span><span class="mock-btn">Report a problem</span></div>
+    </div>
+    <div class="mock-chips"><span>How many of them are women?</span><span>Break them down by race</span></div>
+    <div class="bubble">How many of them are women?</div>
+    <div class="reply">
+      <p class="figure-line"><b>445</b> of those 841 patients are women.</p>
+      <div class="mock-actions"><span class="mock-btn go">Query · 445</span><span class="mock-btn">Trace</span></div>
+    </div>
+  </div>
+  <p class="mock-note">An illustration, not a screenshot. The numbers are from a test dataset of made-up patients.</p>
+</div>
+
+<p>Ask is an add-on for Chiron. A person types a question about a dataset. An AI model works out what to ask Chiron, Chiron's own query engine does the counting with that person's permissions, and the model writes the answer around the figures. The <b>Query</b> button opens the same patients in Chiron's query builder, so anyone can check an answer where they already work.</p>
+
+<h2 id="get">What people get<a class="anchor" href="#get" aria-label="Link to this section: What people get">#</a></h2>
+<div class="cols">
+  <div class="box"><p class="box-title">Counts, in plain words</p><p>"How many patients have asthma?" Then follow-ups that build on the last answer: "of those, how many are women?", "now only the ones on albuterol".</p></div>
+  <div class="box"><p class="box-title">Breakdowns, tables and charts</p><p>By one or two variables. Every chart can be saved as a picture, an Excel file or a table. Chart colors are checked for color blindness.</p></div>
+  <div class="box"><p class="box-title">The Query button</p><p>One click loads the answer's filters into Chiron's query builder. The number on the button is Chiron's own count for them.</p></div>
+  <div class="box"><p class="box-title">Results and saved reports</p><p>"Put these patients in my Results with birthdate and city." "Save this as a report." Chiron's own rules for whose report is whose still apply.</p></div>
+  <div class="box"><p class="box-title">PDF reports</p><p>"Make a PDF of asthma patients by gender and race." The PDF holds what was asked for and is built in the person's browser.</p></div>
+  <div class="box"><p class="box-title">Tests, models and charts of its own</p><p>Where a site switches on the <a href="code-tool.html">code tool</a>: a chi-square test, a survival curve, a regression, exact rates. Python or R runs on the person's own data in a sealed box.</p></div>
+  <div class="box"><p class="box-title">A trace under every answer</p><p>What was asked of Chiron, step by step, with the time and cost of each step. For finding out why an answer looks wrong.</p></div>
+  <div class="box"><p class="box-title">Conversations that stay</p><p>They follow a person to any browser, named from their first answer. A star keeps one past any limit on how many chats are kept. The owner can share one with colleagues, who see only the answers their own access allows.</p></div>
+  <div class="box"><p class="box-title">Group chats</p><p>Where a site switches them on: several named people in one conversation on one dataset, every answer given at the group's own fixed level.</p></div>
+  <div class="box"><p class="box-title">A question library</p><p>Anyone saves a question to ask again. Admins pick team questions for a dataset and check that they still give the expected answer.</p></div>
+</div>
+<p>Admins also get an <a href="running.html#admin">Admin page</a>: usage and cost per person, who has what access, and the answers people reported. How hard all of it was tested is on <a href="security.html">Security</a>.</p>
+
+<h2 id="not">What it does not do<a class="anchor" href="#not" aria-label="Link to this section: What it does not do">#</a></h2>
+<ul>
+  <li><b>It is not a general chatbot.</b> It answers from one dataset, with Chiron's tools and nothing else. When something cannot be answered, it says so in one sentence.</li>
+  <li><b>It does not give anyone more than Chiron gives them.</b> Code checks that on every question. The AI has no say in it. See <a href="how-it-works.html">How it works</a>.</li>
+  <li><b>It does not change your data.</b> It reads. What it writes is only what a person's own message asks for and Chiron allows anyway: a saved report, columns in their Results tab, a query opened in the builder. Deleting a report takes a button.</li>
+  <li><b>It is not always right.</b> Every figure comes from Chiron's query engine, and code checks the figure an answer leads with before it is shown. But the AI chooses which variable to count, and it can choose badly. The trace and the Query button are there so that a person can check.</li>
+  <li><b>Lists are for one patient or a small group.</b> A list holds at most 500 records and an export at most 50,000 rows.</li>
+</ul>
+
+<h2 id="cost">What it costs to run<a class="anchor" href="#cost" aria-label="Link to this section: What it costs to run">#</a></h2>
+<p>The AI model charges for each call, in tokens. Only two things call it: a question, and an admin's check of a team question. Everything else is free: charts, PDFs, downloads, reopening a conversation, the Query button.</p>
+<p>The Admin page shows the spend per day, per person, per model and per dataset, and each person sees their own total in the Ask sidebar. With a model on your own network there is no charge per question, only your own hardware. <a href="models.html">Choose the model</a> compares the choices.</p>
+
+<h2 id="site">What it asks of your site<a class="anchor" href="#site" aria-label="Link to this section: What it asks of your site">#</a></h2>
+<p>A Chiron 6.5 or 7.2 on Postgres, Docker on the machine that runs it, access to the web server in front of it, and an AI model. Chiron's code, settings and databases are not changed, and Ask can be removed again in a few steps. <a href="before-you-start.html">Before you start</a> has the full list, and the four decisions to make first.</p>
+
+    </article>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="index.html"><span><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10H4M9 5l-5 5 5 5"/></svg>Previous</span><b>Ask docs</b></a><a class="next" href="using-ask.html"><span>Next<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg></span><b>Using Ask</b></a></nav>
+    <footer class="foot"><p>Ask is an add-on for Chiron. These pages are built from <code>scripts/docs_site</code> in the chiron-mcp repository and describe the code they ship with.</p><p class="foot-links"><a href="changelog.html">Changelog</a><a href="security.html">Security</a><a href="#content">Back to top</a></p></footer>
+  </main>
+  <nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#get">What people get</a></li><li class="l2"><a href="#not">What it does not do</a></li><li class="l2"><a href="#cost">What it costs to run</a></li><li class="l2"><a href="#site">What it asks of your site</a></li></ul></nav>
+</div>
+<div class="scrim" hidden></div>
+<div class="search" role="dialog" aria-modal="true" aria-label="Search the docs" hidden>
+  <div class="search-box">
+    <label class="search-field"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><input type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-label="Search the docs"><kbd>esc</kbd></label>
+    <div class="search-results" role="listbox" aria-label="Results"></div>
+    <p class="search-hint"><span><kbd>&uarr;</kbd><kbd>&darr;</kbd> to move</span><span><kbd>enter</kbd> to open</span><span><kbd class="search-key">&#8984;K</kbd> or <kbd>/</kbd> opens search on any page</span></p>
+  </div>
+</div>
+<div class="zoom" role="dialog" aria-modal="true" aria-label="At full size" hidden><button class="zoom-close" type="button" aria-label="Close">Close</button><div class="zoom-body"></div></div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

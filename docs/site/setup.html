@@ -1,0 +1,463 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Add Ask to your Chiron · Ask docs</title>
+<meta name="description" content="One container, one route in your web server, one tab in the Chiron UI. Chiron itself is not changed, and Ask can be taken out again at any time.">
+<script>(function(){try{var q=new URLSearchParams(location.search).get('theme');var t=q||localStorage.getItem('ask-docs-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body class="page" data-page="setup">
+<a class="skip" href="#content">Skip to the page</a>
+<header class="top">
+  <button class="icon-btn nav-toggle" type="button" aria-label="Show the list of pages" aria-expanded="false"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
+  <button class="search-open" type="button" aria-label="Search the docs"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><span>Search the docs</span><kbd class="search-key">&#8984;K</kbd></button>
+  <div class="top-right">
+    <a class="top-link" href="how-it-works.html">How it works</a>
+    <a class="top-link" href="setup.html" aria-current="page">Set it up</a>
+    <a class="top-link" href="changelog.html">Changelog</a>
+    <button class="icon-btn theme-toggle" type="button" aria-label="Switch between light and dark"><svg class="i-sun" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.6v1.8M10 15.6v1.8M2.6 10h1.8M15.6 10h1.8M4.8 4.8l1.3 1.3M13.9 13.9l1.3 1.3M4.8 15.2l1.3-1.3M13.9 6.1l1.3-1.3"/></svg><svg class="i-moon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.2 11.9A6.6 6.6 0 0 1 8.1 3.8a6.6 6.6 0 1 0 8.1 8.1z"/></svg></button>
+  </div>
+</header>
+<div class="shell">
+  <nav class="side" aria-label="All pages"><div class="nav-group"><p class="nav-title">Start here</p><ul><li><a href="index.html">Overview</a></li><li><a href="what-ask-is.html">What Ask is</a></li><li><a href="using-ask.html">Using Ask</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="accuracy.html">Accuracy</a></li><li><a href="security.html">Security</a></li></ul></div><div class="nav-group"><p class="nav-title">Bring it to your site</p><ul><li><a href="before-you-start.html">Before you start</a></li><li><a href="models.html">Choose the model</a></li><li><a href="setup.html" aria-current="page">Add Ask to your Chiron</a></li><li><a href="full-stack.html">Run the full stack</a></li></ul></div><div class="nav-group"><p class="nav-title">Run it</p><ul><li><a href="running.html">Day to day</a></li><li><a href="updating.html">Updating</a></li><li><a href="code-tool.html">The code tool</a></li><li><a href="permissions.html">Permissions</a></li><li><a href="troubleshooting.html">When something goes wrong</a></li></ul></div><div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="words.html">Words</a></li><li><a href="changelog.html">Changelog</a></li></ul></div></nav>
+  <main id="content" class="content">
+    <article>
+<header class="page-head"><h1>Add Ask to your Chiron</h1><p class="lead">One container, one route in your web server, one tab in the Chiron UI. Chiron itself is not changed, and Ask can be taken out again at any time.</p></header>
+<div class="callout phi">
+  <p class="callout-title">If your Chiron holds PHI, use a model approved for PHI</p>
+  <p>To answer, Ask sends the question and the data it looks up to the AI model. Use only a model service your organization has approved for PHI (one covered by a business associate agreement), or a model on your own network. Never a personal account or a free plan. If you are not sure, ask your privacy or compliance office first. <a href="models.html#phi">More on this</a>.</p>
+</div>
+
+<h2 id="with-ai">Set up Ask with AI<a class="anchor" href="#with-ai" aria-label="Link to this section: Set up Ask with AI">#</a></h2>
+<div class="ai-setup">
+  <p class="ai-setup-intro">An AI assistant that can run commands on the machine where Chiron runs, such as Claude Code, can do the whole setup for you. Copy the prompt, paste it into the assistant there, and answer its two questions. It takes the same steps as the seven below, and checks its own work at the end.</p>
+  <div class="ai-setup-cols">
+    <div>
+      <p class="ai-setup-label"><b>What it does</b></p>
+      <ol class="steps small">
+        <li><p><b>Downloads the add-on</b> and reads its guide before it starts.</p></li>
+        <li><p><b>Asks you two questions</b> in one message: which AI model Ask should use, and whether the data holds real patient data (PHI).</p></li>
+        <li><p><b>Works out the rest</b> by looking at the machine: Chiron's folders and settings, its two databases, the web server in front of it, the Chiron UI, and an account to test with.</p></li>
+        <li><p><b>Sets Ask up:</b> starts it, adds the <code class="nb">/ask</code> route to the web server, and builds the Chiron UI with the Ask tab.</p></li>
+        <li><p><b>Checks its work</b> until Ask is healthy and every check passes, then tells you what it added, how to open Ask, how to turn it off and how to remove it.</p></li>
+      </ol>
+    </div>
+    <div>
+      <p class="ai-setup-label"><b>What it leaves to you</b></p>
+      <ul class="ai-setup-list">
+        <li>Typing the AI model's key into <code class="nb">.env</code>. It tells you the exact line, then waits.</li>
+        <li>Any command that needs <code class="nb">sudo</code> or a password. It shows you the exact command.</li>
+        <li>With PHI, confirming that the model is approved for it.</li>
+      </ul>
+      <p class="ai-setup-label"><b>What it never does</b></p>
+      <ul class="ai-setup-list never">
+        <li>Change Chiron's code, settings or databases.</li>
+        <li>Open or print patient records.</li>
+        <li>Show keys or passwords in the chat.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="ai-setup-go">
+    <button class="prompt-copy" type="button" data-copy="#setup-prompt"><svg class="i-copy" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.5" height="9.5" rx="2"/><path d="M13 7V5.5A1.5 1.5 0 0 0 11.5 4h-6A1.5 1.5 0 0 0 4 5.5v6A1.5 1.5 0 0 0 5.5 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.5 10.5 3.5 3.5 7.5-8"/></svg><span class="label">Copy the prompt</span></button>
+    <span>Then paste it into the assistant, on the machine where Chiron runs.</span>
+  </div>
+  <details class="fold ai-setup-prompt" id="setup-prompt">
+    <summary>Read the prompt <small>what the button copies</small></summary>
+    <div class="fold-body">
+<div class="code wrap" data-lang="prompt"><div class="code-head"><span class="code-label">Prompt</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>Set up the Ask add-on for the Chiron that runs on this computer. Do the whole setup in
+one go.
+
+What Ask is: an add-on for Chiron. It adds one Docker container, a /ask route in the web
+server in front of Chiron (none when Chiron runs only on this computer), and an Ask tab
+in the Chiron UI. It never changes Chiron's own code, settings or databases.
+
+1. Get the add-on: clone https://github.com/TojiFushiguro/chiron-mcp.git into
+   ~/chiron-mcp, or git pull if it is already there. Read ~/chiron-mcp/askpatch/guide.md
+   completely before you start, and follow it: it is the source of truth. On Windows,
+   follow its "On Windows" section too.
+
+2. Ask me these two questions together, in one message. After that, don't stop to ask
+   me anything unless you are truly stuck.
+   a. Which AI model should Ask use: Claude with an Anthropic API key, Claude on Amazon
+      Bedrock, OpenAI, Google Gemini, or a model on this computer (Ollama)?
+   b. Does the Chiron data contain PHI (real patient data)? If yes, I must confirm that
+      the model is approved for PHI by my organization (covered by a BAA) or runs on
+      this computer or network. Never connect any other model to PHI.
+
+3. Work out everything else yourself, by looking at this computer:
+   - the Chiron source folder (it holds chiron/ and requirements/), its Django project
+     folder (it holds manage.py) and its settings module (DJANGO_SETTINGS_MODULE in
+     manage.py: a site's own Chiron often has its own, not project.settings)
+   - what that settings module reads from the environment (os.environ, often
+     SECRET_KEY and the database login): the same lines go into .env
+   - the Python packages the project needs that Chiron's requirements/base.txt
+     doesn't list (in the project's own requirements file or pyproject.toml): they go
+     into askpatch/requirements-extra.txt
+   - Chiron's two databases, from the Django settings (DATABASES and
+     CHIRON_SQL_ALCHEMY_CONNECTION_STRING), written the way a container reaches them
+   - where people open Chiron, and whether a web server (nginx, Apache or Caddy) is in
+     front of it, or Chiron runs only on this computer (then follow the guide's
+     "Chiron on your own computer")
+   - the Chiron UI source folder (is4r-chiron-ui), and how it is built, run and
+     deployed here
+   - an existing Chiron account that can see a dataset, for the check
+   If you find two possible answers and can't tell which is right (for example two
+   Chiron folders), ask me, with your best guess.
+
+4. Rules:
+   - Don't change Chiron's code, settings or databases, and don't run migrations. Only
+     touch ~/chiron-mcp/askpatch, Ask's Docker containers, the /ask lines in the web
+     server, and the Ask tab in the UI (src/ask.tsx, the two lines in
+     src/overrideConfig.tsx, and VITE_ASK_URL).
+   - Don't open or print patient records. The check only needs counts.
+   - Secrets go only into askpatch/.env, with chmod 600. Never show .env, passwords or
+     keys in this chat. Values Chiron already has on this computer (its SECRET_KEY, the
+     database login) you may copy into .env without showing them. Never ask me to paste
+     a key here: for a new one, like the AI key, tell me the exact line to add to .env
+     myself, then wait until I say done.
+   - Back up a web server config file before you edit it, test the config before you
+     reload, and reload gracefully.
+   - If a command needs sudo or a password, show me the exact command and let me run it.
+   - If Docker isn't installed or running, tell me what to do and wait.
+   - When something fails, read the logs and use the guide's "If something goes wrong"
+     table. Fix it and try again before you ask me.
+
+5. You're done when docker compose ps shows Ask as healthy, python3 check.py passes every
+   line, and the Ask tab is in the UI build. Then tell me in a few short lines: what you
+   added and where, which model Ask uses, how to open Ask, how to turn it off for a
+   while, and how to remove it.</code></pre></div>
+    </div>
+  </details>
+</div>
+
+<h2 id="what">What you will add<a class="anchor" href="#what" aria-label="Link to this section: What you will add">#</a></h2>
+<p>Three things, beside a Chiron that stays as it is. Remove those three and Ask is gone.</p>
+<figure class="figure" id="fig-added"><div class="figwrap"><svg class="fig fig-added" viewBox="0 0 1020 278" width="1020" height="278" role="img" aria-label="Installing Ask adds three things beside a Chiron that stays as it is: the Ask server, the /ask route in the web server, and the Ask tab in the Chiron UI. The Ask server reads Chiron&#x27;s databases as the person logged in, and sends each question with what it looked up to the AI model the site chose." xmlns="http://www.w3.org/2000/svg"><defs>
+<marker id="a-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-ink" d="M0,0.8 L10,5 L0,9.2 z"/></marker>
+<marker id="a-ink-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mk-ink" d="M10,0.8 L0,5 L10,9.2 z"/></marker>
+<marker id="a-soft" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="mk-soft" d="M0,0.8 L10,5 L0,9.2 z"/></marker>
+<marker id="a-soft-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path class="mk-soft" d="M10,0.8 L0,5 L10,9.2 z"/></marker>
+<marker id="a-store" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="mk-store" d="M0,0.8 L10,5 L0,9.2 z"/></marker>
+<marker id="a-model" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-model" d="M0,0.8 L10,5 L0,9.2 z"/></marker>
+<marker id="a-model-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mk-model" d="M10,0.8 L0,5 L10,9.2 z"/></marker>
+</defs><defs><marker id="a-new" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="mk-new" d="M0,0.8 L10,5 L0,9.2 z"/></marker></defs><path class="edge" d="M176.0,41.3 L214.5,41.3" marker-end="url(#a-ink)"/><path class="edge" d="M396.0,41.3 L498.5,41.3" marker-end="url(#a-ink)"/><text class="el onpaper" x="448.0" y="34.3" text-anchor="middle">everything else</text><path class="edge e-new" d="M396.0,107.2 L441.0,107.2 Q448.0,107.2 448.0,114.2 L448.0,218.7 Q448.0,225.7 455.0,225.7 L498.5,225.7" marker-end="url(#a-new)"/><text class="el onpaper new" x="457.0" y="217.7" text-anchor="start">/ask</text><path class="edge" d="M722.0,41.3 L782.5,41.3" marker-end="url(#a-ink)"/><path class="edge e-soft" d="M682.0,185.8 L682.0,170.8 Q682.0,163.8 689.0,163.8 L890.0,163.8 Q897.0,163.8 897.0,156.8 L897.0,97.3" marker-end="url(#a-soft)"/><text class="el onpaper" x="789.5" y="157.8" text-anchor="middle">reads, as the person logged in</text><path class="edge e-model" d="M722.0,225.7 L782.5,225.7" marker-end="url(#a-model)"/><g class="node k-plain "><rect class="nr" x="10.0" y="16.0" width="166.0" height="50.6" rx="8"/><text class="nt" x="20.0" y="37.5">People's browsers</text><text class="nb" x="20.0" y="55.0">Open Chiron as before.</text></g><g class="node k-plain "><rect class="nr" x="216.0" y="16.0" width="180.0" height="50.6" rx="8"/><text class="nt" x="226.0" y="37.5">Your web server</text><text class="nb" x="226.0" y="55.0">nginx, Apache or Caddy.</text></g><g class="node k-new "><rect class="nr" x="216.0" y="74.6" width="180.0" height="65.2" rx="8"/><circle class="numc" cx="234.0" cy="91.6" r="9.5"/><text class="numt" x="234.0" y="95.4" text-anchor="middle">2</text><text class="nt" x="250.0" y="96.1">The /ask route</text><text class="nb" x="226.0" y="113.6">A few lines that send /ask to</text><text class="nb" x="226.0" y="128.2">the Ask server.</text></g><g class="node k-plain "><rect class="nr" x="500.0" y="16.0" width="222.0" height="50.6" rx="8"/><text class="nt" x="510.0" y="37.5">Chiron's pages and API</text><text class="nb" x="510.0" y="55.0">As before.</text></g><g class="node k-new "><rect class="nr" x="500.0" y="74.6" width="222.0" height="65.2" rx="8"/><circle class="numc" cx="518.0" cy="91.6" r="9.5"/><text class="numt" x="518.0" y="95.4" text-anchor="middle">3</text><text class="nt" x="534.0" y="96.1">The Ask tab</text><text class="nb" x="510.0" y="113.6">One file and one build setting in the</text><text class="nb" x="510.0" y="128.2">Chiron UI.</text></g><g class="node k-data "><rect class="nr" x="784.0" y="16.0" width="226.0" height="79.8" rx="8"/><text class="nt" x="794.0" y="37.5">Chiron's databases</text><text class="nb" x="794.0" y="55.0">Accounts, access rules and patient</text><text class="nb" x="794.0" y="69.6">data. Installing Ask writes nothing</text><text class="nb" x="794.0" y="84.2">here.</text></g><g class="node k-new "><rect class="nr" x="500.0" y="185.8" width="222.0" height="79.8" rx="8"/><circle class="numc" cx="518.0" cy="202.8" r="9.5"/><text class="numt" x="518.0" y="206.6" text-anchor="middle">1</text><text class="nt" x="534.0" y="207.3">The Ask server</text><text class="nb" x="510.0" y="224.8">One container beside Chiron. It</text><text class="nb" x="510.0" y="239.4">reads Chiron's data as the person</text><text class="nb" x="510.0" y="254.0">who is logged in.</text></g><g class="node k-out "><rect class="nr" x="784.0" y="193.1" width="226.0" height="65.2" rx="8"/><text class="nt" x="794.0" y="214.6">The AI model you choose</text><text class="nb" x="794.0" y="232.1">Receives each question and what</text><text class="nb" x="794.0" y="246.7">Ask looked up for it.</text></g></svg></div><ul class="keys"><li><span class="sw new"></span>added by installing Ask</li><li><span class="sw data"></span>Chiron's databases</li><li><span class="sw out"></span>outside your server</li></ul><div class="fig-foot"><figcaption>Three things are added, numbered here. Everything else is your Chiron as it is today. Take the three away and it is as it was.</figcaption><button class="zoom-btn" type="button">Full size</button></div></figure>
+<p>Have you settled the model, the access cap and who looks after it? If not, read <a href="before-you-start.html">Before you start</a> first. It also lists <a href="before-you-start.html#needs">what the machine needs</a>.</p>
+<div class="callout">
+  <p class="callout-title">The code tool is not in the add-on yet</p>
+  <p>Ask's tool for running Python and R needs a second container, the runner, which so far has run only in the full stack on a Linux server. <a href="code-tool.html">The code tool</a> has the details.</p>
+</div>
+
+<h2 id="steps">The seven steps<a class="anchor" href="#steps" aria-label="Link to this section: The seven steps">#</a></h2>
+<p>To set it up by hand, do these once, on the machine that runs Chiron. A Chiron on your own laptop, or on Windows, needs a few small changes: see <a href="#variations">If your Chiron is different</a>.</p>
+
+<ol class="steps">
+<li>
+<h3 id="step-1">Download the add-on<a class="anchor" href="#step-1" aria-label="Link to this section: Download the add-on">#</a></h3>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>git clone https://github.com/TojiFushiguro/chiron-mcp.git
+cd chiron-mcp/askpatch
+cp env.example .env &amp;&amp; chmod 600 .env</code></pre></div>
+<p>This downloads the add-on and creates <code class="nb">.env</code>, Ask's settings file. Run every command after this from the <code class="nb">askpatch</code> folder.</p>
+</li>
+
+<li>
+<h3 id="step-2">Tell Ask where your Chiron is<a class="anchor" href="#step-2" aria-label="Link to this section: Tell Ask where your Chiron is">#</a></h3>
+<p>Open <code class="nb">.env</code> and fill in these lines:</p>
+<div class="code" data-lang="env"><div class="code-head"><span class="code-label">.env</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="c"># where your Chiron code is, and the folder that has manage.py</span>
+<span class="k">CHIRON_SRC</span>=<span class="v">/srv/chiron/is4r-chiron</span>
+<span class="k">CHIRON_PROJECT_DIR</span>=<span class="v">/srv/chiron/is4r-chiron/my_project</span>
+<span class="c"># Chiron's two databases</span>
+<span class="k">CHIRON_MCP_METADATA_DB</span>=<span class="v">postgresql://USER:PASSWORD@host.docker.internal:5432/chiron_meta</span>
+<span class="k">CHIRON_MCP_WAREHOUSE_URL</span>=<span class="v">postgresql://USER:PASSWORD@host.docker.internal:5432/chiron</span>
+<span class="c"># the address people use to open Chiron</span>
+<span class="k">PUBLIC_URL</span>=<span class="v">https://chiron.example.org</span></code></pre></div>
+<ul>
+  <li>If the database runs on the same machine, write <code class="nb">host.docker.internal</code>, not <code class="nb">localhost</code>.</li>
+  <li>On Linux, Postgres also has to accept connections from Docker. See <a href="troubleshooting.html#setup">When something goes wrong</a>.</li>
+  <li>Put a comment on its own line, never at the end of a setting.</li>
+  <li><code class="nb">.env</code> holds your database password. Keep it private.</li>
+</ul>
+<p><b>Is your Chiron your site's own?</b> A Chiron that a site has built on can differ from plain Chiron in three ways. Each one stops Ask until it is set, so check them now:</p>
+<ul>
+  <li><b>Its settings module.</b> If <code class="nb">manage.py</code> sets <code class="nb">DJANGO_SETTINGS_MODULE</code> to something other than <code class="nb">project.settings</code>, add it to <code class="nb">.env</code>, for example <code>CHIRON_SETTINGS=mysite.settings.production</code>.</li>
+  <li><b>Settings read from the environment.</b> If that settings module reads values with <code class="nb">os.environ</code> (often <code class="nb">SECRET_KEY</code> and the database login), add the same lines to <code class="nb">.env</code>, with the database host written as above. Use Chiron's own <code class="nb">SECRET_KEY</code>: Ask reads people's Chiron logins with it, and with any other key it sees nobody as logged in.</li>
+  <li><b>Extra Python packages.</b> If the project uses packages that Chiron's <code class="nb">requirements/base.txt</code> does not list (see the project's own requirements file or <code class="nb">pyproject.toml</code>), add them to <code class="nb">requirements-extra.txt</code>, one per line, such as <code class="nb">django-cors-headers</code>.</li>
+</ul>
+</li>
+
+<li>
+<h3 id="step-3">Pick the model<a class="anchor" href="#step-3" aria-label="Link to this section: Pick the model">#</a></h3>
+<p>Pick <b>one</b> and add its lines to <code class="nb">.env</code>. <a href="models.html">Choose the model</a> compares them.</p>
+<div class="tabs" data-group="model">
+  <div class="tab-panel" data-tab="claude" data-label="Claude API key">
+<div class="code" data-lang="env"><div class="code-head"><span class="code-label">.env</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="k">ANTHROPIC_API_KEY</span>=<span class="v">sk-ant-...</span></code></pre></div>
+    <p>The simplest choice. For a menu of models, add for example <code>CHIRON_MCP_ASK_MODELS=claude-haiku-5-5=Haiku 5.5,claude-sonnet-5-5=Sonnet 5.5</code>.</p>
+  </div>
+  <div class="tab-panel" data-tab="bedrock" data-label="Bedrock">
+<div class="code" data-lang="env"><div class="code-head"><span class="code-label">.env</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="k">CLAUDE_CODE_USE_BEDROCK</span>=<span class="v">1</span>
+<span class="k">AWS_REGION</span>=<span class="v">us-east-1</span>
+<span class="k">ANTHROPIC_MODEL</span>=<span class="v">us.anthropic.claude-haiku-5-5</span></code></pre></div>
+    <p><b>On an EC2 server</b> the server's own AWS role is used. Its metadata hop limit must be 2, or the container cannot reach the role and every answer fails with "Could not load AWS credentials". <b>Anywhere else</b>, set <code class="nb">AWS_PROFILE</code> too and add <code>COMPOSE_FILE=compose.yml:compose.aws.yml</code>.</p>
+    <p>On Bedrock the model ids start with <code class="nb">us.anthropic.</code>, and the role must be allowed to call each model you list.</p>
+  </div>
+  <div class="tab-panel" data-tab="openai" data-label="OpenAI or Gemini">
+    <p>Ask talks to these through a small translator, LiteLLM, which comes with the add-on and starts next to Ask.</p>
+<div class="code" data-lang="env"><div class="code-head"><span class="code-label">.env</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="k">OPENAI_API_KEY</span>=<span class="v">sk-...</span>
+<span class="k">GEMINI_API_KEY</span>=<span class="v">...</span>
+<span class="c"># any long random string, for example from: python3 -c "import secrets; print(secrets.token_hex(24))"</span>
+<span class="k">LITELLM_MASTER_KEY</span>=<span class="v">...</span>
+<span class="c"># the models people can pick, as id=Label, separated by commas</span>
+<span class="k">CHIRON_MCP_ASK_MODELS</span>=<span class="v">gpt-6.2-sol=GPT-6.2 Sol,gemini-3.8-flash=Gemini 3.8 Flash</span>
+<span class="c"># start the translator together with Ask</span>
+<span class="k">COMPOSE_FILE</span>=<span class="v">compose.yml:compose.litellm.yml</span></code></pre></div>
+    <p>The models are listed in <code class="nb">litellm.yaml</code>. To use others, change the names there and in <code class="nb">CHIRON_MCP_ASK_MODELS</code>. One key is enough.</p>
+  </div>
+  <div class="tab-panel" data-tab="own" data-label="Your own model">
+    <p>Ollama speaks Ask's format itself. Nothing leaves your network, which makes this a choice that suits PHI.</p>
+<div class="code" data-lang="env"><div class="code-head"><span class="code-label">.env</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="k">ANTHROPIC_BASE_URL</span>=<span class="v">http://host.docker.internal:11434</span>
+<span class="k">ANTHROPIC_AUTH_TOKEN</span>=<span class="v">not-needed</span>
+<span class="k">DISABLE_PROMPT_CACHING</span>=<span class="v">1</span>
+<span class="k">CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS</span>=<span class="v">1</span>
+<span class="k">CHIRON_MCP_ASK_MODELS</span>=<span class="v">your-model=Your model</span></code></pre></div>
+    <ul>
+      <li>The model needs good tool calling and a context of at least 64k tokens. In Ollama, make a version of the model with <code>PARAMETER num_ctx 65536</code> in its Modelfile.</li>
+      <li>On Linux, start Ollama with <code class="nb">OLLAMA_HOST=0.0.0.0</code>, so Ask's container can reach it.</li>
+      <li>Other model servers (vLLM, LM Studio) go through the translator: add them to <code class="nb">litellm.yaml</code>. For vLLM, write the model as <code class="nb">hosted_vllm/</code> and its name, with the server's address as <code class="nb">api_base</code>, and add <code>additional_drop_params: ["thinking", "reasoning_effort"]</code>.</li>
+    </ul>
+  </div>
+  <div class="tab-panel" data-tab="account" data-label="Claude account">
+    <p>Only for trying Ask by yourself. Never for a team, and never with PHI. Leave the model lines unset and log the container in once, in a real terminal:</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>docker compose exec -it ask claude</code></pre></div>
+    <p>Choose the subscription login, open the link it prints, approve, paste the code back, then type <code class="nb">/exit</code>.</p>
+  </div>
+</div>
+
+<p>Costs on the Admin page are Claude's list prices, so answers from other models show no cost there. Your provider's bill has the real figure.</p>
+</li>
+
+<li>
+<h3 id="step-4">Start Ask<a class="anchor" href="#step-4" aria-label="Link to this section: Start Ask">#</a></h3>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>docker compose up -d --build
+docker compose ps</code></pre></div>
+<p>The first start takes a few minutes: it builds the image from your own Chiron code. Ask is ready when <code>docker compose ps</code> shows <b>healthy</b>. If it never gets there, run <code>docker compose logs ask</code>: <a href="troubleshooting.html#setup">When something goes wrong</a> lists what it usually says.</p>
+<p>On some Linux servers the build stops with <code>compose build requires buildx 0.17.0 or later</code>. Build with Docker directly instead, from the <code class="nb">chiron-mcp</code> folder, with your <code class="nb">CHIRON_SRC</code> path:</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>docker build --build-context chiron=/srv/chiron/is4r-chiron -f askpatch/Dockerfile -t chiron-askpatch:latest .
+cd askpatch &amp;&amp; docker compose up -d --no-build</code></pre></div>
+<p>Add <code>--build-arg USE_CONSTRAINTS=0</code> if you set that in <code class="nb">.env</code>. Do the same wherever these pages say <code class="nb">--build</code>.</p>
+</li>
+
+<li>
+<h3 id="step-5">Add the <code class="nb">/ask</code> address to your web server<a class="anchor" href="#step-5" aria-label="Link to this section: Add the /ask address to your web server">#</a></h3>
+<p>This sends <code class="nb">/ask</code> on your Chiron address to Ask. Ask must be on Chiron's own address: that is how it knows who is logged in.</p>
+<div class="tabs" data-group="webserver">
+  <div class="tab-panel" data-tab="nginx" data-label="nginx">
+    <p>Paste this into the <code class="nb">server</code> block that serves Chiron, above its <code>location /</code>:</p>
+<div class="code" data-lang="nginx"><div class="code-head"><span class="code-label">nginx</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>location = /ask {
+    absolute_redirect off;
+    return 308 /ask/;
+}
+location /ask/ {
+    proxy_pass http://127.0.0.1:8900/;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto $scheme;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_buffering off;
+    proxy_cache off;
+    proxy_read_timeout 300s;
+}</code></pre></div>
+    <p>Then reload:</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>sudo nginx -t &amp;&amp; sudo nginx -s reload</code></pre></div>
+  </div>
+  <div class="tab-panel" data-tab="apache" data-label="Apache">
+    <p>Paste these lines into Chiron's virtual host, above any <code class="nb">ProxyPass</code> for <code class="nb">/</code>. They need <code class="nb">mod_proxy</code> and <code class="nb">mod_proxy_http</code>.</p>
+<div class="code" data-lang="apache"><div class="code-head"><span class="code-label">Apache</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>RedirectMatch 308 ^/ask$ /ask/
+ProxyPass        /ask/ http://127.0.0.1:8900/ timeout=300 retry=0
+ProxyPassReverse /ask/ http://127.0.0.1:8900/</code></pre></div>
+    <p>Then reload:</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>sudo apachectl graceful</code></pre></div>
+  </div>
+  <div class="tab-panel" data-tab="caddy" data-label="Caddy">
+    <p>Import <code class="nb">proxy/ask.caddy</code> inside Chiron's site block, above its catch-all. It holds:</p>
+<div class="code" data-lang="caddy"><div class="code-head"><span class="code-label">Caddy</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>redir /ask {http.request.orig_uri.path}/ 308
+handle_path /ask/* {
+	reverse_proxy 127.0.0.1:8900 {
+<span class="c">		# answers stream as server-sent events; pass each one on at once</span>
+		flush_interval -1
+	}
+}</code></pre></div>
+    <p>Then reload:</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>caddy reload --config /etc/caddy/Caddyfile</code></pre></div>
+  </div>
+</div>
+<ul>
+  <li>If Chiron lives under a path such as <code class="nb">/chiron</code>, use <code class="nb">/chiron/ask</code> wherever this page says <code class="nb">/ask</code>.</li>
+  <li>If your web server itself runs in Docker, point it at an address that container can reach, and set <code class="nb">ASK_BIND</code> in <code class="nb">.env</code> to match.</li>
+  <li>Use the lines exactly as given. They switch off buffering and allow a long answer, so answers appear as they are written.</li>
+</ul>
+</li>
+
+<li>
+<h3 id="step-6">Add the Ask tab to the Chiron UI<a class="anchor" href="#step-6" aria-label="Link to this section: Add the Ask tab to the Chiron UI">#</a></h3>
+<p>In the Chiron UI source folder (<code class="nb">is4r-chiron-ui</code>):</p>
+<ol class="steps small">
+  <li><p>Copy the tab file in:</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>cp /path/to/chiron-mcp/askpatch/ui/ask.tsx src/ask.tsx</code></pre></div>
+  </li>
+  <li><p>Open <code class="nb">src/overrideConfig.tsx</code> and make two changes: add the import line at the top, and wrap your existing settings in <code>withAsk( ... )</code>:</p>
+<div class="code" data-lang="tsx"><div class="code-head"><span class="code-label">TypeScript</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>import { withAsk } from "./ask";
+
+export const overrideConfig = withAsk({
+  // ...your settings, unchanged...
+});</code></pre></div>
+  </li>
+  <li><p>Rebuild the UI with Ask turned on, then deploy it the way you usually do:</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>VITE_ASK_URL=/ask npm run build</code></pre></div>
+  </li>
+</ol>
+<p>Use <code>pnpm run build</code> if that is how you build. Without <code class="nb">VITE_ASK_URL</code> the build has no tab and nothing else changes. The tab fits itself between your site's header and footer, whatever their height.</p>
+</li>
+
+<li>
+<h3 id="step-7">Check that it works<a class="anchor" href="#step-7" aria-label="Link to this section: Check that it works">#</a></h3>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>python3 check.py --user SOME_CHIRON_USER --dataset SOME_DATASET</code></pre></div>
+<p>Pick a Chiron account that can see that dataset (an admin account works too). Every line should say <b>PASS</b>. No password is needed: the check makes a short login inside Ask by itself, and deletes it at the end.</p>
+<p>It confirms that Ask sees that login through your web server, that Ask's Chiron tools started, and that Ask can read the logins of people who are signed in to Chiron. It asks one question, compares the figure in the answer with Chiron's own count, checks that answers stream instead of arriving all at once, and deletes its question afterwards.</p>
+<p>Then open Chiron, pick a dataset and click the <b>Ask</b> tab.</p>
+</li>
+</ol>
+
+<div class="callout tip">
+  <p class="callout-title">Three addresses worth knowing</p>
+  <p><code class="nb">/ask/whoami</code> shows who Ask takes you for, and your access on each dataset. <code class="nb">/ask/usage</code> is the Admin page. <code class="nb">/ask/how</code> is the "How Ask works" page. <code class="nb">/ask/docs/</code> is this site, which people reach from the new chat area ("Learn more about Ask").</p>
+</div>
+
+<h2 id="variations">If your Chiron is different<a class="anchor" href="#variations" aria-label="Link to this section: If your Chiron is different">#</a></h2>
+
+<details class="fold" id="own-computer">
+  <summary>Chiron runs on your own computer <small>no web server</small></summary>
+  <div class="fold-body">
+    <p>If Chiron runs on your own laptop or desktop, with its development servers or in Docker, you need no web server. Your browser opens Ask directly at <code class="nb">http://localhost:8900</code>, and because Chiron and Ask are both on <code class="nb">localhost</code>, Ask can see that you are logged in to Chiron. Follow the seven steps with these changes:</p>
+    <ul>
+      <li><b>Step 2:</b> <code class="nb">PUBLIC_URL</code> is the address where you open Chiron, for example <code class="nb">http://localhost:3000</code>. Also add <code class="nb">ASK_URL=http://localhost:8900</code>.</li>
+      <li><b>Step 5:</b> skip it.</li>
+      <li><b>Step 6:</b> point the tab at Ask directly: <code>VITE_ASK_URL=http://localhost:8900 npm run dev</code> with the UI's dev server, or <code>--build-arg VITE_ASK_URL=http://localhost:8900</code> for a UI image.</li>
+      <li><b>Always open Chiron at</b> <code class="nb">http://localhost:...</code>, not <code class="nb">http://127.0.0.1:...</code>. Your login is saved for the name <code class="nb">localhost</code>, and that is the name Ask uses.</li>
+    </ul>
+    <p><b>Where are the databases?</b> A Postgres on your computer, or one in Docker with its port published, is <code class="nb">host.docker.internal</code> and that port. For a Postgres in Docker without a published port, let Ask join Chiron's Docker network: find its name with <code>docker network ls</code>, then add:</p>
+<div class="code" data-lang="env"><div class="code-head"><span class="code-label">.env</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="k">CHIRON_NETWORK</span>=<span class="v">the-network-name</span>
+<span class="k">COMPOSE_FILE</span>=<span class="v">compose.yml:compose.network.yml</span></code></pre></div>
+    <p>and in the two database addresses use the database's name inside Docker (often <code class="nb">db</code>) and its inside port, as in <code>postgresql://USER:PASSWORD@db:5432/chiron</code>.</p>
+    <p>If port 8900 is taken, pick another, for example <code class="nb">ASK_BIND=127.0.0.1:8906</code>, and use the same port in <code class="nb">ASK_URL</code> and <code class="nb">VITE_ASK_URL</code>.</p>
+  </div>
+</details>
+
+<details class="fold" id="windows">
+  <summary>On Windows <small>not tried yet</small></summary>
+  <div class="fold-body">
+    <p>Ask should work with Docker Desktop on Windows. It has not been tried there yet, so these are the differences to know:</p>
+    <ul>
+      <li>Run the commands in PowerShell. In step 1 use <code>copy env.example .env</code>. Use <code class="nb">python</code> where this page says <code class="nb">python3</code>.</li>
+      <li>In <code class="nb">.env</code>, write paths with forward slashes, for example <code>CHIRON_SRC=C:/Users/you/is4r-chiron</code>.</li>
+      <li>For the Ask tab, put the setting in a file instead of in front of the command: in the UI folder, a file named <code class="nb">.env.local</code> with the one line <code class="nb">VITE_ASK_URL=/ask</code>. Then build as usual.</li>
+      <li>If Ask cannot reach Ollama on the same PC, start Ollama with <code class="nb">OLLAMA_HOST=0.0.0.0</code>.</li>
+    </ul>
+  </div>
+</details>
+
+<details class="fold" id="ui-docker">
+  <summary>The UI is built with Docker</summary>
+  <div class="fold-body">
+    <p>In the UI's Dockerfile, add <code>ARG VITE_ASK_URL</code> and <code>ENV VITE_ASK_URL=${VITE_ASK_URL}</code> next to the <code class="nb">VITE_MUI_KEY</code> lines. Then build with <code>--build-arg VITE_ASK_URL=/ask</code>.</p>
+  </div>
+</details>
+
+<details class="fold" id="django-pages">
+  <summary>You use Chiron's built-in Django pages, not the React UI</summary>
+  <div class="fold-body">
+    <p>Two settings lines put an Ask link in their menu bar. In <code class="nb">settings.py</code>, after <code class="nb">TEMPLATES</code> is defined:</p>
+<div class="code" data-lang="python"><div class="code-head"><span class="code-label">Python</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>TEMPLATES[0]["DIRS"].append("/path/to/chiron-mcp/askpatch/templates")
+CHIRON_EXTRA_NAVBAR_ITEMS = "askpatch/ask_navbar.html"</code></pre></div>
+    <p>In a <code class="nb">settings_custom.py</code>, <code class="nb">TEMPLATES</code> is not in scope. The comment at the top of <code>askpatch/templates/askpatch/ask_navbar.html</code> has the form that works there.</p>
+  </div>
+</details>
+
+<details class="fold" id="gateway">
+  <summary>A sign-on gateway signs people in <small>a header names the person</small></summary>
+  <div class="fold-body">
+    <p>Single sign-on in front of Chiron is fine as it is, as long as people end up logged in to Chiron. Where the gateway also names the person in a request header, tell Ask that header. Ask then takes a Chiron session only for the person the header names on the same request, and answers as nobody otherwise: not a login as another account, and not a browser that two people use.</p>
+<div class="code" data-lang="env"><div class="code-head"><span class="code-label">.env</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="k">CHIRON_SSO_USER_HEADER</span>=<span class="v">X-Remote-User</span>
+<span class="c"># only when the header carries an email address and Chiron's usernames leave out what follows the @</span>
+<span class="k">CHIRON_SSO_STRIP_DOMAIN</span>=<span class="v">1</span></code></pre></div>
+    <ul>
+      <li>Only where Chiron's usernames are the header's value in lower case.</li>
+      <li>Only a header the gateway overwrites, and only while nothing but the gateway reaches Chiron's web server. <a href="full-stack.html#sign-on">A sign-on gateway in front</a> shows how to check both.</li>
+      <li>On such a site, the check's line about Chiron's login page looks for Chiron's front page instead.</li>
+    </ul>
+  </div>
+</details>
+
+<details class="fold" id="sqlite">
+  <summary>Chiron keeps its metadata in SQLite</summary>
+  <div class="fold-body">
+    <p>Then Ask cannot run in Docker: SQLite's file locks do not cross the container boundary. Run the same server in your deployment's own Python environment instead. Install chiron-mcp's dependencies there (<code class="nb">constraints.txt</code> pins what was tested), Node 22 with <code>npm install -g @anthropic-ai/claude-code</code>, and run it under systemd:</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>CHIRON_MCP_CHIRON_SRC=/path/to/is4r-chiron CHIRON_MCP_PROJECT_DIR=/path/to/project \
+CHIRON_MCP_METADATA_DB=/path/to/db.sqlite3 CHIRON_MCP_WAREHOUSE_URL=postgresql://... \
+CHIRON_MCP_UI_URL=https://chiron.example.org CHIRON_MCP_REQUIRE_SESSION=1 \
+CHIRON_MCP_ALLOW_SAVE=1 python -m chiron_mcp.webapp</code></pre></div>
+    <p>It listens on port 8900. The route and the tab are the same. Keep the Ask process on the machine that holds the SQLite file.</p>
+  </div>
+</details>
+
+<details class="fold" id="proxy">
+  <summary>Your network reaches the internet through a proxy</summary>
+  <div class="fold-body">
+    <p>For building Ask, set the proxy in Docker Desktop: Settings, Resources, Proxies. For answers, add these lines to <code class="nb">.env</code>:</p>
+<div class="code" data-lang="env"><div class="code-head"><span class="code-label">.env</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="k">HTTPS_PROXY</span>=<span class="v">http://proxy.example.org:8080</span>
+<span class="k">NO_PROXY</span>=<span class="v">localhost,127.0.0.1,host.docker.internal,litellm</span></code></pre></div>
+    <p><code class="nb">NO_PROXY</code> keeps Ask's calls to a model on your own computer, and to the translator, off the proxy.</p>
+  </div>
+</details>
+
+<h2 id="off">Turn it off, remove it, add it back<a class="anchor" href="#off" aria-label="Link to this section: Turn it off, remove it, add it back">#</a></h2>
+<div class="cols">
+  <div class="box">
+    <p class="box-title">Turn it off for a while</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>docker compose stop     <span class="c"># off</span>
+docker compose start    <span class="c"># on again</span></code></pre></div>
+    <p>Nothing is lost. While Ask is off, the Ask tab shows an error page and the rest of Chiron works as usual. Ask stays off after a reboot until you start it again.</p>
+  </div>
+  <div class="box">
+    <p class="box-title">Add it back later</p>
+    <p>Repeat steps 4 to 7. If you used <code>docker compose down</code> without <code class="nb">-v</code>, the old conversations come back too. If you deleted the folder, start from step 1.</p>
+  </div>
+</div>
+<h3 id="remove">Remove it completely<a class="anchor" href="#remove" aria-label="Link to this section: Remove it completely">#</a></h3>
+<ol>
+  <li><code>docker compose down -v</code> stops Ask (and the translator, if you used it) and <b>deletes</b> its conversations and usage history. This cannot be undone. Leave out <code class="nb">-v</code> to keep them.</li>
+  <li><code>docker image rm chiron-askpatch</code> frees the disk space.</li>
+  <li>Delete the <code class="nb">/ask</code> lines from your web server and reload it.</li>
+  <li>Rebuild the UI without <code class="nb">VITE_ASK_URL</code> and deploy it. To remove the code too, delete <code class="nb">src/ask.tsx</code> and undo the two changes in <code class="nb">src/overrideConfig.tsx</code>.</li>
+  <li>Delete the <code class="nb">chiron-mcp</code> folder. Its <code class="nb">.env</code> holds your database password and model keys.</li>
+</ol>
+<p>Chiron is now exactly as before. The only things left are what people did through Ask that Chiron allows anyway: saved reports, patient groups opened in the query builder, and access changes made on the Admin page.</p>
+
+    </article>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="models.html"><span><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10H4M9 5l-5 5 5 5"/></svg>Previous</span><b>Choose the model</b></a><a class="next" href="full-stack.html"><span>Next<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg></span><b>Run the full stack</b></a></nav>
+    <footer class="foot"><p>Ask is an add-on for Chiron. These pages are built from <code>scripts/docs_site</code> in the chiron-mcp repository and describe the code they ship with.</p><p class="foot-links"><a href="changelog.html">Changelog</a><a href="security.html">Security</a><a href="#content">Back to top</a></p></footer>
+  </main>
+  <nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#with-ai">Set up Ask with AI</a></li><li class="l2"><a href="#what">What you will add</a></li><li class="l2"><a href="#steps">The seven steps</a></li><li class="l3"><a href="#step-1">Download the add-on</a></li><li class="l3"><a href="#step-2">Tell Ask where your Chiron is</a></li><li class="l3"><a href="#step-3">Pick the model</a></li><li class="l3"><a href="#step-4">Start Ask</a></li><li class="l3"><a href="#step-5">Add the /ask address to your web server</a></li><li class="l3"><a href="#step-6">Add the Ask tab to the Chiron UI</a></li><li class="l3"><a href="#step-7">Check that it works</a></li><li class="l2"><a href="#variations">If your Chiron is different</a></li><li class="l2"><a href="#off">Turn it off, remove it, add it back</a></li><li class="l3"><a href="#remove">Remove it completely</a></li></ul></nav>
+</div>
+<div class="scrim" hidden></div>
+<div class="search" role="dialog" aria-modal="true" aria-label="Search the docs" hidden>
+  <div class="search-box">
+    <label class="search-field"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><input type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-label="Search the docs"><kbd>esc</kbd></label>
+    <div class="search-results" role="listbox" aria-label="Results"></div>
+    <p class="search-hint"><span><kbd>&uarr;</kbd><kbd>&darr;</kbd> to move</span><span><kbd>enter</kbd> to open</span><span><kbd class="search-key">&#8984;K</kbd> or <kbd>/</kbd> opens search on any page</span></p>
+  </div>
+</div>
+<div class="zoom" role="dialog" aria-modal="true" aria-label="At full size" hidden><button class="zoom-close" type="button" aria-label="Close">Close</button><div class="zoom-body"></div></div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

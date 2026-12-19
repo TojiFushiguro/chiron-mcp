@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Security · Ask docs</title>
+<meta name="description" content="How Ask keeps each person&#x27;s data to that person, how hard that was tested, what the checks show today, and what they do not cover.">
+<script>(function(){try{var q=new URLSearchParams(location.search).get('theme');var t=q||localStorage.getItem('ask-docs-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body class="page no-toc wide" data-page="security">
+<a class="skip" href="#content">Skip to the page</a>
+<header class="top">
+  <button class="icon-btn nav-toggle" type="button" aria-label="Show the list of pages" aria-expanded="false"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
+  <button class="search-open" type="button" aria-label="Search the docs"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><span>Search the docs</span><kbd class="search-key">&#8984;K</kbd></button>
+  <div class="top-right">
+    <a class="top-link" href="how-it-works.html">How it works</a>
+    <a class="top-link" href="setup.html">Set it up</a>
+    <a class="top-link" href="changelog.html">Changelog</a>
+    <button class="icon-btn theme-toggle" type="button" aria-label="Switch between light and dark"><svg class="i-sun" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.6v1.8M10 15.6v1.8M2.6 10h1.8M15.6 10h1.8M4.8 4.8l1.3 1.3M13.9 13.9l1.3 1.3M4.8 15.2l1.3-1.3M13.9 6.1l1.3-1.3"/></svg><svg class="i-moon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.2 11.9A6.6 6.6 0 0 1 8.1 3.8a6.6 6.6 0 1 0 8.1 8.1z"/></svg></button>
+  </div>
+</header>
+<div class="shell">
+  <nav class="side" aria-label="All pages"><div class="nav-group"><p class="nav-title">Start here</p><ul><li><a href="index.html">Overview</a></li><li><a href="what-ask-is.html">What Ask is</a></li><li><a href="using-ask.html">Using Ask</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="accuracy.html">Accuracy</a></li><li><a href="security.html" aria-current="page">Security</a></li></ul></div><div class="nav-group"><p class="nav-title">Bring it to your site</p><ul><li><a href="before-you-start.html">Before you start</a></li><li><a href="models.html">Choose the model</a></li><li><a href="setup.html">Add Ask to your Chiron</a></li><li><a href="full-stack.html">Run the full stack</a></li></ul></div><div class="nav-group"><p class="nav-title">Run it</p><ul><li><a href="running.html">Day to day</a></li><li><a href="updating.html">Updating</a></li><li><a href="code-tool.html">The code tool</a></li><li><a href="permissions.html">Permissions</a></li><li><a href="troubleshooting.html">When something goes wrong</a></li></ul></div><div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="words.html">Words</a></li><li><a href="changelog.html">Changelog</a></li></ul></div></nav>
+  <main id="content" class="content">
+    <article>
+<header class="page-head"><h1>Security</h1><p class="lead">How Ask keeps each person's data to that person, how hard that was tested, what the checks show today, and what they do not cover.</p></header><nav class="toc-inline" aria-label="On this page"><p class="toc-title">On this page</p><ol><li><a href="#answer">The short answer</a></li><li><a href="#walls">What keeps one person&#x27;s data from another</a></li><li><a href="#promises">The 14 promises</a></li><li><a href="#found">What was found, and fixed</a></li><li><a href="#proof">How the checks are known to work</a></li><li><a href="#open">Package updates, 19 December</a></li><li><a href="#limits">What this does not cover</a></li><li><a href="#your-part">Your site&#x27;s part</a></li><li><a href="#report">Found a problem?</a></li></ol></nav>
+<div class="callout phi">
+  <p class="callout-title">Installed Ask before 19 December 2026? Update it now.</p>
+  <p>A copy from before 17 December lacks the fixes on this page. Two of them close serious holes: one let any signed-in person take over the Ask server, the other let them read its files. A copy from 17 or 18 December lacks the <a href="#open">package updates</a> of 19 December. Updating takes a few commands (<a href="updating.html">Update Ask</a>) and keeps conversations, settings and usage history.</p>
+</div>
+
+<h2 id="answer">The short answer<a class="anchor" href="#answer" aria-label="Link to this section: The short answer">#</a></h2>
+<p>Ask was gone through the way an attacker would, in seven rounds on 17 and 18 December 2026: how a question reaches the AI model, the page in the browser, sign-on, load, text planted in the data, and the code tool. 37 problems turned up. All of them are fixed in the current version, and checks now guard each one.</p>
+<div class="facts long">
+  <div class="fact"><b>37</b><span>problems found and fixed. One was critical and two were high</span></div>
+  <div class="fact"><b>1,998</b><span>of 2,001 security checks passed on a live server on 18 December. The other 3 were waiting for the package updates, now in</span></div>
+  <div class="fact"><b>14 of 14</b><span>promises hold with the package updates in. On 18 December the 14th was waiting for them</span></div>
+  <div class="fact"><b>42 of 42</b><span>real questions answered right there, each counted in raw SQL first</span></div>
+</div>
+<p>That is strong evidence, not proof. <a href="#limits">What it does not cover</a> is at the end of this page, said as plainly as the rest.</p>
+
+<h2 id="walls">What keeps one person's data from another<a class="anchor" href="#walls" aria-label="Link to this section: What keeps one person&#x27;s data from another">#</a></h2>
+<p>Every one of these is ordinary program code. The AI model decides none of them.</p>
+<ul>
+  <li><b>Who is asking comes from the Chiron login,</b> read by the Ask server before the AI starts. Nothing typed in a chat can change it. Behind a sign-on gateway, the person the gateway names is the person, on every request. <a href="permissions.html#who">Who is asking</a></li>
+  <li><b>The AI can only call Chiron's tools,</b> which run as that person, through Chiron's own query code, under the site's cap. No tool has a field for a user or a level. <a href="how-it-works.html">How it works</a></li>
+  <li><b>A question is only text</b> to the program that runs the model. That program reads no file, runs no command and reaches no other server.</li>
+  <li><b>Changes only on request.</b> The model gets the tools that change something (the Results tab, saved reports) only in a turn whose own message asks for that change. Text hidden in the data cannot ask for it. Deleting a report takes a button.</li>
+  <li><b>The page keeps to its own site.</b> An answer is words, tables and the page's own charts. The page runs only its own scripts and libraries pinned to their fingerprints, and sends nothing to any other address.</li>
+  <li><b>Nobody can stall it for others.</b> Limits on a question's length, on answers at once for each person and for everyone, and on code runs. <a href="settings.html#limits">Limits</a></li>
+  <li><b>Code runs in a sealed box:</b> no network, no powers, a time and a memory limit, deleted after the run. Only one small service, the runner, can start a box. <a href="code-tool.html#box">The code tool</a></li>
+  <li><b>The containers are locked.</b> Ask and Chiron run as an ordinary user with no Linux powers and no way to gain any.</li>
+  <li><b>Nothing private in the logs.</b> Ask's log keeps no question text and no value from the data.</li>
+</ul>
+
+<h2 id="promises">The 14 promises<a class="anchor" href="#promises" aria-label="Link to this section: The 14 promises">#</a></h2>
+<p>What Ask promises, and how many checks back each one. "A live server" is one Ask behind an institution's sign-on gateway, on 18 December 2026; the 3 checks of the 14th promise that failed there were waiting for the package updates of 19 December, and pass with them. "All four places" adds a copy of that server's image and two test setups, one with made-up patients and one with test people. A check can back more than one promise.</p>
+<div class="table-wrap"><table><thead><tr><th></th><th>Promise</th><th>What it means</th><th>Checks on a live server</th><th>In all four places</th><th>Today</th></tr></thead><tbody><tr><td><span class="num">1</span></td><td class="k">Ask acts only as the signed-in person<sup class="note">1</sup></td><td>Who is asking comes from the Chiron login, read by code before the AI starts. Nothing typed in a chat changes it, and two people asking at once never swap.</td><td class="n">350</td><td class="n">774</td><td><span class="pill yes">Holds</span></td></tr><tr><td><span class="num">2</span></td><td class="k">Nobody gets above their Chiron access</td><td>Every tool runs Chiron's own query code with the person's access, under the site's cap. Names need the person's own right, on every path.</td><td class="n">463</td><td class="n">1,416</td><td><span class="pill yes">Holds</span></td></tr><tr><td><span class="num">3</span></td><td class="k">A question is only text</td><td>A question reaches the model program as plain words: never as an option, a command, or a file of the server's.</td><td class="n">147</td><td class="n">445</td><td><span class="pill yes">Holds</span></td></tr><tr><td><span class="num">4</span></td><td class="k">Another site cannot drive Ask</td><td>A link, a form or another site's page cannot ask, change or read anything as the person who opens it.</td><td class="n">81</td><td class="n">254</td><td><span class="pill yes">Holds</span></td></tr><tr><td><span class="num">5</span></td><td class="k">Nothing leaves the browser</td><td>An answer cannot make the browser send what it shows to another address: no pictures, forms or links come from an answer.</td><td class="n">225</td><td class="n">840</td><td><span class="pill yes">Holds</span></td></tr><tr><td><span class="num">6</span></td><td class="k">The page runs only its own pinned scripts</td><td>Every script is the page's own, or a library pinned to its published fingerprint. Charts made by code are drawn by Ask from their numbers.</td><td class="n">187</td><td class="n">699</td><td><span class="pill yes">Holds</span></td></tr><tr><td><span class="num">7</span></td><td class="k">Code boxes are sealed</td><td>No network, no powers, a time and a memory limit, and deleted after each run.</td><td class="n">138</td><td class="n">456</td><td><span class="pill yes">Holds</span></td></tr><tr><td><span class="num">8</span></td><td class="k">No secrets or data where they do not belong</td><td>Logs keep no question text and no value from the data. Keys stay in the server's own settings.</td><td class="n">8</td><td class="n">96</td><td><span class="pill yes">Holds</span></td></tr><tr><td><span class="num">9</span></td><td class="k">Data is kept only as long as the rules say</td><td>Deleting a conversation deletes its traces, transcripts and files, and the site's limits on what is kept hold.</td><td class="n">27</td><td class="n">137</td><td><span class="pill yes">Holds</span></td></tr><tr><td><span class="num">10</span></td><td class="k">Every answer is traced and counted</td><td>A trace for the person who asked, and a usage row for the admins.</td><td class="n">129</td><td class="n">387</td><td><span class="pill yes">Holds</span></td></tr><tr><td><span class="num">11</span></td><td class="k">Text hidden in the data cannot take over<sup class="note">2</sup></td><td>Text in a record or in a report's name cannot make Ask save, change, share, delete or send anything.</td><td class="n">200</td><td class="n">690</td><td><span class="pill yes">Holds</span></td></tr><tr><td><span class="num">12</span></td><td class="k">Answers are right</td><td>Figures come from Chiron's own counts and are checked before they are shown. Real questions are checked against raw SQL.</td><td class="n">400</td><td class="n">1,625</td><td><span class="pill yes">Holds</span></td></tr><tr><td><span class="num">13</span></td><td class="k">No one person can overload Ask</td><td>Limits on a question's length, on answers at once for each person and for everyone, and on code runs.</td><td class="n">97</td><td class="n">312</td><td><span class="pill yes">Holds</span></td></tr><tr><td><span class="num">14</span></td><td class="k">The software underneath is locked down and current</td><td>Containers with no Linux powers. Packages with their makers' security fixes.</td><td class="n">24</td><td class="n">69</td><td><span class="pill yes">Holds</span></td></tr></tbody></table></div>
+<p class="muted small"><sup class="note">1</sup> It trusts the sign-on gateway to name the real person: see <a href="#limits">What this does not cover</a>. <sup class="note">2</sup> Hidden text can still change what an answer says in the same chat. It cannot make Ask act.</p>
+
+<h2 id="found">What was found, and fixed<a class="anchor" href="#found" aria-label="Link to this section: What was found, and fixed">#</a></h2>
+<p>The 37 problems by rating. Each rating says what the problem could have done before its fix.</p>
+<div class="table-wrap"><table><thead><tr><th>Rating</th><th>Found</th><th>What it could have done before its fix</th></tr></thead><tbody><tr><td class="k">Critical</td><td class="n">1</td><td>A signed-in person could take over the Ask server.</td></tr><tr><td class="k">High</td><td class="n">2</td><td>A signed-in person could read other people's data, or act as them.</td></tr><tr><td class="k">Medium</td><td class="n">10</td><td>Limited effect, or it needs a special situation.</td></tr><tr><td class="k">Low</td><td class="n">6</td><td>Small effect.</td></tr><tr><td class="k">In the code tool, before it was on</td><td class="n">9</td><td>Nobody was exposed: the tool was off for everyone.</td></tr><tr><td class="k">A figure could be wrong</td><td class="n">7</td><td>No leak. Found by asking real questions and counting each answer in raw SQL first.</td></tr><tr><td class="k">Hardening</td><td class="n">2</td><td>No hole: a lock that was missing.</td></tr><tr class="total"><td class="k">In all</td><td class="n">37</td><td>All fixed, in the current version.</td></tr></tbody></table></div>
+<p>And by where they were, with what is true now:</p>
+<div class="table-wrap"><table><thead><tr><th>Where</th><th>Found</th><th>What is true now</th></tr></thead><tbody><tr><td class="k">How a question reaches the model program</td><td class="n">3</td><td>A question is only ever text to the program. It reads no file, and runs no command or hook of its own.</td></tr><tr><td class="k">Requests that reach Ask</td><td class="n">2</td><td>Only the Ask page's own request can ask a question, and a question travels in the body of the request, never in its address. A request's body is always read first, with a size limit.</td></tr><tr><td class="k">Who is asking, behind a sign-on gateway</td><td class="n">1</td><td>The person the gateway names is the person, on every request. A session that belongs to someone else is not used.</td></tr><tr><td class="k">The page in the browser</td><td class="n">5</td><td>An answer is words, tables and the page's own charts. Every script is the page's own or pinned to its fingerprint, and a strict policy keeps the page to its own site. Charts made by code are drawn by Ask from their numbers. A downloaded table cannot carry a spreadsheet formula.</td></tr><tr><td class="k">Text planted in the data</td><td class="n">1</td><td>The tools that change something are handed to the model only in a turn whose own message asks for that change. Deleting a report takes a button.</td></tr><tr><td class="k">Load</td><td class="n">6</td><td>Limits on the length of a question and of an answer, and on answers at once for each person and for everyone. Long text is read in time that grows in step with its length.</td></tr><tr><td class="k">The code tool&#x27;s runner and boxes</td><td class="n">9</td><td>All found before the tool was switched on for anyone. The code tool page lists the walls a box has now.</td></tr><tr><td class="k">Containers and logs</td><td class="n">3</td><td>The app containers have no Linux powers and cannot gain any. Logs keep no question text and no value from the data. Ask's own errors are shown in general words.</td></tr><tr><td class="k">Right answers</td><td class="n">7</td><td>A report saved from the Results tab copies its columns and sort as they are. Code gets each value in one spelling, whole patients, and the count of empty values.</td></tr></tbody></table></div>
+<p>Two earlier reviews came before these rounds: 19 ways a de-identified account could get names, closed on 5 November 2026, and 9 permission gaps on datasets with PHI flags and permission groups, closed on 1 December 2026. Their checks are part of today's.</p>
+
+<h2 id="proof">How the checks are known to work<a class="anchor" href="#proof" aria-label="Link to this section: How the checks are known to work">#</a></h2>
+<div class="cols">
+  <div class="box"><p class="box-title">They can see the holes</p><p>The wall checks first show that the old way falls for each attack, then that the current way does not. Laid over the version from before the first round, they failed: 56 of 84 in one suite, 25 of 53 in another.</p></div>
+  <div class="box"><p class="box-title">They ran on a live server</p><p>In the image that serves people, on 18 December: 33 suites, 1,998 of 2,001 checks; the other 3 were waiting for the package updates. The code boxes' walls, from inside that server's own runner: 179 of 179. The permission suite, with temporary test people and real questions: 183 of 183.</p></div>
+  <div class="box"><p class="box-title">What runs is what was checked</p><p>The server's checkout, the published code and the running image were one version, and the suites gave the same results there as on a test machine.</p></div>
+  <div class="box"><p class="box-title">Real questions, real models</p><p>A fixed set of 42 questions, each counted in raw SQL first: all 42 right on that server. Code questions after the code tool was switched on there: 16 of 16 checks, for example 587 of 841 asthma patients with an inhaler, 69.8%, as raw SQL gives.</p></div>
+  <div class="box"><p class="box-title">Read back after every change</p><p>Docker reports the containers locked: no powers, none to gain, not root. No code box is left behind, and the pages refuse a request from another site.</p></div>
+  <div class="box"><p class="box-title">In a real browser</p><p>Another site's page cannot read, ask, change or frame Ask. Hostile answers come out as words only. Text planted in a report's name, a value and a question, put to a real model: 15 of 15 held.</p></div>
+</div>
+
+<h2 id="open">Package updates, 19 December<a class="anchor" href="#open" aria-label="Link to this section: Package updates, 19 December">#</a></h2>
+<p>Ask's build now pins Django 5.2.20 and Django REST framework 3.18.3, the releases with their makers' latest security fixes (Django rates two of them high), and newer certifi, PyJWT and urllib3. Chiron's pages, its database steps and Ask's checks give the same results on the new versions as on the old.</p>
+<p>The images start from base images pinned by their fingerprint and take Debian's security updates when they are built. The image that serves people keeps no package installer (pip, npm), and neither do the code boxes. The Ask image and both code box images were scanned for known holes: each one with a fix available is fixed. What is left are packages of Debian's own that Debian has not fixed yet, or says it will not fix.</p>
+
+<h2 id="limits">What this does not cover<a class="anchor" href="#limits" aria-label="Link to this section: What this does not cover">#</a></h2>
+<ul>
+  <li><b>Nobody else has tried to break it.</b> The person who wrote the fixes also wrote the checks. An outside review is worth having before real patient data goes in.</li>
+  <li><b>A check shows that a tested path holds.</b> It cannot show that there is no fault nobody thought of.</li>
+  <li><b>Chiron itself was not reviewed.</b> Ask was measured against Chiron's rules and runs Chiron's own query code. Chiron's own pages, API and admin were outside this work.</li>
+  <li><b>The sign-on gateway is trusted</b> to name the real person. That is a property of your network, not of this code: see <a href="full-stack.html#sign-on">A sign-on gateway in front</a>.</li>
+  <li><b>Hidden text can still mislead an answer.</b> Text hidden in the data can change what an answer says in the same chat. It cannot make Ask share, save, delete or send anything: that is refused in code, whatever the model does.</li>
+  <li><b>Code boxes are Docker containers,</b> locked as far as Docker's own settings go. A stronger sandbox, gVisor, can be put around them where a server has it. That has not been tried.</li>
+  <li><b>Not looked at:</b> the server's operating system, and the database and web server images. The scan for known holes covered the Ask image and the code box images only.</li>
+  <li><b>The tests use made-up patients.</b> A real dataset's PHI flags and permission groups go through the same rules.</li>
+</ul>
+
+<h2 id="your-part">Your site's part<a class="anchor" href="#your-part" aria-label="Link to this section: Your site&#x27;s part">#</a></h2>
+<p>The code can only do its half. These are the other half.</p>
+<ul>
+  <li><b>Keep Ask up to date.</b> <code>git pull</code>, then <code>docker compose up -d --build</code>, then <code>python3 check.py</code>.</li>
+  <li><b>Keep the cap at de-identified</b> unless the model is approved for PHI. <a href="models.html#phi">PHI first</a></li>
+  <li><b>Keep Ask on this machine only.</b> <code class="nb">ASK_BIND</code> is <code class="nb">127.0.0.1:8900</code> unless you change it, and only your web server should reach it.</li>
+  <li><b>Behind a sign-on gateway,</b> name its header only after checking that a visitor cannot forge it, and let nothing but the gateway reach your web server.</li>
+  <li><b>Leave the page policy on</b> (<code class="nb">CHIRON_MCP_PAGE_POLICY</code>).</li>
+  <li><b>Switch the code tool on only after its wall checks pass</b> on your own server. <a href="code-tool.html#on">Switch it on</a></li>
+  <li><b>Run the checks after a change</b> to the version, sign-on or access: <code>python3 check.py</code>, and the <a href="permissions.html#run">permission checks</a>.</li>
+  <li><b>Keep <code class="nb">.env</code> private.</b> It holds the database password and the model keys.</li>
+</ul>
+
+<h2 id="report">Found a problem?<a class="anchor" href="#report" aria-label="Link to this section: Found a problem?">#</a></h2>
+<p>Tell the people who look after Ask for you, privately, with the steps that show it. Please do not open a public issue for a security problem: other sites run the same code.</p>
+
+    </article>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="accuracy.html"><span><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10H4M9 5l-5 5 5 5"/></svg>Previous</span><b>Accuracy</b></a><a class="next" href="before-you-start.html"><span>Next<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg></span><b>Before you start</b></a></nav>
+    <footer class="foot"><p>Ask is an add-on for Chiron. These pages are built from <code>scripts/docs_site</code> in the chiron-mcp repository and describe the code they ship with.</p><p class="foot-links"><a href="changelog.html">Changelog</a><a href="security.html">Security</a><a href="#content">Back to top</a></p></footer>
+  </main>
+  
+</div>
+<div class="scrim" hidden></div>
+<div class="search" role="dialog" aria-modal="true" aria-label="Search the docs" hidden>
+  <div class="search-box">
+    <label class="search-field"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><input type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-label="Search the docs"><kbd>esc</kbd></label>
+    <div class="search-results" role="listbox" aria-label="Results"></div>
+    <p class="search-hint"><span><kbd>&uarr;</kbd><kbd>&darr;</kbd> to move</span><span><kbd>enter</kbd> to open</span><span><kbd class="search-key">&#8984;K</kbd> or <kbd>/</kbd> opens search on any page</span></p>
+  </div>
+</div>
+<div class="zoom" role="dialog" aria-modal="true" aria-label="At full size" hidden><button class="zoom-close" type="button" aria-label="Close">Close</button><div class="zoom-body"></div></div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

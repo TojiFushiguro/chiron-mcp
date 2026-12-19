@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Accuracy · Ask docs</title>
+<meta name="description" content="Is it right? Where the figures in an answer come from, what is checked before anyone sees one, how often answers were right in tests, and how to check one yourself.">
+<script>(function(){try{var q=new URLSearchParams(location.search).get('theme');var t=q||localStorage.getItem('ask-docs-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body class="page no-toc wide" data-page="accuracy">
+<a class="skip" href="#content">Skip to the page</a>
+<header class="top">
+  <button class="icon-btn nav-toggle" type="button" aria-label="Show the list of pages" aria-expanded="false"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
+  <button class="search-open" type="button" aria-label="Search the docs"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><span>Search the docs</span><kbd class="search-key">&#8984;K</kbd></button>
+  <div class="top-right">
+    <a class="top-link" href="how-it-works.html">How it works</a>
+    <a class="top-link" href="setup.html">Set it up</a>
+    <a class="top-link" href="changelog.html">Changelog</a>
+    <button class="icon-btn theme-toggle" type="button" aria-label="Switch between light and dark"><svg class="i-sun" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.6v1.8M10 15.6v1.8M2.6 10h1.8M15.6 10h1.8M4.8 4.8l1.3 1.3M13.9 13.9l1.3 1.3M4.8 15.2l1.3-1.3M13.9 6.1l1.3-1.3"/></svg><svg class="i-moon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.2 11.9A6.6 6.6 0 0 1 8.1 3.8a6.6 6.6 0 1 0 8.1 8.1z"/></svg></button>
+  </div>
+</header>
+<div class="shell">
+  <nav class="side" aria-label="All pages"><div class="nav-group"><p class="nav-title">Start here</p><ul><li><a href="index.html">Overview</a></li><li><a href="what-ask-is.html">What Ask is</a></li><li><a href="using-ask.html">Using Ask</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="accuracy.html" aria-current="page">Accuracy</a></li><li><a href="security.html">Security</a></li></ul></div><div class="nav-group"><p class="nav-title">Bring it to your site</p><ul><li><a href="before-you-start.html">Before you start</a></li><li><a href="models.html">Choose the model</a></li><li><a href="setup.html">Add Ask to your Chiron</a></li><li><a href="full-stack.html">Run the full stack</a></li></ul></div><div class="nav-group"><p class="nav-title">Run it</p><ul><li><a href="running.html">Day to day</a></li><li><a href="updating.html">Updating</a></li><li><a href="code-tool.html">The code tool</a></li><li><a href="permissions.html">Permissions</a></li><li><a href="troubleshooting.html">When something goes wrong</a></li></ul></div><div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="words.html">Words</a></li><li><a href="changelog.html">Changelog</a></li></ul></div></nav>
+  <main id="content" class="content">
+    <article>
+<header class="page-head"><h1>Accuracy</h1><p class="lead">Is it right? Where the figures in an answer come from, what is checked before anyone sees one, how often answers were right in tests, and how to check one yourself.</p></header><nav class="toc-inline" aria-label="On this page"><p class="toc-title">On this page</p><ol><li><a href="#answer">The short answer</a></li><li><a href="#source">Where a figure comes from</a></li><li><a href="#measured">How often it was right</a></li><li><a href="#wrong">Where it goes wrong</a></li><li><a href="#check">Check an answer yourself</a></li><li><a href="#cannot">When it cannot answer</a></li><li><a href="#yours">Keep checking it on your own data</a></li><li><a href="#limits">What has not been measured</a></li></ol></nav>
+
+<h2 id="answer">The short answer<a class="anchor" href="#answer" aria-label="Link to this section: The short answer">#</a></h2>
+<p>The AI never counts. Every figure in an answer comes from Chiron's own query engine, or from code run on data Chiron handed over, and code checks the figure an answer opens with before anyone sees it. In tests, against counts made straight from the database, Ask was right on nearly every question. It can still count the wrong thing, such as the wrong condition or the wrong reading of "over 65", so every answer says what it counted and carries the means to check it.</p>
+<div class="facts long">
+  <div class="fact"><b>42 of 42</b><span>questions and flows right on a live server, 18 December 2026, each counted straight from the database first</span></div>
+  <div class="fact"><b>235 of 236</b><span>right with Haiku 5.5 on a benchmark of 100,000 made-up patients, October 2026</span></div>
+  <div class="fact"><b>40 of 40</b><span>right with Haiku 5.5 on questions written after Ask was tuned, asked once</span></div>
+  <div class="fact"><b>0</b><span>of 81 wrong answers, read one by one, came from Chiron's counting</span></div>
+</div>
+
+<h2 id="source">Where a figure comes from<a class="anchor" href="#source" aria-label="Link to this section: Where a figure comes from">#</a></h2>
+<figure class="figure" id="fig-source"><div class="figwrap"><svg class="fig fig-source" viewBox="0 0 1100 314" width="1100" height="314" role="img" aria-label="A figure in an answer starts as Chiron&#x27;s own count, made with your access. The AI turns the question into a query and writes the answer around the count. Code checks the answer before it is shown: the figure it leads with must be one Chiron returned. Chiron then counts the answer&#x27;s patients again, as you, and the Query button is shown only if that count matches." xmlns="http://www.w3.org/2000/svg"><defs>
+<marker id="a-ink" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-ink" d="M0,0.8 L10,5 L0,9.2 z"/></marker>
+<marker id="a-ink-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mk-ink" d="M10,0.8 L0,5 L10,9.2 z"/></marker>
+<marker id="a-soft" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="mk-soft" d="M0,0.8 L10,5 L0,9.2 z"/></marker>
+<marker id="a-soft-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto"><path class="mk-soft" d="M10,0.8 L0,5 L10,9.2 z"/></marker>
+<marker id="a-store" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="mk-store" d="M0,0.8 L10,5 L0,9.2 z"/></marker>
+<marker id="a-model" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="mk-model" d="M0,0.8 L10,5 L0,9.2 z"/></marker>
+<marker id="a-model-s" viewBox="0 0 10 10" refX="1" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="mk-model" d="M10,0.8 L0,5 L10,9.2 z"/></marker>
+</defs><defs><marker id="a-back" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse"><path class="mk-new" d="M0,0.8 L10,5 L0,9.2 z"/></marker></defs><path class="edge" d="M214.0,94.8 L300.5,94.8" marker-end="url(#a-ink)"/><text class="el onpaper big" x="258.0" y="85.8" text-anchor="middle">asks</text><path class="edge" d="M506.0,94.8 L592.5,94.8" marker-end="url(#a-ink)"/><text class="el onpaper big" x="550.0" y="85.8" text-anchor="middle">the answer</text><path class="edge" d="M798.0,94.8 L884.5,94.8" marker-end="url(#a-ink)"/><text class="el onpaper big" x="842.0" y="85.8" text-anchor="middle">shown</text><path class="edge" d="M380.0,143.5 L380.0,220.0" marker-end="url(#a-ink)"/><text class="el onpaper big" x="371.0" y="186.5" text-anchor="end">a query</text><path class="edge" d="M428.0,221.5 L428.0,145.0" marker-end="url(#a-ink)"/><text class="el onpaper big" x="437.0" y="186.5" text-anchor="start">the count</text><path class="edge" d="M672.0,143.5 L672.0,220.0" marker-end="url(#a-ink)"/><text class="el onpaper big" x="663.0" y="186.5" text-anchor="end">its patients</text><path class="edge" d="M720.0,221.5 L720.0,145.0" marker-end="url(#a-ink)"/><text class="el onpaper big" x="729.0" y="186.5" text-anchor="start">their count</text><path class="edge e-back" d="M696.0,46.0 L696.0,29.0 Q696.0,22.0 689.0,22.0 L411.0,22.0 Q404.0,22.0 404.0,29.0 L404.0,44.5" marker-end="url(#a-back)"/><text class="el onpaper big back" x="550.0" y="14.0" text-anchor="middle">if not: held back, and the AI asked once to check it</text><g class="node k-plain big"><rect class="nr" x="10.0" y="46.0" width="204.0" height="97.5" rx="8"/><text class="nt" x="24.0" y="73.5">You ask</text><text class="nb" x="24.0" y="95.0">A question in plain words.</text></g><g class="node k-model big"><rect class="nr" x="302.0" y="46.0" width="204.0" height="97.5" rx="8"/><text class="nt" x="316.0" y="73.5">The AI</text><rect class="aib" x="470.0" y="58.0" width="22" height="15" rx="7.5"/><text class="ait" x="481.0" y="69.0" text-anchor="middle">AI</text><text class="nb" x="316.0" y="95.0">Turns the question into a</text><text class="nb" x="316.0" y="111.5">query for Chiron, then writes</text><text class="nb" x="316.0" y="128.0">the answer around the count.</text></g><g class="node k-gate big"><rect class="nr" x="594.0" y="46.0" width="204.0" height="97.5" rx="8"/><text class="nt" x="608.0" y="73.5">Code checks</text><rect class="codeb" x="744.0" y="59.0" width="40" height="16" rx="8"/><text class="ait" x="764.0" y="70.3" text-anchor="middle">CODE</text><text class="nb" x="608.0" y="95.0">The figure the answer opens</text><text class="nb" x="608.0" y="111.5">with must be one Chiron</text><text class="nb" x="608.0" y="128.0">returned, in digits.</text></g><g class="node k-plain big"><rect class="nr" x="886.0" y="46.0" width="204.0" height="97.5" rx="8"/><text class="nt" x="900.0" y="73.5">You see it</text><text class="nb" x="900.0" y="95.0">The answer, with its Query</text><text class="nb" x="900.0" y="111.5">button and its Trace.</text></g><g class="node k-data big"><rect class="nr" x="302.0" y="221.5" width="204.0" height="81.0" rx="8"/><text class="nt" x="316.0" y="249.0">Chiron counts</text><text class="nb" x="316.0" y="270.5">Its own query engine, with</text><text class="nb" x="316.0" y="287.0">your access.</text></g><g class="node k-data big"><rect class="nr" x="594.0" y="221.5" width="204.0" height="81.0" rx="8"/><text class="nt" x="608.0" y="249.0">Chiron counts again</text><text class="nb" x="608.0" y="270.5">The patients the answer is</text><text class="nb" x="608.0" y="287.0">about, as you.</text></g></svg></div><ul class="keys"><li><span class="sw model"></span>the AI model</li><li><span class="sw gate"></span>code that checks the answer</li><li><span class="sw data"></span>Chiron's query engine, with your access</li></ul><div class="fig-foot"><figcaption>Read it left to right. The counts come up from Chiron, below; the AI only picks the query and writes the words. The dashed arrow is the hold-back: an answer whose lead figure Chiron did not return goes back to the AI once, to be checked.</figcaption><button class="zoom-btn" type="button">Full size</button></div></figure>
+<ul>
+  <li><b>Chiron counts.</b> The AI turns the question into a query, and Chiron's own query engine runs it with your access. Where the <a href="code-tool.html">code tool</a> is on, code can also work figures out, from data Chiron handed over, and the code is there to read.</li>
+  <li><b>The AI writes the words around the count.</b> It may still work something out from the counts, such as a percentage or a difference. The Trace marks those figures, so they can be checked.</li>
+  <li><b>Code checks the answer before it is shown.</b> The figure it opens with must be one that Chiron, or a code run, returned, in digits. If it is not, the answer is held back, and the AI is asked once to check it. The answer that comes back is shown whatever it says, with the check in its Trace.</li>
+  <li><b>Chiron counts again.</b> The Query button opens the answer's patients in Chiron. Ask offers it only when Chiron, counting those patients again as you, gets a figure the answer opens with. A click checks once more.</li>
+</ul>
+
+<h2 id="measured">How often it was right<a class="anchor" href="#measured" aria-label="Link to this section: How often it was right">#</a></h2>
+<p>Every test below compares answers with counts made straight from the database, not through Chiron or Ask. All of them use made-up patients.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Test</th><th>What it asks</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td class="k">The fixed question set</td><td>42 questions and flows: counts, follow-ups, breakdowns, one patient's records, figures per patient, results and reports, and questions that must be refused. Each answer's figure is compared with the database, and the Query button's patients are counted in Chiron. It ships with Ask as <code class="nb">tests/ask_e2e.py</code></td><td>42 of 42 on a live server, 18 December 2026</td></tr>
+<tr><td class="k">The benchmark</td><td>236 questions over 100,000 made-up patients: 49 questions, each also worded three other ways, and 40 more</td><td>Opus 5.5: 236. Sonnet 5.5: 235. Haiku 5.5: 235. October 2026</td></tr>
+<tr><td class="k">A fresh set</td><td>40 questions written after the tuning ended, in plain and clinical words, each asked once with no second try</td><td>Opus 5.5: 38. Sonnet 5.5: 40. Haiku 5.5: 40. October 2026</td></tr>
+<tr><td class="k">Other models</td><td>49 of the benchmark's questions, with models that are not Claude</td><td>From 22 to 46 of 49. <a href="models.html#expect">Choose the model</a> has each</td></tr>
+</tbody></table></div>
+<p>The security review also asked real questions and counted each answer in raw SQL first. It found 7 ways a figure could come out wrong, in reports saved from the Results tab and in what code was given, and all 7 are fixed (<a href="security.html#found">Security</a>).</p>
+
+<h2 id="wrong">Where it goes wrong<a class="anchor" href="#wrong" aria-label="Link to this section: Where it goes wrong">#</a></h2>
+<p>In the first benchmark runs, the 81 wrong or missing answers were read by hand. None came from Chiron's counting. They came from how a question was turned into a query, or from queries that ran too long. Ask was changed for each cause, and the results above are from after the changes. These are the kinds of mistake still worth watching for:</p>
+<ul>
+  <li><b>Counting the wrong thing.</b> A related condition, a narrower value, the wrong field. The line after the figure says what was counted, which is why it is there.</li>
+  <li><b>Words with two readings.</b> "Over 65" as more than 65 or as 65 and up. "At least 3 visits" as exactly 3. "In the last year" from which date.</li>
+  <li><b>Two things on the same kind of record.</b> Asthma and COPD are both diagnoses: a patient with each, or one diagnosis that is both, are different questions.</li>
+  <li><b>A follow-up on the wrong group.</b> "Of those" narrows the group the last answer counted, which may not be the group you had in mind.</li>
+  <li><b>Arithmetic of its own.</b> A percentage or a difference the AI worked out from correct counts can still be wrong. The Trace marks it.</li>
+  <li><b>Questions that run long.</b> A broad question over every reading of a lab can take minutes, and Ask stops at 4 minutes (the default).</li>
+</ul>
+
+<h2 id="check">Check an answer yourself<a class="anchor" href="#check" aria-label="Link to this section: Check an answer yourself">#</a></h2>
+<ol class="steps small">
+  <li><p><b>Read what was counted.</b> The line after the figure names the value, its spellings and what was left out.</p></li>
+  <li><p><b>Press Query.</b> The same patients open in Chiron's query builder, with the filters Ask used. The number on the button is Chiron's own count.</p></li>
+  <li><p><b>Open the Trace.</b> Each call to Chiron is there with what came back, and <b>Show step</b> opens one in full. The <b>Checks</b> say whether every figure in the answer traces back to a Chiron result, and name any that do not.</p></li>
+  <li><p><b>For an answer made with code,</b> press Show code: it is exactly what ran, on the patients you can see.</p></li>
+  <li><p><b>Ask for the table behind a chart,</b> or ask the question another way in a new chat. Two wordings that agree are a good sign.</p></li>
+</ol>
+<p>Still wrong? <a href="using-ask.html#report">Report a problem</a> under the answer. The people who run Ask get the question, the answer and its Trace.</p>
+
+<h2 id="cannot">When it cannot answer<a class="anchor" href="#cannot" aria-label="Link to this section: When it cannot answer">#</a></h2>
+<p>Ask says so in a sentence, rather than guess: the dataset does not hold that, or the question needs something Chiron cannot count. When an answer takes longer than 4 minutes (the default), Ask stops it and suggests a narrower question, such as one lab or condition, a smaller group or a date range.</p>
+
+<h2 id="yours">Keep checking it on your own data<a class="anchor" href="#yours" aria-label="Link to this section: Keep checking it on your own data">#</a></h2>
+<ul>
+  <li><b>Team questions.</b> A superuser turns questions people ask often into team questions, each keeping its answer's main number as the expected answer. <b>Check</b> asks one again and says whether it still matches, and <b>Check all now</b>, on the Admin page's Team questions tab, runs them all. Run it after an update. <a href="running.html#library">The question library</a></li>
+  <li><b>The fixed question set</b> runs on the full stack's made-up patients, where it knows every right answer. <a href="full-stack.html">Run the full stack</a></li>
+  <li><b>Reported answers</b> collect on the Admin page's Reported answers tab, with the question, the answer and its Trace. Each is a case to look into. <a href="running.html#admin">The Admin page</a></li>
+</ul>
+
+<h2 id="limits">What has not been measured<a class="anchor" href="#limits" aria-label="Link to this section: What has not been measured">#</a></h2>
+<ul>
+  <li><b>Real patients.</b> Every figure on this page is from made-up patients. Accuracy on a real clinical dataset, checked by people who know it, has not been measured yet.</li>
+  <li><b>Every way of asking.</b> The tests word their questions many ways, but people will find others.</li>
+  <li><b>Models other than these.</b> A different model, or a newer one, needs its own run before people rely on it.</li>
+</ul>
+
+    </article>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="how-it-works.html"><span><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10H4M9 5l-5 5 5 5"/></svg>Previous</span><b>How it works</b></a><a class="next" href="security.html"><span>Next<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg></span><b>Security</b></a></nav>
+    <footer class="foot"><p>Ask is an add-on for Chiron. These pages are built from <code>scripts/docs_site</code> in the chiron-mcp repository and describe the code they ship with.</p><p class="foot-links"><a href="changelog.html">Changelog</a><a href="security.html">Security</a><a href="#content">Back to top</a></p></footer>
+  </main>
+  
+</div>
+<div class="scrim" hidden></div>
+<div class="search" role="dialog" aria-modal="true" aria-label="Search the docs" hidden>
+  <div class="search-box">
+    <label class="search-field"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><input type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-label="Search the docs"><kbd>esc</kbd></label>
+    <div class="search-results" role="listbox" aria-label="Results"></div>
+    <p class="search-hint"><span><kbd>&uarr;</kbd><kbd>&darr;</kbd> to move</span><span><kbd>enter</kbd> to open</span><span><kbd class="search-key">&#8984;K</kbd> or <kbd>/</kbd> opens search on any page</span></p>
+  </div>
+</div>
+<div class="zoom" role="dialog" aria-modal="true" aria-label="At full size" hidden><button class="zoom-close" type="button" aria-label="Close">Close</button><div class="zoom-body"></div></div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

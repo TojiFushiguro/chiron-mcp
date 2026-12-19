@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Choose the model · Ask docs</title>
+<meta name="description" content="Ask sends each question, and what it reads from Chiron for it, to an AI model. Which model is your choice, and with PHI it is the most important one you make.">
+<script>(function(){try{var q=new URLSearchParams(location.search).get('theme');var t=q||localStorage.getItem('ask-docs-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body class="page" data-page="models">
+<a class="skip" href="#content">Skip to the page</a>
+<header class="top">
+  <button class="icon-btn nav-toggle" type="button" aria-label="Show the list of pages" aria-expanded="false"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
+  <button class="search-open" type="button" aria-label="Search the docs"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><span>Search the docs</span><kbd class="search-key">&#8984;K</kbd></button>
+  <div class="top-right">
+    <a class="top-link" href="how-it-works.html">How it works</a>
+    <a class="top-link" href="setup.html">Set it up</a>
+    <a class="top-link" href="changelog.html">Changelog</a>
+    <button class="icon-btn theme-toggle" type="button" aria-label="Switch between light and dark"><svg class="i-sun" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.6v1.8M10 15.6v1.8M2.6 10h1.8M15.6 10h1.8M4.8 4.8l1.3 1.3M13.9 13.9l1.3 1.3M4.8 15.2l1.3-1.3M13.9 6.1l1.3-1.3"/></svg><svg class="i-moon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.2 11.9A6.6 6.6 0 0 1 8.1 3.8a6.6 6.6 0 1 0 8.1 8.1z"/></svg></button>
+  </div>
+</header>
+<div class="shell">
+  <nav class="side" aria-label="All pages"><div class="nav-group"><p class="nav-title">Start here</p><ul><li><a href="index.html">Overview</a></li><li><a href="what-ask-is.html">What Ask is</a></li><li><a href="using-ask.html">Using Ask</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="accuracy.html">Accuracy</a></li><li><a href="security.html">Security</a></li></ul></div><div class="nav-group"><p class="nav-title">Bring it to your site</p><ul><li><a href="before-you-start.html">Before you start</a></li><li><a href="models.html" aria-current="page">Choose the model</a></li><li><a href="setup.html">Add Ask to your Chiron</a></li><li><a href="full-stack.html">Run the full stack</a></li></ul></div><div class="nav-group"><p class="nav-title">Run it</p><ul><li><a href="running.html">Day to day</a></li><li><a href="updating.html">Updating</a></li><li><a href="code-tool.html">The code tool</a></li><li><a href="permissions.html">Permissions</a></li><li><a href="troubleshooting.html">When something goes wrong</a></li></ul></div><div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="words.html">Words</a></li><li><a href="changelog.html">Changelog</a></li></ul></div></nav>
+  <main id="content" class="content">
+    <article>
+<header class="page-head"><h1>Choose the model</h1><p class="lead">Ask sends each question, and what it reads from Chiron for it, to an AI model. Which model is your choice, and with PHI it is the most important one you make.</p></header>
+<h2 id="phi">PHI first<a class="anchor" href="#phi" aria-label="Link to this section: PHI first">#</a></h2>
+<p>For each question the model receives the question, a short description of the dataset (the variables the person may use and their common values), and every result Ask looks up: counts, and patient rows when the person may see them. With a hosted model, all of that leaves your network.</p>
+<div class="callout phi">
+  <p class="callout-title">The rule</p>
+  <p>If a dataset holds PHI, use only a model service your organization has approved for PHI (one covered by a business associate agreement), or a model on your own computer or network. Never a personal account or a free plan.</p>
+</div>
+<p>Ask's cap is de-identified unless you raise it, so PHI-flagged variables reach the model in their de-identified forms or not at all. That does not make the model's approval unnecessary: at the de-identified level Chiron still shows birthdate, zip code and gender for each patient, where the dictionary does not flag them.</p>
+
+<h2 id="choices">The choices<a class="anchor" href="#choices" aria-label="Link to this section: The choices">#</a></h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Model</th><th>Where the data goes</th><th>You need</th><th>Tried</th></tr></thead>
+<tbody>
+<tr><td class="k">Claude, with an Anthropic API key</td><td>To Anthropic</td><td>An API key</td><td><span class="pill maybe">Not with a real key yet</span></td></tr>
+<tr><td class="k">Claude on Amazon Bedrock</td><td>To Bedrock in your own AWS account</td><td>An AWS role or profile allowed to call the models</td><td><span class="pill yes">Yes, the most</span></td></tr>
+<tr><td class="k">OpenAI or Google Gemini</td><td>To OpenAI or Google</td><td>Their API key. The translator (LiteLLM) comes with the add-on</td><td><span class="pill maybe">Through the translator, not with real keys</span></td></tr>
+<tr><td class="k">A model on your own network</td><td>Nowhere</td><td>A model server such as Ollama, a model with good tool calling and a 64k context</td><td><span class="pill yes">Yes, with Ollama</span></td></tr>
+<tr><td class="k">Your own Claude account</td><td>To Anthropic, under your personal account</td><td>A Claude Pro or Max account</td><td><span class="pill no">For trying only</span></td></tr>
+</tbody></table></div>
+
+<h2 id="lines">The lines for each<a class="anchor" href="#lines" aria-label="Link to this section: The lines for each">#</a></h2>
+<p>These go in the add-on's <code class="nb">.env</code>. Set one, then run <code>docker compose up -d</code>.</p>
+<div class="tabs" data-group="model">
+  <div class="tab-panel" data-tab="claude" data-label="Claude API key">
+<div class="code" data-lang="env"><div class="code-head"><span class="code-label">.env</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="k">ANTHROPIC_API_KEY</span>=<span class="v">sk-ant-...</span></code></pre></div>
+    <p>The simplest choice. For a menu of models, add for example <code>CHIRON_MCP_ASK_MODELS=claude-haiku-5-5=Haiku 5.5,claude-sonnet-5-5=Sonnet 5.5</code>.</p>
+  </div>
+  <div class="tab-panel" data-tab="bedrock" data-label="Bedrock">
+<div class="code" data-lang="env"><div class="code-head"><span class="code-label">.env</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="k">CLAUDE_CODE_USE_BEDROCK</span>=<span class="v">1</span>
+<span class="k">AWS_REGION</span>=<span class="v">us-east-1</span>
+<span class="k">ANTHROPIC_MODEL</span>=<span class="v">us.anthropic.claude-haiku-5-5</span></code></pre></div>
+    <p><b>On an EC2 server</b> the server's own AWS role is used. Its metadata hop limit must be 2, or the container cannot reach the role and every answer fails with "Could not load AWS credentials". <b>Anywhere else</b>, set <code class="nb">AWS_PROFILE</code> too and add <code>COMPOSE_FILE=compose.yml:compose.aws.yml</code>.</p>
+    <p>On Bedrock the model ids start with <code class="nb">us.anthropic.</code>, and the role must be allowed to call each model you list.</p>
+  </div>
+  <div class="tab-panel" data-tab="openai" data-label="OpenAI or Gemini">
+    <p>Ask talks to these through a small translator, LiteLLM, which comes with the add-on and starts next to Ask.</p>
+<div class="code" data-lang="env"><div class="code-head"><span class="code-label">.env</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="k">OPENAI_API_KEY</span>=<span class="v">sk-...</span>
+<span class="k">GEMINI_API_KEY</span>=<span class="v">...</span>
+<span class="c"># any long random string, for example from: python3 -c "import secrets; print(secrets.token_hex(24))"</span>
+<span class="k">LITELLM_MASTER_KEY</span>=<span class="v">...</span>
+<span class="c"># the models people can pick, as id=Label, separated by commas</span>
+<span class="k">CHIRON_MCP_ASK_MODELS</span>=<span class="v">gpt-6.2-sol=GPT-6.2 Sol,gemini-3.8-flash=Gemini 3.8 Flash</span>
+<span class="c"># start the translator together with Ask</span>
+<span class="k">COMPOSE_FILE</span>=<span class="v">compose.yml:compose.litellm.yml</span></code></pre></div>
+    <p>The models are listed in <code class="nb">litellm.yaml</code>. To use others, change the names there and in <code class="nb">CHIRON_MCP_ASK_MODELS</code>. One key is enough.</p>
+  </div>
+  <div class="tab-panel" data-tab="own" data-label="Your own model">
+    <p>Ollama speaks Ask's format itself. Nothing leaves your network, which makes this a choice that suits PHI.</p>
+<div class="code" data-lang="env"><div class="code-head"><span class="code-label">.env</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="k">ANTHROPIC_BASE_URL</span>=<span class="v">http://host.docker.internal:11434</span>
+<span class="k">ANTHROPIC_AUTH_TOKEN</span>=<span class="v">not-needed</span>
+<span class="k">DISABLE_PROMPT_CACHING</span>=<span class="v">1</span>
+<span class="k">CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS</span>=<span class="v">1</span>
+<span class="k">CHIRON_MCP_ASK_MODELS</span>=<span class="v">your-model=Your model</span></code></pre></div>
+    <ul>
+      <li>The model needs good tool calling and a context of at least 64k tokens. In Ollama, make a version of the model with <code>PARAMETER num_ctx 65536</code> in its Modelfile.</li>
+      <li>On Linux, start Ollama with <code class="nb">OLLAMA_HOST=0.0.0.0</code>, so Ask's container can reach it.</li>
+      <li>Other model servers (vLLM, LM Studio) go through the translator: add them to <code class="nb">litellm.yaml</code>. For vLLM, write the model as <code class="nb">hosted_vllm/</code> and its name, with the server's address as <code class="nb">api_base</code>, and add <code>additional_drop_params: ["thinking", "reasoning_effort"]</code>.</li>
+    </ul>
+  </div>
+  <div class="tab-panel" data-tab="account" data-label="Claude account">
+    <p>Only for trying Ask by yourself. Never for a team, and never with PHI. Leave the model lines unset and log the container in once, in a real terminal:</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>docker compose exec -it ask claude</code></pre></div>
+    <p>Choose the subscription login, open the link it prints, approve, paste the code back, then type <code class="nb">/exit</code>.</p>
+  </div>
+</div>
+
+<p>In the <a href="full-stack.html">full stack</a> the same settings have shorter names in <code class="nb">deploy/.env</code>: <code class="nb">ASK_MODELS</code>, <code class="nb">ASK_BASE_URL</code>, <code class="nb">ASK_AUTH_TOKEN</code>, <code class="nb">ASK_DISABLE_PROMPT_CACHING</code> and <code class="nb">ASK_DISABLE_BETAS</code>. <a href="settings.html#models">Settings</a> lists both.</p>
+
+<h2 id="menu">The model menu<a class="anchor" href="#menu" aria-label="Link to this section: The model menu">#</a></h2>
+<p><code class="nb">CHIRON_MCP_ASK_MODELS</code> lists the models people may switch between on the Ask page, as <code class="nb">id=Label</code> pairs separated by commas. Haiku is the default when it is listed, else Opus, else the first. Without the setting there is one model and no menu.</p>
+<ul>
+  <li>Only listed models can be chosen. A name that is not on the list is ignored.</li>
+  <li>The trace under each answer names the model that answered.</li>
+  <li>Where the menu has Opus 5.5 and another model is picked, the page offers to switch to Opus 5.5 before a question that asks for a PDF, or one that needs the code tool where it is on. The person says OK or keeps their model, and that choice holds for the rest of the chat. An answer from the switch says so. Group chats are not offered it.</li>
+  <li>On Bedrock, the AWS role must be allowed to call each listed model. A model Bedrock refuses is dropped from the menu for as long as the server runs, and the next one answers. The trace says so.</li>
+</ul>
+
+<h2 id="two-servers">Two servers in one menu<a class="anchor" href="#two-servers" aria-label="Link to this section: Two servers in one menu">#</a></h2>
+<p>The menu can mix models from two places: your provider's, and a few on a second model server. A model on your own network next to Claude on Bedrock, for example. Name the second server and say which of the listed models it answers:</p>
+<div class="code" data-lang="env"><div class="code-head"><span class="code-label">.env</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="k">CHIRON_MCP_ASK_MODELS</span>=<span class="v">us.anthropic.claude-haiku-5-5=Haiku 5.5,my-model=My model (our server)</span>
+<span class="k">CHIRON_MCP_ASK_SERVER_URL</span>=<span class="v">http://litellm:4000</span>
+<span class="k">CHIRON_MCP_ASK_SERVER_TOKEN</span>=<span class="v">...</span>
+<span class="k">CHIRON_MCP_ASK_SERVER_MODELS</span>=<span class="v">my-model</span></code></pre></div>
+<ul>
+  <li>A question for one of those models goes to that server and nowhere else. Your provider's keys and sign-ins are left out of that run.</li>
+  <li>Such a model answers only when a person picks it. It is never the default, and a model your provider refuses is never replaced by one on the other server.</li>
+  <li>A follow-up asked of a model on the other server sends it the conversation so far, the earlier answers and results included. Put a place in the label, as above, so people can see where a model runs.</li>
+  <li>The second server has to be reachable from the machine Ask runs on. A server that only answers inside one network cannot be used from outside it.</li>
+</ul>
+
+<h2 id="expect">What to expect from a model that is not Claude<a class="anchor" href="#expect" aria-label="Link to this section: What to expect from a model that is not Claude">#</a></h2>
+<p>Ask was built and tuned on Claude. Other models answer through the same tools and the same checks, so permissions hold whichever model you pick. What differs is how often the answer is right.</p>
+<p>On a benchmark of 49 questions over a made-up dataset of 100,000 patients, Claude Haiku 5.5 answered 48 correctly. Qwen3.8 27B, served by vLLM on an institution's own network, answered 46. Qwen3-VL 235B and Qwen3-Coder Next answered 41, Qwen3-Next 80B answered 39, and gpt-oss-20b on a laptop answered 22, with 20 questions timing out.</p>
+<div class="callout">
+  <p class="callout-title">For a model of your own</p>
+  <p>It has to call tools well and hold a context of 64k tokens: the dataset description, the tool results and a long conversation. A model of the Qwen3 class with 80B parameters or more is the place to start. Compare a few answers with Chiron before people rely on it. Local models are also slower: raise <code class="nb">CHIRON_MCP_TURN_SECONDS</code> if answers stop at four minutes.</p>
+</div>
+
+<h2 id="cost">What it costs<a class="anchor" href="#cost" aria-label="Link to this section: What it costs">#</a></h2>
+<p>A hosted model charges in tokens for each call. Only a question, and an admin's check of a team question, call the model. A follow-up carries the conversation so far, so a long conversation costs more per question than a new one.</p>
+<p>You do not have to estimate: the <a href="running.html#admin">Admin page</a> shows the real spend per day, per person, per model and per dataset, and the trace under an answer shows what that answer cost. <a href="how-it-works.html#tokens">What uses tokens</a> has the full list.</p>
+<p>Those costs are Claude's list prices, so answers from a model that is not Claude show no cost there. Your provider's bill has the real figure.</p>
+
+    </article>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="before-you-start.html"><span><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10H4M9 5l-5 5 5 5"/></svg>Previous</span><b>Before you start</b></a><a class="next" href="setup.html"><span>Next<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg></span><b>Add Ask to your Chiron</b></a></nav>
+    <footer class="foot"><p>Ask is an add-on for Chiron. These pages are built from <code>scripts/docs_site</code> in the chiron-mcp repository and describe the code they ship with.</p><p class="foot-links"><a href="changelog.html">Changelog</a><a href="security.html">Security</a><a href="#content">Back to top</a></p></footer>
+  </main>
+  <nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#phi">PHI first</a></li><li class="l2"><a href="#choices">The choices</a></li><li class="l2"><a href="#lines">The lines for each</a></li><li class="l2"><a href="#menu">The model menu</a></li><li class="l2"><a href="#two-servers">Two servers in one menu</a></li><li class="l2"><a href="#expect">What to expect from a model that is not Claude</a></li><li class="l2"><a href="#cost">What it costs</a></li></ul></nav>
+</div>
+<div class="scrim" hidden></div>
+<div class="search" role="dialog" aria-modal="true" aria-label="Search the docs" hidden>
+  <div class="search-box">
+    <label class="search-field"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><input type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-label="Search the docs"><kbd>esc</kbd></label>
+    <div class="search-results" role="listbox" aria-label="Results"></div>
+    <p class="search-hint"><span><kbd>&uarr;</kbd><kbd>&darr;</kbd> to move</span><span><kbd>enter</kbd> to open</span><span><kbd class="search-key">&#8984;K</kbd> or <kbd>/</kbd> opens search on any page</span></p>
+  </div>
+</div>
+<div class="zoom" role="dialog" aria-modal="true" aria-label="At full size" hidden><button class="zoom-close" type="button" aria-label="Close">Close</button><div class="zoom-body"></div></div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

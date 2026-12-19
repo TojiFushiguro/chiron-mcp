@@ -1,0 +1,105 @@
+---
+title: Using Ask
+lead: For the people who type the questions: how to ask, how to read and check an answer, and how to keep, share and report a chat.
+---
+<p>Ask is a tab in Chiron, on the dataset you have open. Type a question in plain words, or pick one of the cards. Chiron's own query engine counts every answer with your own access, so Ask never shows you a patient or a field that Chiron would not.</p>
+{{shot:new-chat}}
+
+<h2 id="ask">Ask a question</h2>
+<p>Ask the way you would ask a colleague who knows the dataset. Every question below is in the fixed set Ask is tested with, where each answer is compared with a count made straight from the database (<a href="accuracy.html#measured">Accuracy</a>). The names come from a test dataset of made-up patients: use your own dataset's.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>To get</th><th>Ask, for example</th></tr></thead>
+<tbody>
+<tr><td class="k">A count</td><td>"How many female patients have asthma?"</td></tr>
+<tr><td class="k">Numbers and dates</td><td>"How many patients earn between $30,000 and $60,000?" "How many patients were born before 1950?"</td></tr>
+<tr><td class="k">Patients without something</td><td>"How many patients do not have hypertension?"</td></tr>
+<tr><td class="k">A follow-up</td><td>"How many of them are women?", then "And of those, how many earn over $50,000?"</td></tr>
+<tr><td class="k">A breakdown or a chart</td><td>"Break down asthma patients by gender and race." "Which 5 conditions affect the most patients? Chart it."</td></tr>
+<tr><td class="k">Change over time</td><td>"How many patients were first diagnosed with asthma in each year? Chart it."</td></tr>
+<tr><td class="k">One patient</td><td>"Show the health trajectory of the patient born on 1929-12-14", then "Graph the diastolic blood pressure values over time." Only where your access shows patient records</td></tr>
+<tr><td class="k">A figure per patient</td><td>"Which asthma patient has the highest total visit cost?"</td></tr>
+<tr><td class="k">Patients in Chiron</td><td>"Load a COPD cohort into my query." "Save a type 2 diabetes cohort as a report."</td></tr>
+<tr><td class="k">What there is</td><td>"What can I filter on?"</td></tr>
+</tbody></table></div>
+<ul>
+  <li><b>Say exactly what you mean by numbers and dates.</b> "More than 3", "at least 3", "between 2015 and 2020", "before 1950".</li>
+  <li><b>Follow-ups build on the last answer.</b> "Of those", "them" and "now only" narrow the group it counted. For a new subject, start a new chat, so nothing carries over.</li>
+  <li><b>Ask for the form you want:</b> "chart it", "as a table", "by gender and race", "make a PDF of this", "put these patients in my Results with birthdate and city".</li>
+  <li><b>After your access changes, start a new chat.</b> An old chat may repeat an earlier "no", because the model remembers what it said.</li>
+  <li><b>Send turns into Stop</b> while Ask works on an answer.</li>
+</ul>
+
+<h2 id="answer">Read the answer</h2>
+{{shot:answer}}
+<p>An answer opens with the figure, then says what was counted: which value, which of its spellings, what was left out. Read that line first. If Ask counted the wrong thing, that is where it shows.</p>
+<ul>
+  <li><b>Query · 841</b> opens the same patients in Chiron's query builder, to go on working with them there. The number on the button is Chiron's own count, made again as you. Ask shows the button only when that count matches a figure the answer opens with.</li>
+  <li><b>The two follow-ups</b> are questions to ask next. A click asks one.</li>
+  <li><b>Trace</b> shows how the answer was made. <a href="#report">Report a problem</a> and <a href="#keep">Save question</a> are further down this page.</li>
+</ul>
+
+<h3 id="trace">The Trace</h3>
+{{shot:trace}}
+<p>Under every answer. It names the model that answered, lists each call to Chiron with what came back, and shows the time and cost. <b>Show step</b> opens a call in full. The <b>Checks</b> compare every figure in the answer with what Chiron returned. They say so when a figure appears in no result, or when the model worked it out itself, as with a percentage or a difference: check that arithmetic against the counts.</p>
+<p>Summary is enough for most questions. Detailed adds where each figure came from, and Debug the raw record, for an admin looking into a wrong answer. Copy JSON and Download hand the whole trace on. A trace can hold patient rows, so send it only where patient data may go.</p>
+
+<h2 id="files">Charts, tables and files</h2>
+{{shot:chart}}
+<ul>
+  <li><b>Under a chart,</b> Image saves it as a picture and Excel as a spreadsheet. Table shows the numbers instead, and Chart brings the chart back.</li>
+  <li><b>A PDF report:</b> ask for one. "Make a PDF of asthma patients by gender and race." The answer holds a card with Download PDF and Open. The PDF is made in your browser and holds what you asked for, with its charts.</li>
+  <li><b>The whole chat as a PDF:</b> Export PDF, at the top right of the chat, opens a printable copy of the conversation to save as a PDF. On a narrow screen it is under the <b>⋯</b> button.</li>
+  <li><b>Patients into Chiron:</b> "Put these patients in my Results with birthdate and city" fills Chiron's Results tab, and "save this as a report" saves a Chiron report. Chiron's own rules for whose report is whose still apply. Deleting a report takes a button.</li>
+</ul>
+
+<h2 id="code">Questions that need code</h2>
+<p>Where your site has switched on <a href="code-tool.html">the code tool</a>, Ask can also run a statistical test, fit a model or draw a chart of its own. "Is asthma more common in women than men? Use a chi-square test." The code runs on your own data, with your access, in a sealed box with no network.</p>
+{{shot:opus-offer}}
+<p>Where the site offers Opus 5.5 and another model is chosen, Ask suggests Opus for questions like these and for PDF reports. Either button sends the question, and the chat remembers the choice. After yes, its later code or PDF questions go to Opus 5.5 by themselves. After no, it does not ask again in that chat.</p>
+{{shot:code}}
+<p>Show code shows exactly what ran, and Show output what it printed. The answer gives the result in words.</p>
+
+<h2 id="chats">Your chats</h2>
+<div class="beside">
+<div>
+<ul>
+  <li><b>They follow you</b> to any browser, named from their first answer.</li>
+  <li><b>The star saves a chat.</b> Saved chats come first.</li>
+  <li><b>Search chats</b> looks through their names and the questions in them.</li>
+  <li><b>Delete</b> asks first. A deleted chat cannot be brought back.</li>
+  <li><b>Where a site keeps only each person's latest chats,</b> a note under the list says how many. A new chat beyond that deletes the oldest, and a notice names it. Saved, shared and group chats are always kept.</li>
+  <li><b>Your own total,</b> questions and cost, is at the foot of the list.</li>
+</ul>
+</div>
+{{shot:sidebar}}
+</div>
+
+<h2 id="sharing">Sharing and group chats</h2>
+<p><b>Share</b>, at the top right of a chat of your own, lets named colleagues read it. The rules, in short:</p>
+<ul>
+  <li><b>A reader sees only what their own access covers.</b> An answer given above it shows a note in its place.</li>
+  <li><b>You may let a colleague continue the chat</b> if their access covers yours. Their questions there run at your access, because the model remembers the earlier answers. The share box says why someone cannot.</li>
+  <li><b>A reader may share it on,</b> for reading only, or <b>Clone</b> it: a copy of their own, continued at their own access.</li>
+  <li><b>Others see your questions</b> in a shared chat and a group chat. Leave out patient identifiers.</li>
+</ul>
+<p>Where your site has them, <b>group chats</b> start from the line under the cards on a new chat. A group is one conversation on one dataset for several named people.</p>
+<ul>
+  <li><b>One level for everyone.</b> Whoever makes the group picks the access every answer is given at, and nobody below it can join.</li>
+  <li><b>Roles.</b> The owner and admins add and remove people under <b>People</b>, members ask, and viewers read.</li>
+  <li><b>Together.</b> Each question shows who asked it, and the page shows who is typing. A group chat cannot be copied, and the code tool is not offered in it.</li>
+</ul>
+<p>The full rules, for admins, are in <a href="running.html#sharing">Day to day</a>.</p>
+
+<h2 id="report">When an answer looks wrong</h2>
+<p>Check it first: the line that says what was counted, the Query button, the Trace. <a href="accuracy.html#check">Check an answer yourself</a> goes through them. Then press <b>Report a problem</b> under the answer:</p>
+<ol class="steps small">
+  <li><p><b>Pick what is wrong:</b> Wrong figure or answer, Incomplete, Could not do what I asked, or Something else.</p></li>
+  <li><p><b>Add a note</b> if it helps: what you expected, or what you were after.</p></li>
+  <li><p><b>Send report.</b> The question, the answer and its Trace go to the people who run Ask, on their Admin page.</p></li>
+</ol>
+
+<h2 id="cannot">When Ask cannot answer</h2>
+<p>It says so in a sentence, and does not guess. Some questions take too long: after 4 minutes (the default) Ask stops and says so. A narrower question, such as one lab or condition, a smaller group or a date range, usually answers in seconds.</p>
+
+<h2 id="keep">Questions to keep</h2>
+<p><b>Save question</b>, under an answer, keeps the question to ask again. <b>Questions</b>, at the top right, lists your saved questions and the team questions an admin picked for this dataset. A click puts one in the question box, to send as it is or change first.</p>

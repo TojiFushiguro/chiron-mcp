@@ -173,6 +173,33 @@ def new_entry(owner: str, dataset: str, name: str, level: str, names: bool, scop
             "members": {owner: {"role": "owner", "since": now, "seen": now}}}
 
 
+def from_conversation(entry: dict, owner: str, name: str, level: str, names: bool, scope: dict | None,
+                      now: float | None = None) -> dict:
+    """A conversation of `owner`'s made a group chat in place, its owner the group's owner.
+    It stays the same conversation: its answers and the model's memory of them stay, so the
+    caller has checked that every answer in it so far is one the group's level, names setting
+    and scope allow (webapp.convert_refusal). Its share list goes; the people on it join as
+    the caller adds them. Changes `entry` (a copy) and returns it."""
+    now = now or time.time()
+    name = clean_name(name)
+    if level not in ACCESS_ORDER:
+        raise GroupError("Pick the level every answer will be given at: aggregate, de-identified or full access.")
+    if entry.get("user") != owner or entry.get("kind"):
+        raise GroupError("Only a conversation of your own can become a group chat.")
+    entry["kind"] = "group"
+    entry["title"] = name
+    entry["shared"], entry["writers"] = [], []
+    entry.pop("shared_by", None)
+    entry.pop("saved", None)   # a group chat is never removed by the chats limit anyway
+    entry["last_by"] = entry.get("last_by") or owner
+    entry["group"] = {"level": level, "names": bool(names), "scope": scope, "server_models": False,
+                      "made_by": owner, "made": now, "orphaned": False,
+                      # its answers from before are read as the group's (webapp.group_trace)
+                      "from_conversation": True}
+    entry["members"] = {owner: {"role": "owner", "since": now, "seen": now}}
+    return entry
+
+
 def clean_name(name) -> str:
     name = " ".join(str(name or "").split())[:120]
     if not name:

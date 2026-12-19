@@ -1,0 +1,55 @@
+---
+title: Ask docs
+nav: Overview
+lead: What Ask is, how it keeps Chiron's permissions, and how to add it to a Chiron you already run.
+---
+<section class="hero">
+  <div class="hero-top">{{latest}}</div>
+  <h1>Ask docs</h1>
+  <p class="lead">Ask is an add-on for Chiron. People ask about a dataset in plain words, and the answer comes from Chiron's own query engine, run with their own permissions.</p>
+</section>
+
+{{shot:overview}}
+
+{{figure:five}}
+
+<h2 id="start">Start where you are</h2>
+<p class="section-lead">A page for each part you play, from deciding about Ask to looking after it.</p>
+<div class="cards">
+  <a class="card-link" href="what-ask-is.html"><small>Deciding</small><b>What Ask is</b><span>What people get, what it does not do, and what it costs to run.</span><span class="go">Two minutes {{arrow}}</span></a>
+  <a class="card-link" href="using-ask.html"><small>Asking</small><b>Using Ask</b><span>How to ask, how to read and check an answer, and how to keep, share and report a chat.</span><span class="go">For everyone who asks {{arrow}}</span></a>
+  <a class="card-link" href="accuracy.html"><small>Relying on it</small><b>Accuracy</b><span>Where a figure comes from, how often answers were right in tests, and how to check one.</span><span class="go">Is it right? {{arrow}}</span></a>
+  <a class="card-link" href="security.html"><small>Reviewing</small><b>Security</b><span>How each person's data is kept to them, how hard that was tested, and what the checks show today.</span><span class="go">Is it safe? {{arrow}}</span></a>
+  <a class="card-link" href="before-you-start.html"><small>Setting up</small><b>Before you start</b><span>The four decisions your site has to make first, and what the machine needs.</span><span class="go">Then the seven steps {{arrow}}</span></a>
+  <a class="card-link" href="running.html"><small>Looking after it</small><b>Day to day</b><span>Usage and cost, who has what access, the code tool, and turning it off.</span><span class="go">For admins {{arrow}}</span></a>
+</div>
+
+<h2 id="added">What gets added to your site</h2>
+<p class="section-lead">Three things, beside a Chiron that stays exactly as it is.</p>
+{{figure:added}}
+<div class="cols three">
+  <div class="box"><p class="box-title"><span class="num">1</span>The Ask server</p><p>One Docker container, built from your own Chiron code. It reads Chiron's data as whoever is logged in.</p></div>
+  <div class="box"><p class="box-title"><span class="num">2</span>The <code>/ask</code> route</p><p>A few lines in the web server already in front of Chiron: nginx, Apache or Caddy.</p></div>
+  <div class="box"><p class="box-title"><span class="num">3</span>The Ask tab</p><p>One small file and one build setting in the Chiron UI. Without the setting there is no tab.</p></div>
+</div>
+
+<h2 id="short">The short version</h2>
+<div class="facts">
+  <div class="fact"><b>3</b><span>things added beside Chiron</span></div>
+  <div class="fact"><b>0</b><span>changes to Chiron's code, settings or databases</span></div>
+  <div class="fact"><b>7</b><span>steps to set it up, with a check at the end</span></div>
+  <div class="fact"><b>8</b><span>checks by code before an answer is shown</span></div>
+</div>
+<ul>
+  <li><b>People see only what their own Chiron account allows.</b> Code checks that on every question. The AI checks nothing. <a href="how-it-works.html">How it works</a> shows each step.</li>
+  <li><b>Tried the way an attacker would.</b> Seven rounds in December 2026 found {{found}} problems, all fixed. A live server passes 1,998 of 2,001 security checks. <a href="security.html">Security</a> has the evidence, and what it does not cover.</li>
+  <li><b>The model is your choice:</b> Claude, OpenAI, Gemini, or a model on your own network. With PHI, only a model your organization has approved for PHI. See <a href="models.html">Choose the model</a>.</li>
+  <li><b>It comes out as it went in.</b> One command turns Ask off. Take away the container, the route and the tab, and Chiron is as it was.</li>
+  <li><b>What has been tried is written down,</b> and so is what has not: <a href="before-you-start.html#tried">what has been tried</a>.</li>
+</ul>
+
+<h2 id="two-ways">Two ways to get it</h2>
+<div class="cards two">
+  <a class="card-link" href="setup.html"><small>You already run Chiron</small><b>Add Ask to your Chiron</b><span>The add-on: one container, one route, one tab. This is the path for a site such as yours.</span><span class="go">Seven steps {{arrow}}</span></a>
+  <a class="card-link" href="full-stack.html"><small>You want to try it first, or start a new site</small><b>Run the full stack</b><span>Chiron, its UI, Ask and made-up patients, started together with Docker behind one address.</span><span class="go">One command {{arrow}}</span></a>
+</div>

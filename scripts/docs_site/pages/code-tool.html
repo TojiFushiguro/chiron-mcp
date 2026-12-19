@@ -1,0 +1,126 @@
+---
+title: The code tool
+lead: Python and R on a person's own data, in a sealed box, for what counts and breakdowns cannot give: statistical tests, models, exact rates and charts of its own.
+---
+<div class="callout">
+  <p class="callout-title">Off until a site switches it on, and only in the full stack for now</p>
+  <p>The code tool needs a second container, the runner, which so far has run only in the <a href="full-stack.html">full stack</a> on a Linux server. The add-on does not include it yet.</p>
+</div>
+
+<h2 id="what">What people can do with it</h2>
+<p>Nobody has to ask for code. Ask decides when a question needs it, and uses its ordinary tools for counts, breakdowns, top lists and records, which are faster.</p>
+<div class="cols">
+  <div class="box"><p class="box-title">Statistical tests</p><p>"Is asthma more common in women than men? Use a chi-square test." Also t-tests, regressions and odds ratios.</p></div>
+  <div class="box"><p class="box-title">Survival curves</p><p>"Survival curve for diabetes patients by gender."</p></div>
+  <div class="box"><p class="box-title">Models and groups</p><p>"What predicts hypertension: age, gender or income?" "Cluster patients by age and number of visits."</p></div>
+  <div class="box"><p class="box-title">Exact rates, across every record</p><p>"What share of asthma patients have an inhaler?" "Yearly average HbA1c in type 2 diabetes."</p></div>
+  <div class="box"><p class="box-title">Charts of its own</p><p>Interactive by default (hover, zoom), drawn by the Ask page. A still picture when asked for one.</p></div>
+  <div class="box"><p class="box-title">Tables to download</p><p>As CSV. A cell that a spreadsheet would run as a formula is made harmless in the copy people download.</p></div>
+</div>
+<p>Python has pandas, numpy, scipy, statsmodels, scikit-learn, lifelines, matplotlib, seaborn and plotly. R has survival, ggplot2, plotly, dplyr, tidyr and broom. Nothing else can be installed while code runs, because a box has no network.</p>
+
+<h2 id="see">What people see</h2>
+<ul>
+  <li><b>Under the answer:</b> the final run's charts, its files to download, and two buttons, <b>Show code</b> and <b>Show output</b>. Earlier runs of the same answer are not shown. The trace keeps every run.</li>
+  <li><b>On a chart:</b> its menu downloads the chart as a picture (PNG), or its numbers as an Excel file.</li>
+  <li><b>While a run waits</b> for its turn, the page says "Waiting for the code box".</li>
+  <li><b>The Opus offer.</b> Where the model menu has Opus 5.5 and another model is picked, the page offers to switch to Opus 5.5 for a question that needs code, because it checks its own work more carefully. "Switch to Opus 5.5" or "Keep" the current model, once per chat. The answer says when it switched.</li>
+</ul>
+
+<h2 id="who">Who gets it, and where</h2>
+<ul>
+  <li><b>Anyone whose account sees patient rows</b> (de-identified or full access), in their own conversations.</li>
+  <li><b>Not an aggregate-only account.</b> The tool is not even offered to it.</li>
+  <li><b>Not in group chats, and not in a colleague's conversation,</b> for now.</li>
+  <li><b>A site can keep it to named people</b> with <code>ASK_CODE_USERS</code>.</li>
+</ul>
+
+<h2 id="data">What data the code gets</h2>
+<ul>
+  <li><b>Only patients and fields the person may see,</b> built by Chiron's query builder under the same permission rules as every answer.</li>
+  <li><b>Never a field that identifies a patient:</b> names, ids, addresses, postcodes, or anything the dictionary marks as PHI, such as a birth date. Age, and whether the patient died, are worked out for each patient instead.</li>
+  <li><b>Each patient is a number</b> of the run's own, 1 to N.</li>
+  <li><b>One spelling per value.</b> A value recorded in several spellings arrives in one, the most common, the way Ask's own counts group them, so a figure worked out in code agrees with a count. The answer lists what was merged.</li>
+  <li><b>Empty values are counted.</b> The code is told how many rows have no value in each column, so none fall out of a comparison without a word.</li>
+  <li><b>Size.</b> A table holds at most 1,000,000 rows, and a run's tables 80 MB together. A longer table ends with a whole patient, and the answer says how many patients it holds. Tables and text the code makes keep at most 500 rows.</li>
+</ul>
+
+<h2 id="box">The box</h2>
+<p>Every run gets a box of its own:</p>
+<ul>
+  <li><b>No network at all,</b> not even to the machine it runs on.</li>
+  <li><b>Read-only system files,</b> with 320 MB of working space and 128 MB of scratch space, in memory.</li>
+  <li><b>No powers.</b> The user nobody, no Linux capabilities and no way to gain any, and its own process, message and control-group spaces, so it sees nothing of the machine's.</li>
+  <li><b>Small and short:</b> 60 seconds, 768 MB of memory, 1 CPU and 128 processes.</li>
+  <li><b>Gone after the run,</b> and at once when the answer it runs for ends first: the page closed, a newer question, the time limit.</li>
+  <li><b>Plain files only.</b> It hands back plain files with plain names: at most 12 files, 12 MB each, 32 MB a run. A link, a device or a pipe is not kept, and the answer is told why.</li>
+</ul>
+
+<h3 id="runner">The runner</h3>
+<p>Starting a box takes Docker's socket, which is as powerful as root on the machine. So one small service does it, apart from Ask:</p>
+<ul>
+  <li>It is the only container given Docker's socket.</li>
+  <li>It has no network, no database address and no secret of the site's, and its own files are read-only.</li>
+  <li>Every setting of a box is fixed in its code. It asks Docker for seven things only: make a box, open its input and output, start it, stop it, remove it, list its own boxes, and say whether Docker is there. Data goes in on a box's input and comes back on its output.</li>
+  <li>Ask, or a model that has been talked into something, can only say "run this code on this data".</li>
+</ul>
+
+<h3 id="turns">Taking turns</h3>
+<ul>
+  <li><b>One box at a time,</b> unless the site allows more. Other runs wait their turn, up to 90 seconds, and people take turns.</li>
+  <li><b>One person</b> has at most 4 runs waiting or going, and <b>one answer</b> runs code at most 6 times.</li>
+  <li><b>Memory first.</b> A box is not started while the machine is short of free memory, and tables are built for one answer at a time, a part at a time, only while 300 MB is free.</li>
+</ul>
+
+<h3 id="kept">What is kept</h3>
+<ul>
+  <li>A run's files are kept beside the answer, under the answer's own checks: only people who may read the answer can open them.</li>
+  <li>At most 64 MB from one answer, and 512 MB across one person's conversations. Past a ceiling a file is not kept, and the answer says so.</li>
+  <li>Deleting a conversation deletes its files.</li>
+</ul>
+
+<h3 id="charts">Charts</h3>
+<p>A run writes an interactive chart as a web page, and that page is never shown to anyone. Ask takes the chart's numbers and layout out of it and cleans them, and the Ask page draws the chart itself with its own pinned copy of the chart library. No script a run wrote ever runs in a browser, so a chart cannot send what it shows anywhere.</p>
+<ul>
+  <li>Text in a chart keeps plain marks only, such as bold, italic and line breaks. Links show as text.</li>
+  <li>Maps are not drawn, because they fetch their tiles from other sites. Ask for bars instead.</li>
+  <li>A chart written by hand as a web page, without plotly, is not shown.</li>
+</ul>
+
+<h2 id="on">Switch it on</h2>
+<p>The two boxes take about 2.5 GB of disk. In the full stack, on a Linux server, from the <code>chiron-mcp</code> folder:</p>
+```bash
+# 1. The two boxes. Each build downloads its packages once; a box itself never has a network.
+docker build -f sandbox/python/Dockerfile -t ask-sandbox-python:1 sandbox
+docker build -f sandbox/r/Dockerfile -t ask-sandbox-r:1 sandbox
+
+# 2. The runner: the only part that can start a box.
+cd deploy
+echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" >> .env
+#    and add "code" to COMPOSE_PROFILES in .env (COMPOSE_PROFILES=code, or tunnel,code)
+docker compose up -d runner
+
+# 3. The walls, tried on this machine: every way out of a box, and the runner's own limits.
+docker compose exec -T -e HOME=/tmp -e CODE_PARTS=1 runner python tests/code_tool.py
+
+# 4. On: put ASK_CODE=1 in .env, then
+docker compose up -d ask
+```
+<ul>
+  <li><b>Step 3 must end with <code>ALL PASS</code></b> before step 4.</li>
+  <li><code>python3 check.py --code</code> sends one line of Python and one of R through Ask's own path, and does nothing else. Run it after step 2, and again after step 4.</li>
+  <li><b>To switch it off,</b> set <code>ASK_CODE=0</code> and run <code>docker compose up -d ask</code>. The page stops offering it at once. <code>docker compose stop runner</code> stops the runner too.</li>
+  <li><b>On a machine with 4 GB,</b> <code>ASK_CODE_MEMORY=512m</code> leaves more room for answers. Count about 300 MB for each answer in progress.</li>
+  <li><b>gVisor, a second wall.</b> Where the machine has gVisor's <code>runsc</code> set up as a Docker runtime, <code>ASK_CODE_RUNTIME=runsc</code> puts each box inside it. Run step 3 again after. Not tried yet.</li>
+</ul>
+<p>Every setting is on the <a href="settings.html#code">Settings</a> page.</p>
+
+<h2 id="checked">How it was checked</h2>
+<ul>
+  <li><b>The walls.</b> The wall checks try every way out of a box: the network, the machine's files, Docker, other boxes, powers, time, memory and processes. An endless loop, a memory bomb and a fork bomb are each stopped, and no box is left behind. On a live server, from inside its own runner: 179 of 179, on 18 December 2026.</li>
+  <li><b>The answers.</b> Real code questions, each checked against raw SQL: spellings, big tables, empty values, the latest record. After the switch-on, four real questions on that server passed all 16 of their checks.</li>
+  <li><b>Before anyone used it,</b> 9 problems were found in the runner and the boxes, and fixed. <a href="security.html#found">Security</a> lists them with the rest.</li>
+</ul>
+
+<h2 id="cost">What it costs</h2>
+<p>A code question is an ordinary answer: the model's tokens, usually a few calls more than a count. Running the code itself costs only the server's time. Opus 5.5 costs more per token than Haiku, which is why the switch is offered, not made.</p>

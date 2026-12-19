@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Update Ask · Ask docs</title>
+<meta name="description" content="Find the version you run, read what changed since, back up, update, check, and go back if you have to.">
+<script>(function(){try{var q=new URLSearchParams(location.search).get('theme');var t=q||localStorage.getItem('ask-docs-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body class="page" data-page="updating">
+<a class="skip" href="#content">Skip to the page</a>
+<header class="top">
+  <button class="icon-btn nav-toggle" type="button" aria-label="Show the list of pages" aria-expanded="false"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
+  <button class="search-open" type="button" aria-label="Search the docs"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><span>Search the docs</span><kbd class="search-key">&#8984;K</kbd></button>
+  <div class="top-right">
+    <a class="top-link" href="how-it-works.html">How it works</a>
+    <a class="top-link" href="setup.html">Set it up</a>
+    <a class="top-link" href="changelog.html">Changelog</a>
+    <button class="icon-btn theme-toggle" type="button" aria-label="Switch between light and dark"><svg class="i-sun" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.6v1.8M10 15.6v1.8M2.6 10h1.8M15.6 10h1.8M4.8 4.8l1.3 1.3M13.9 13.9l1.3 1.3M4.8 15.2l1.3-1.3M13.9 6.1l1.3-1.3"/></svg><svg class="i-moon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.2 11.9A6.6 6.6 0 0 1 8.1 3.8a6.6 6.6 0 1 0 8.1 8.1z"/></svg></button>
+  </div>
+</header>
+<div class="shell">
+  <nav class="side" aria-label="All pages"><div class="nav-group"><p class="nav-title">Start here</p><ul><li><a href="index.html">Overview</a></li><li><a href="what-ask-is.html">What Ask is</a></li><li><a href="using-ask.html">Using Ask</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="accuracy.html">Accuracy</a></li><li><a href="security.html">Security</a></li></ul></div><div class="nav-group"><p class="nav-title">Bring it to your site</p><ul><li><a href="before-you-start.html">Before you start</a></li><li><a href="models.html">Choose the model</a></li><li><a href="setup.html">Add Ask to your Chiron</a></li><li><a href="full-stack.html">Run the full stack</a></li></ul></div><div class="nav-group"><p class="nav-title">Run it</p><ul><li><a href="running.html">Day to day</a></li><li><a href="updating.html" aria-current="page">Updating</a></li><li><a href="code-tool.html">The code tool</a></li><li><a href="permissions.html">Permissions</a></li><li><a href="troubleshooting.html">When something goes wrong</a></li></ul></div><div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="words.html">Words</a></li><li><a href="changelog.html">Changelog</a></li></ul></div></nav>
+  <main id="content" class="content">
+    <article>
+<header class="page-head"><h1>Update Ask</h1><p class="lead">Find the version you run, read what changed since, back up, update, check, and go back if you have to.</p></header>
+
+<h2 id="version">Which version you run<a class="anchor" href="#version" aria-label="Link to this section: Which version you run">#</a></h2>
+<p>In the <code class="nb">chiron-mcp</code> folder you installed from (the add-on's <code class="nb">askpatch</code> and the full stack's <code class="nb">deploy</code> are inside it):</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>git log -1 --format="%h %ad" --date=short</code></pre></div>
+<p>It prints the version and its date, such as <code>f961409 2026-12-18</code>. This is what the server runs if it was rebuilt after the last <code>git pull</code>, as the steps below do. Each release on the <a href="changelog.html">Changelog</a> names its version beside its date: read every release after yours. A release that needs more than the usual steps says so under <b>When you update</b>.</p>
+
+<h2 id="before">Before you update<a class="anchor" href="#before" aria-label="Link to this section: Before you update">#</a></h2>
+<ul>
+  <li><b>Pick a quiet time.</b> Ask is off for a few minutes, and an answer being written then is lost. Conversations, settings and usage history are kept.</li>
+  <li><b>Note your version,</b> from above. Going back needs it.</li>
+  <li><b>Take a backup</b> of what Ask keeps: conversations, usage history and the question library, from the <code class="nb">ask-home</code> volume. The steps below take one, as a single file. It can hold patient rows, so keep it where patient data may be kept, and delete it once the update has been checked.</li>
+</ul>
+
+<h2 id="update">Update<a class="anchor" href="#update" aria-label="Link to this section: Update">#</a></h2>
+<div class="tabs" data-group="install">
+<div class="tab-panel" data-tab="addon" data-label="The add-on">
+<p>From the <code class="nb">askpatch</code> folder:</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>old=$(git rev-parse --short HEAD)    <span class="c"># the version you have now</span>
+git pull
+docker compose build                 <span class="c"># the new version; the old one keeps answering</span>
+
+docker compose stop ask              <span class="c"># a backup, while nothing writes to it</span>
+docker compose run --rm --no-deps -T --entrypoint tar ask \
+  czf - -C /home/app . &gt; ask-home-$old.tgz
+docker compose up -d                 <span class="c"># the new version starts</span>
+
+git diff --stat $old HEAD -- ui/     <span class="c"># prints nothing if the Ask tab did not change</span></code></pre></div>
+<ul>
+  <li><b>If the last command printed <code class="nb">ui/ask.tsx</code>,</b> copy it into the Chiron UI again and rebuild the UI, as in <a href="setup.html#step-6">step 6</a> of the setup.</li>
+  <li><b>If the build stops</b> with <code>compose build requires buildx</code>, build with Docker directly, as in <a href="setup.html#step-4">step 4</a>.</li>
+  <li><b>After you update Chiron itself,</b> run <code>docker compose up -d --build</code> here too. Ask's image holds a copy of your Chiron's code, which it uses to read the data, so the two must match.</li>
+</ul>
+</div>
+<div class="tab-panel" data-tab="stack" data-label="The full stack">
+<p>From the <code class="nb">deploy</code> folder:</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>old=$(git rev-parse --short HEAD)    <span class="c"># the version you have now</span>
+docker compose stop ask              <span class="c"># a backup, while nothing writes to it</span>
+docker compose run --rm --no-deps -T --entrypoint tar ask \
+  czf - -C /home/app . &gt; ask-home-$old.tgz
+
+git pull
+./setup.sh                           <span class="c"># with the same options as the first time</span>
+
+git diff --stat $old HEAD -- ../sandbox/   <span class="c"># prints nothing if the code tool's boxes did not change</span></code></pre></div>
+<ul>
+  <li><b>If the last command printed anything</b> and the code tool is on, build the two boxes again and run the wall checks before people use it: steps 1 and 3 of <a href="code-tool.html#on">Switch it on</a>.</li>
+  <li><code class="nb">./setup.sh</code> builds and starts everything again, so Ask is off until it ends. It keeps <code class="nb">.env</code>, the databases and the <code class="nb">ask-home</code> volume.</li>
+</ul>
+</div>
+</div>
+
+<h2 id="check">Check it<a class="anchor" href="#check" aria-label="Link to this section: Check it">#</a></h2>
+<ol class="steps small">
+  <li><p><b>Run the check</b> in the same folder: <code>python3 check.py</code>. On the add-on, give it the same <code class="nb">--user</code> and <code class="nb">--dataset</code> as at setup. It ends with the number of checks passed, and every one must pass. Where the code tool is on, run <code>python3 check.py --code</code> as well.</p></li>
+  <li><p><b>Ask a question you know the answer to,</b> and compare it with Chiron's own count with the Query button.</p></li>
+  <li><p><b>Check the team questions,</b> where you have them: <b>Check all now</b>, on the Admin page's Team questions tab. Each should still match (<a href="running.html#library">the question library</a>).</p></li>
+  <li><p><b>After a release that changed who may see what,</b> run the permission checks: <a href="permissions.html#run">Run the checks yourself</a>.</p></li>
+</ol>
+
+<h2 id="back">Go back<a class="anchor" href="#back" aria-label="Link to this section: Go back">#</a></h2>
+<p>If the new version misbehaves, go back to the one you had, and build it the same way:</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>git checkout f961409        <span class="c"># the version you noted: $old, or a version from the Changelog</span>
+docker compose up -d --build    <span class="c"># on the full stack: ./setup.sh with the same options</span>
+python3 check.py</code></pre></div>
+<div class="callout warn">
+  <p class="callout-title">Not past 17 December 2026</p>
+  <p>A version from before then lacks the fixes on <a href="security.html">Security</a>, two of them for serious holes. Go back no further.</p>
+</div>
+<p>If the update changed <code class="nb">ui/ask.tsx</code>, copy the older one into the UI again too. Conversations, settings and usage history stay as they are. Only if the older version shows them wrongly, put the backup back. Anything Ask kept since the backup is lost.</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code>docker compose stop ask
+docker compose run --rm --no-deps -T --entrypoint tar ask \
+  xzf - -C /home/app &lt; ask-home-f961409.tgz
+docker compose up -d</code></pre></div>
+<p>To come forward again later: <code>git checkout main</code>, then update as above.</p>
+
+    </article>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="running.html"><span><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10H4M9 5l-5 5 5 5"/></svg>Previous</span><b>Day to day</b></a><a class="next" href="code-tool.html"><span>Next<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg></span><b>The code tool</b></a></nav>
+    <footer class="foot"><p>Ask is an add-on for Chiron. These pages are built from <code>scripts/docs_site</code> in the chiron-mcp repository and describe the code they ship with.</p><p class="foot-links"><a href="changelog.html">Changelog</a><a href="security.html">Security</a><a href="#content">Back to top</a></p></footer>
+  </main>
+  <nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#version">Which version you run</a></li><li class="l2"><a href="#before">Before you update</a></li><li class="l2"><a href="#update">Update</a></li><li class="l2"><a href="#check">Check it</a></li><li class="l2"><a href="#back">Go back</a></li></ul></nav>
+</div>
+<div class="scrim" hidden></div>
+<div class="search" role="dialog" aria-modal="true" aria-label="Search the docs" hidden>
+  <div class="search-box">
+    <label class="search-field"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><input type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-label="Search the docs"><kbd>esc</kbd></label>
+    <div class="search-results" role="listbox" aria-label="Results"></div>
+    <p class="search-hint"><span><kbd>&uarr;</kbd><kbd>&darr;</kbd> to move</span><span><kbd>enter</kbd> to open</span><span><kbd class="search-key">&#8984;K</kbd> or <kbd>/</kbd> opens search on any page</span></p>
+  </div>
+</div>
+<div class="zoom" role="dialog" aria-modal="true" aria-label="At full size" hidden><button class="zoom-close" type="button" aria-label="Close">Close</button><div class="zoom-body"></div></div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

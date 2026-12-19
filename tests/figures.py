@@ -500,8 +500,12 @@ def part4() -> None:
     st, _, _ = get(f"/code-figure?{q}r5-pic.png")
     check("a picture is not a figure", st == 404, st)
     src = (ROOT / "chiron_mcp" / "webapp.py").read_text()
-    check("the web server sends HTML in one place only: its own three pages", src.count('"text/html;') == 1
-          and 'return self._file(path, "text/html; charset=utf-8", self._page_headers(body), body)' in src, src.count('"text/html;'))
+    sent = set(re.findall(r"self\._page\(([^)]*)\)", src))
+    check("the web server sends HTML in one place only, with the policy made from the bytes sent: its own three pages and its docs",
+          src.count('"text/html;') == 1
+          and 'return self._file(path, "text/html; charset=utf-8", self._page_headers(body, own_files), body)' in src
+          and sent == {'WEBUI / "index.html"', 'WEBUI / "usage.html"', 'WEBUI / "how.html"', 'real, own_files=True'},
+          (src.count('"text/html;'), sorted(sent)))
     check("and holds no trace of the chart frames (no page policy for a run's page, no helper script, no library store)",
           not any(w in src for w in ("CODE_PAGE_POLICY", "PICTURE_HELPER", "frame_page", "chartlib", "code-lib", "allow-scripts", "srcdoc")))
     check("the module that kept chart libraries is gone", not (ROOT / "chiron_mcp" / "chartlib.py").exists())

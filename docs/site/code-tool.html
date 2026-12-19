@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The code tool · Ask docs</title>
+<meta name="description" content="Python and R on a person&#x27;s own data, in a sealed box, for what counts and breakdowns cannot give: statistical tests, models, exact rates and charts of its own.">
+<script>(function(){try{var q=new URLSearchParams(location.search).get('theme');var t=q||localStorage.getItem('ask-docs-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body class="page" data-page="code-tool">
+<a class="skip" href="#content">Skip to the page</a>
+<header class="top">
+  <button class="icon-btn nav-toggle" type="button" aria-label="Show the list of pages" aria-expanded="false"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
+  <button class="search-open" type="button" aria-label="Search the docs"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><span>Search the docs</span><kbd class="search-key">&#8984;K</kbd></button>
+  <div class="top-right">
+    <a class="top-link" href="how-it-works.html">How it works</a>
+    <a class="top-link" href="setup.html">Set it up</a>
+    <a class="top-link" href="changelog.html">Changelog</a>
+    <button class="icon-btn theme-toggle" type="button" aria-label="Switch between light and dark"><svg class="i-sun" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.6v1.8M10 15.6v1.8M2.6 10h1.8M15.6 10h1.8M4.8 4.8l1.3 1.3M13.9 13.9l1.3 1.3M4.8 15.2l1.3-1.3M13.9 6.1l1.3-1.3"/></svg><svg class="i-moon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.2 11.9A6.6 6.6 0 0 1 8.1 3.8a6.6 6.6 0 1 0 8.1 8.1z"/></svg></button>
+  </div>
+</header>
+<div class="shell">
+  <nav class="side" aria-label="All pages"><div class="nav-group"><p class="nav-title">Start here</p><ul><li><a href="index.html">Overview</a></li><li><a href="what-ask-is.html">What Ask is</a></li><li><a href="using-ask.html">Using Ask</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="accuracy.html">Accuracy</a></li><li><a href="security.html">Security</a></li></ul></div><div class="nav-group"><p class="nav-title">Bring it to your site</p><ul><li><a href="before-you-start.html">Before you start</a></li><li><a href="models.html">Choose the model</a></li><li><a href="setup.html">Add Ask to your Chiron</a></li><li><a href="full-stack.html">Run the full stack</a></li></ul></div><div class="nav-group"><p class="nav-title">Run it</p><ul><li><a href="running.html">Day to day</a></li><li><a href="updating.html">Updating</a></li><li><a href="code-tool.html" aria-current="page">The code tool</a></li><li><a href="permissions.html">Permissions</a></li><li><a href="troubleshooting.html">When something goes wrong</a></li></ul></div><div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="words.html">Words</a></li><li><a href="changelog.html">Changelog</a></li></ul></div></nav>
+  <main id="content" class="content">
+    <article>
+<header class="page-head"><h1>The code tool</h1><p class="lead">Python and R on a person's own data, in a sealed box, for what counts and breakdowns cannot give: statistical tests, models, exact rates and charts of its own.</p></header>
+<div class="callout">
+  <p class="callout-title">Off until a site switches it on, and only in the full stack for now</p>
+  <p>The code tool needs a second container, the runner, which so far has run only in the <a href="full-stack.html">full stack</a> on a Linux server. The add-on does not include it yet.</p>
+</div>
+
+<h2 id="what">What people can do with it<a class="anchor" href="#what" aria-label="Link to this section: What people can do with it">#</a></h2>
+<p>Nobody has to ask for code. Ask decides when a question needs it, and uses its ordinary tools for counts, breakdowns, top lists and records, which are faster.</p>
+<div class="cols">
+  <div class="box"><p class="box-title">Statistical tests</p><p>"Is asthma more common in women than men? Use a chi-square test." Also t-tests, regressions and odds ratios.</p></div>
+  <div class="box"><p class="box-title">Survival curves</p><p>"Survival curve for diabetes patients by gender."</p></div>
+  <div class="box"><p class="box-title">Models and groups</p><p>"What predicts hypertension: age, gender or income?" "Cluster patients by age and number of visits."</p></div>
+  <div class="box"><p class="box-title">Exact rates, across every record</p><p>"What share of asthma patients have an inhaler?" "Yearly average HbA1c in type 2 diabetes."</p></div>
+  <div class="box"><p class="box-title">Charts of its own</p><p>Interactive by default (hover, zoom), drawn by the Ask page. A still picture when asked for one.</p></div>
+  <div class="box"><p class="box-title">Tables to download</p><p>As CSV. A cell that a spreadsheet would run as a formula is made harmless in the copy people download.</p></div>
+</div>
+<p>Python has pandas, numpy, scipy, statsmodels, scikit-learn, lifelines, matplotlib, seaborn and plotly. R has survival, ggplot2, plotly, dplyr, tidyr and broom. Nothing else can be installed while code runs, because a box has no network.</p>
+
+<h2 id="see">What people see<a class="anchor" href="#see" aria-label="Link to this section: What people see">#</a></h2>
+<ul>
+  <li><b>Under the answer:</b> the final run's charts, its files to download, and two buttons, <b>Show code</b> and <b>Show output</b>. Earlier runs of the same answer are not shown. The trace keeps every run.</li>
+  <li><b>On a chart:</b> its menu downloads the chart as a picture (PNG), or its numbers as an Excel file.</li>
+  <li><b>While a run waits</b> for its turn, the page says "Waiting for the code box".</li>
+  <li><b>The Opus offer.</b> Where the model menu has Opus 5.5 and another model is picked, the page offers to switch to Opus 5.5 for a question that needs code, because it checks its own work more carefully. "Switch to Opus 5.5" or "Keep" the current model, once per chat. The answer says when it switched.</li>
+</ul>
+
+<h2 id="who">Who gets it, and where<a class="anchor" href="#who" aria-label="Link to this section: Who gets it, and where">#</a></h2>
+<ul>
+  <li><b>Anyone whose account sees patient rows</b> (de-identified or full access), in their own conversations.</li>
+  <li><b>Not an aggregate-only account.</b> The tool is not even offered to it.</li>
+  <li><b>Not in group chats, and not in a colleague's conversation,</b> for now.</li>
+  <li><b>A site can keep it to named people</b> with <code class="nb">ASK_CODE_USERS</code>.</li>
+</ul>
+
+<h2 id="data">What data the code gets<a class="anchor" href="#data" aria-label="Link to this section: What data the code gets">#</a></h2>
+<ul>
+  <li><b>Only patients and fields the person may see,</b> built by Chiron's query builder under the same permission rules as every answer.</li>
+  <li><b>Never a field that identifies a patient:</b> names, ids, addresses, postcodes, or anything the dictionary marks as PHI, such as a birth date. Age, and whether the patient died, are worked out for each patient instead.</li>
+  <li><b>Each patient is a number</b> of the run's own, 1 to N.</li>
+  <li><b>One spelling per value.</b> A value recorded in several spellings arrives in one, the most common, the way Ask's own counts group them, so a figure worked out in code agrees with a count. The answer lists what was merged.</li>
+  <li><b>Empty values are counted.</b> The code is told how many rows have no value in each column, so none fall out of a comparison without a word.</li>
+  <li><b>Size.</b> A table holds at most 1,000,000 rows, and a run's tables 80 MB together. A longer table ends with a whole patient, and the answer says how many patients it holds. Tables and text the code makes keep at most 500 rows.</li>
+</ul>
+
+<h2 id="box">The box<a class="anchor" href="#box" aria-label="Link to this section: The box">#</a></h2>
+<p>Every run gets a box of its own:</p>
+<ul>
+  <li><b>No network at all,</b> not even to the machine it runs on.</li>
+  <li><b>Read-only system files,</b> with 320 MB of working space and 128 MB of scratch space, in memory.</li>
+  <li><b>No powers.</b> The user nobody, no Linux capabilities and no way to gain any, and its own process, message and control-group spaces, so it sees nothing of the machine's.</li>
+  <li><b>Small and short:</b> 60 seconds, 768 MB of memory, 1 CPU and 128 processes.</li>
+  <li><b>Gone after the run,</b> and at once when the answer it runs for ends first: the page closed, a newer question, the time limit.</li>
+  <li><b>Plain files only.</b> It hands back plain files with plain names: at most 12 files, 12 MB each, 32 MB a run. A link, a device or a pipe is not kept, and the answer is told why.</li>
+</ul>
+
+<h3 id="runner">The runner<a class="anchor" href="#runner" aria-label="Link to this section: The runner">#</a></h3>
+<p>Starting a box takes Docker's socket, which is as powerful as root on the machine. So one small service does it, apart from Ask:</p>
+<ul>
+  <li>It is the only container given Docker's socket.</li>
+  <li>It has no network, no database address and no secret of the site's, and its own files are read-only.</li>
+  <li>Every setting of a box is fixed in its code. It asks Docker for seven things only: make a box, open its input and output, start it, stop it, remove it, list its own boxes, and say whether Docker is there. Data goes in on a box's input and comes back on its output.</li>
+  <li>Ask, or a model that has been talked into something, can only say "run this code on this data".</li>
+</ul>
+
+<h3 id="turns">Taking turns<a class="anchor" href="#turns" aria-label="Link to this section: Taking turns">#</a></h3>
+<ul>
+  <li><b>One box at a time,</b> unless the site allows more. Other runs wait their turn, up to 90 seconds, and people take turns.</li>
+  <li><b>One person</b> has at most 4 runs waiting or going, and <b>one answer</b> runs code at most 6 times.</li>
+  <li><b>Memory first.</b> A box is not started while the machine is short of free memory, and tables are built for one answer at a time, a part at a time, only while 300 MB is free.</li>
+</ul>
+
+<h3 id="kept">What is kept<a class="anchor" href="#kept" aria-label="Link to this section: What is kept">#</a></h3>
+<ul>
+  <li>A run's files are kept beside the answer, under the answer's own checks: only people who may read the answer can open them.</li>
+  <li>At most 64 MB from one answer, and 512 MB across one person's conversations. Past a ceiling a file is not kept, and the answer says so.</li>
+  <li>Deleting a conversation deletes its files.</li>
+</ul>
+
+<h3 id="charts">Charts<a class="anchor" href="#charts" aria-label="Link to this section: Charts">#</a></h3>
+<p>A run writes an interactive chart as a web page, and that page is never shown to anyone. Ask takes the chart's numbers and layout out of it and cleans them, and the Ask page draws the chart itself with its own pinned copy of the chart library. No script a run wrote ever runs in a browser, so a chart cannot send what it shows anywhere.</p>
+<ul>
+  <li>Text in a chart keeps plain marks only, such as bold, italic and line breaks. Links show as text.</li>
+  <li>Maps are not drawn, because they fetch their tiles from other sites. Ask for bars instead.</li>
+  <li>A chart written by hand as a web page, without plotly, is not shown.</li>
+</ul>
+
+<h2 id="on">Switch it on<a class="anchor" href="#on" aria-label="Link to this section: Switch it on">#</a></h2>
+<p>The two boxes take about 2.5 GB of disk. In the full stack, on a Linux server, from the <code class="nb">chiron-mcp</code> folder:</p>
+<div class="code" data-lang="bash"><div class="code-head"><span class="code-label">Terminal</span><button class="copy" type="button" aria-label="Copy this block"><svg class="i-copy" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="7" width="9.500" height="9.500" rx="2"/><path d="M13 7V5.500A1.500 1.500 0 0 0 11.500 4h-6A1.500 1.500 0 0 0 4 5.500v6A1.500 1.500 0 0 0 5.500 13H7"/></svg><svg class="i-check" viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4.500 10.500 3.500 3.500 7.500-8"/></svg><span class="label">Copy</span></button></div><pre><code><span class="c"># 1. The two boxes. Each build downloads its packages once; a box itself never has a network.</span>
+docker build -f sandbox/python/Dockerfile -t ask-sandbox-python:1 sandbox
+docker build -f sandbox/r/Dockerfile -t ask-sandbox-r:1 sandbox
+
+<span class="c"># 2. The runner: the only part that can start a box.</span>
+cd deploy
+echo "DOCKER_GID=$(stat -c %g /var/run/docker.sock)" &gt;&gt; .env
+<span class="c">#    and add "code" to COMPOSE_PROFILES in .env (COMPOSE_PROFILES=code, or tunnel,code)</span>
+docker compose up -d runner
+
+<span class="c"># 3. The walls, tried on this machine: every way out of a box, and the runner's own limits.</span>
+docker compose exec -T -e HOME=/tmp -e CODE_PARTS=1 runner python tests/code_tool.py
+
+<span class="c"># 4. On: put ASK_CODE=1 in .env, then</span>
+docker compose up -d ask</code></pre></div>
+<ul>
+  <li><b>Step 3 must end with <code>ALL PASS</code></b> before step 4.</li>
+  <li><code>python3 check.py --code</code> sends one line of Python and one of R through Ask's own path, and does nothing else. Run it after step 2, and again after step 4.</li>
+  <li><b>To switch it off,</b> set <code class="nb">ASK_CODE=0</code> and run <code>docker compose up -d ask</code>. The page stops offering it at once. <code>docker compose stop runner</code> stops the runner too.</li>
+  <li><b>On a machine with 4 GB,</b> <code class="nb">ASK_CODE_MEMORY=512m</code> leaves more room for answers. Count about 300 MB for each answer in progress.</li>
+  <li><b>gVisor, a second wall.</b> Where the machine has gVisor's <code class="nb">runsc</code> set up as a Docker runtime, <code class="nb">ASK_CODE_RUNTIME=runsc</code> puts each box inside it. Run step 3 again after. Not tried yet.</li>
+</ul>
+<p>Every setting is on the <a href="settings.html#code">Settings</a> page.</p>
+
+<h2 id="checked">How it was checked<a class="anchor" href="#checked" aria-label="Link to this section: How it was checked">#</a></h2>
+<ul>
+  <li><b>The walls.</b> The wall checks try every way out of a box: the network, the machine's files, Docker, other boxes, powers, time, memory and processes. An endless loop, a memory bomb and a fork bomb are each stopped, and no box is left behind. On a live server, from inside its own runner: 179 of 179, on 18 December 2026.</li>
+  <li><b>The answers.</b> Real code questions, each checked against raw SQL: spellings, big tables, empty values, the latest record. After the switch-on, four real questions on that server passed all 16 of their checks.</li>
+  <li><b>Before anyone used it,</b> 9 problems were found in the runner and the boxes, and fixed. <a href="security.html#found">Security</a> lists them with the rest.</li>
+</ul>
+
+<h2 id="cost">What it costs<a class="anchor" href="#cost" aria-label="Link to this section: What it costs">#</a></h2>
+<p>A code question is an ordinary answer: the model's tokens, usually a few calls more than a count. Running the code itself costs only the server's time. Opus 5.5 costs more per token than Haiku, which is why the switch is offered, not made.</p>
+
+    </article>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="updating.html"><span><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10H4M9 5l-5 5 5 5"/></svg>Previous</span><b>Update Ask</b></a><a class="next" href="permissions.html"><span>Next<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg></span><b>Permissions</b></a></nav>
+    <footer class="foot"><p>Ask is an add-on for Chiron. These pages are built from <code>scripts/docs_site</code> in the chiron-mcp repository and describe the code they ship with.</p><p class="foot-links"><a href="changelog.html">Changelog</a><a href="security.html">Security</a><a href="#content">Back to top</a></p></footer>
+  </main>
+  <nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#what">What people can do with it</a></li><li class="l2"><a href="#see">What people see</a></li><li class="l2"><a href="#who">Who gets it, and where</a></li><li class="l2"><a href="#data">What data the code gets</a></li><li class="l2"><a href="#box">The box</a></li><li class="l3"><a href="#runner">The runner</a></li><li class="l3"><a href="#turns">Taking turns</a></li><li class="l3"><a href="#kept">What is kept</a></li><li class="l3"><a href="#charts">Charts</a></li><li class="l2"><a href="#on">Switch it on</a></li><li class="l2"><a href="#checked">How it was checked</a></li><li class="l2"><a href="#cost">What it costs</a></li></ul></nav>
+</div>
+<div class="scrim" hidden></div>
+<div class="search" role="dialog" aria-modal="true" aria-label="Search the docs" hidden>
+  <div class="search-box">
+    <label class="search-field"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><input type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-label="Search the docs"><kbd>esc</kbd></label>
+    <div class="search-results" role="listbox" aria-label="Results"></div>
+    <p class="search-hint"><span><kbd>&uarr;</kbd><kbd>&darr;</kbd> to move</span><span><kbd>enter</kbd> to open</span><span><kbd class="search-key">&#8984;K</kbd> or <kbd>/</kbd> opens search on any page</span></p>
+  </div>
+</div>
+<div class="zoom" role="dialog" aria-modal="true" aria-label="At full size" hidden><button class="zoom-close" type="button" aria-label="Close">Close</button><div class="zoom-body"></div></div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

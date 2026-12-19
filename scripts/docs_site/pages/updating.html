@@ -1,0 +1,89 @@
+---
+title: Update Ask
+nav: Updating
+lead: Find the version you run, read what changed since, back up, update, check, and go back if you have to.
+---
+
+<h2 id="version">Which version you run</h2>
+<p>In the <code>chiron-mcp</code> folder you installed from (the add-on's <code>askpatch</code> and the full stack's <code>deploy</code> are inside it):</p>
+```bash
+git log -1 --format="%h %ad" --date=short
+```
+<p>It prints the version and its date, such as <code>f961409 2026-12-18</code>. This is what the server runs if it was rebuilt after the last <code>git pull</code>, as the steps below do. Each release on the <a href="changelog.html">Changelog</a> names its version beside its date: read every release after yours. A release that needs more than the usual steps says so under <b>When you update</b>.</p>
+
+<h2 id="before">Before you update</h2>
+<ul>
+  <li><b>Pick a quiet time.</b> Ask is off for a few minutes, and an answer being written then is lost. Conversations, settings and usage history are kept.</li>
+  <li><b>Note your version,</b> from above. Going back needs it.</li>
+  <li><b>Take a backup</b> of what Ask keeps: conversations, usage history and the question library, from the <code>ask-home</code> volume. The steps below take one, as a single file. It can hold patient rows, so keep it where patient data may be kept, and delete it once the update has been checked.</li>
+</ul>
+
+<h2 id="update">Update</h2>
+<div class="tabs" data-group="install">
+<div class="tab-panel" data-tab="addon" data-label="The add-on">
+<p>From the <code>askpatch</code> folder:</p>
+```bash
+old=$(git rev-parse --short HEAD)    # the version you have now
+git pull
+docker compose build                 # the new version; the old one keeps answering
+
+docker compose stop ask              # a backup, while nothing writes to it
+docker compose run --rm --no-deps -T --entrypoint tar ask \
+  czf - -C /home/app . > ask-home-$old.tgz
+docker compose up -d                 # the new version starts
+
+git diff --stat $old HEAD -- ui/     # prints nothing if the Ask tab did not change
+```
+<ul>
+  <li><b>If the last command printed <code>ui/ask.tsx</code>,</b> copy it into the Chiron UI again and rebuild the UI, as in <a href="setup.html#step-6">step 6</a> of the setup.</li>
+  <li><b>If the build stops</b> with <code>compose build requires buildx</code>, build with Docker directly, as in <a href="setup.html#step-4">step 4</a>.</li>
+  <li><b>After you update Chiron itself,</b> run <code>docker compose up -d --build</code> here too. Ask's image holds a copy of your Chiron's code, which it uses to read the data, so the two must match.</li>
+</ul>
+</div>
+<div class="tab-panel" data-tab="stack" data-label="The full stack">
+<p>From the <code>deploy</code> folder:</p>
+```bash
+old=$(git rev-parse --short HEAD)    # the version you have now
+docker compose stop ask              # a backup, while nothing writes to it
+docker compose run --rm --no-deps -T --entrypoint tar ask \
+  czf - -C /home/app . > ask-home-$old.tgz
+
+git pull
+./setup.sh                           # with the same options as the first time
+
+git diff --stat $old HEAD -- ../sandbox/   # prints nothing if the code tool's boxes did not change
+```
+<ul>
+  <li><b>If the last command printed anything</b> and the code tool is on, build the two boxes again and run the wall checks before people use it: steps 1 and 3 of <a href="code-tool.html#on">Switch it on</a>.</li>
+  <li><code>./setup.sh</code> builds and starts everything again, so Ask is off until it ends. It keeps <code>.env</code>, the databases and the <code>ask-home</code> volume.</li>
+</ul>
+</div>
+</div>
+
+<h2 id="check">Check it</h2>
+<ol class="steps small">
+  <li><p><b>Run the check</b> in the same folder: <code>python3 check.py</code>. On the add-on, give it the same <code>--user</code> and <code>--dataset</code> as at setup. It ends with the number of checks passed, and every one must pass. Where the code tool is on, run <code>python3 check.py --code</code> as well.</p></li>
+  <li><p><b>Ask a question you know the answer to,</b> and compare it with Chiron's own count with the Query button.</p></li>
+  <li><p><b>Check the team questions,</b> where you have them: <b>Check all now</b>, on the Admin page's Team questions tab. Each should still match (<a href="running.html#library">the question library</a>).</p></li>
+  <li><p><b>After a release that changed who may see what,</b> run the permission checks: <a href="permissions.html#run">Run the checks yourself</a>.</p></li>
+</ol>
+
+<h2 id="back">Go back</h2>
+<p>If the new version misbehaves, go back to the one you had, and build it the same way:</p>
+```bash
+git checkout f961409        # the version you noted: $old, or a version from the Changelog
+docker compose up -d --build    # on the full stack: ./setup.sh with the same options
+python3 check.py
+```
+<div class="callout warn">
+  <p class="callout-title">Not past 17 December 2026</p>
+  <p>A version from before then lacks the fixes on <a href="security.html">Security</a>, two of them for serious holes. Go back no further.</p>
+</div>
+<p>If the update changed <code>ui/ask.tsx</code>, copy the older one into the UI again too. Conversations, settings and usage history stay as they are. Only if the older version shows them wrongly, put the backup back. Anything Ask kept since the backup is lost.</p>
+```bash
+docker compose stop ask
+docker compose run --rm --no-deps -T --entrypoint tar ask \
+  xzf - -C /home/app < ask-home-f961409.tgz
+docker compose up -d
+```
+<p>To come forward again later: <code>git checkout main</code>, then update as above.</p>

@@ -909,6 +909,247 @@ def typing_line() -> None:
     check("typing: a deleted group: nobody typing", seen("ana", thread=gid) == [])
 
 
+# -- 4c. a shared conversation made a group chat (19 Dec 2026) -----------------------------------
+
+
+def conv_trace(tid: str, user: str, q: str, level: str, at: float, details: bool = False, scope=None,
+               group: str | None = None) -> str:
+    import uuid
+
+    i = uuid.uuid4().hex
+    d = Path(STATE) / "traces" / tid
+    d.mkdir(parents=True, exist_ok=True)
+    data = {"id": i, "user": user, "thread": tid, "dataset": DS, "question": q, "answer": f"answer to {q}",
+            "access_level": level, "details": details, "scope": scope if scope is not None else ALL,
+            "started": at, "done": True}
+    if group:
+        data["group"] = group
+    (d / f"{i}.json").write_text(json.dumps(data))
+    return i
+
+
+def converting() -> None:
+    """A conversation shared with colleagues, made a group chat by its owner: the same
+    conversation (its answers, the model's memory of them), so the group must cover every
+    answer in it so far; the people on its share list join as the owner picks, or lose it."""
+    conv = H._group_convert
+    saved, saved_scopes = dict(ACCESS), dict(SCOPES)
+    for u in ACCESS:
+        SCOPES[u] = ALL
+    t0 = time.time() - 600
+    tid = f"conv-{int(time.time() * 1000)}"
+    shared = ["ana", "olga", "sam"]
+
+    def fresh():
+        W.THREADS._data[tid] = {"user": "lee", "dataset": DS, "title": "Heart failure by age", "turns": 2,
+                                "last": t0 + 60, "first": t0, "shared": list(shared), "writers": ["ana"],
+                                "shared_by": {"ana": "lee", "olga": "lee", "sam": "olga"}, "saved": True}
+
+    fresh()
+    lee_q = conv_trace(tid, "lee", "How many have heart failure?", "deid", t0, details=True)
+    ana_q = conv_trace(tid, "ana", "And by age?", "deid", t0 + 60, details=True)
+    try:
+        # who may, and when
+        for who, label in (("ana", "someone who may continue it"), ("olga", "a reader"), ("pat", "a stranger")):
+            check(f"[convert] only its owner, not {label}",
+                  "Only a conversation of your own" in err(conv, who, {"thread": tid, "dry": True}))
+        check("[convert] no such conversation: the same words",
+              "Only a conversation of your own" in err(conv, "lee", {"thread": "nope", "dry": True}))
+        W.THREADS._data["check-1"] = {"user": "lee", "dataset": DS, "kind": "check", "turns": 1, "last": t0}
+        check("[convert] never a check", "Only a conversation of your own" in err(conv, "lee", {"thread": "check-1", "dry": True}))
+        W.THREADS._data.pop("check-1", None)
+        W.THREADS._data["nods"] = {"user": "lee", "dataset": None, "turns": 1, "last": t0}
+        check("[convert] never one on no dataset", "on no dataset" in err(conv, "lee", {"thread": "nods", "dry": True}))
+        W.THREADS._data.pop("nods", None)
+
+        # what the window gets
+        d = conv("lee", {"thread": tid, "dry": True})
+        check("[convert] the window: the least level the answers allow, names needed", d["floor"] == {"level": "deid", "names": True}, d)
+        check("[convert] the window: the most the owner may pick", d["max_level"] == "deid" and d["my_names"] is True, d)
+        check("[convert] the window: who it is shared with, and who may continue it",
+              [(p["username"], p["write"]) for p in d["people"]] == [("ana", True), ("olga", False), ("sam", False)], d)
+        check("[convert] the window: every answer counted", d["turns"] == 2, d)
+
+        good = {"thread": tid, "name": "Heart failure group", "level": "deid", "names": True, "seen": shared,
+                "people": [{"who": "ana", "role": "member"}, {"who": "olga", "role": "viewer"}]}
+
+        def unchanged(label):
+            e = W.THREADS.entry(tid)
+            check(f"[convert] {label}: nothing changed", not G.is_group(e) and e["shared"] == shared
+                  and e["writers"] == ["ana"] and e.get("saved") is True, e)
+
+        r = err(conv, "lee", dict(good, level="agg", names=False))
+        check("[convert] not below the answers' level", "given at de-identified" in r and "cannot be lower" in r, r)
+        unchanged("below the level")
+        r = err(conv, "lee", dict(good, names=False))
+        check("[convert] names on when an answer was given with names allowed", "has to show names" in r, r)
+        unchanged("names off")
+        r = err(conv, "lee", dict(good, level="phi"))
+        check("[convert] never above the server's limit", "above this Ask server's limit" in r, r)
+        r = err(conv, "lee", dict(good, seen=["ana", "olga"]))
+        check("[convert] refused when the share list changed since the window opened", "changed while this window" in r, r)
+        unchanged("share list changed")
+        r = err(conv, "lee", dict(good, people=good["people"] + [{"who": "sam", "role": "member"}]))
+        check("[convert] refused whole when someone listed may not be in it", r.startswith("Not changed.")
+              and "Sam" in r and "aggregate" in r, r)
+        unchanged("someone may not join")
+        r = err(conv, "lee", dict(good, people=[{"who": "ana", "role": "owner"}]))
+        check("[convert] nobody joins as a second owner", "admin, a member or a viewer" in r, r)
+        unchanged("a second owner")
+
+        # an answer being worked out in it, or one started meanwhile
+        W.THREADS._claims[tid] = ("ana", time.time())
+        r = err(conv, "lee", good)
+        check("[convert] not while an answer is being worked out", "being worked out" in r, r)
+        W.THREADS._claims.pop(tid, None)
+        lock = W.THREADS.lock(tid)
+        lock.acquire()
+        try:
+            r = err(conv, "lee", good)
+            check("[convert] not while a question holds the conversation", "being worked out" in r, r)
+        finally:
+            lock.release()
+        unchanged("a question holds it")
+        real_build = G.from_conversation
+        try:
+            def late(e, *a, **k):
+                raise AssertionError("must not be reached")
+            G.from_conversation = late
+            W.THREADS._data[tid]["turns"] = 3   # an answer came in after the answers were read
+            r = err(W.THREADS.group_from, tid, "lee", {"turns": 2, "last": t0 + 60, "shared": shared}, lambda e: e)
+            check("[convert] a new answer since the check: refused", "new answer came in" in r, r)
+        finally:
+            G.from_conversation = real_build
+            W.THREADS._data[tid]["turns"] = 2
+
+        # the owner's own access now limits it
+        ACCESS["lee"] = ("agg", True)
+        r = err(conv, "lee", {"thread": tid, "dry": True})
+        check("[convert] the owner's access lowered below an answer: never", "above the most you can pick" in r, r)
+        ACCESS["lee"] = ("deid", False)
+        r = err(conv, "lee", {"thread": tid, "dry": True})
+        check("[convert] the owner may no longer see names that answers were given with: never",
+              "cannot show names" in r, r)
+        ACCESS["lee"] = saved["lee"]
+        SCOPES["lee"] = ONE
+        r = err(conv, "lee", {"thread": tid, "dry": True})
+        check("[convert] the owner's permission groups narrowed: never", "outside your permission groups" in r, r)
+        SCOPES["lee"] = ALL
+
+        # an answer by a colleague whose part in it ended since still counts: the model holds it
+        quin_q = conv_trace(tid, "quin", "Any on dialysis?", "deid", t0 + 30, details=True, scope=ONE)
+        check("[convert] a colleague's answer from before they were taken off still counts",
+              len(W.answers_so_far(W.THREADS.entry(tid), tid)) == 3)
+        # the turns copied into it (a Clone) count too
+        W.THREADS._data[tid]["seed"] = [{"id": "s1", "q": "copied", "answer": "a", "at": 1, "by": "olga",
+                                         "access_level": "deid", "details": True, "scope": ALL,
+                                         "trace": {"id": "x"}}]
+        check("[convert] the copied turns count", len(W.answers_so_far(W.THREADS.entry(tid), tid)) == 4)
+        W.THREADS._data[tid]["seed"][0]["access_level"] = "phi"
+        r = err(conv, "lee", {"thread": tid, "dry": True})
+        check("[convert] a copied turn above what the owner may pick: never", "full access" in r, r)
+        W.THREADS._data[tid]["seed"][0]["access_level"] = "deid"
+
+        # made
+        busy_before = W.THREADS.busy(tid)
+        r = conv("lee", good)
+        e = W.THREADS.entry(tid)
+        check("[convert] made: the same conversation", r["thread"] == tid and G.is_group(e) and not busy_before, r)
+        check("[convert] made: its owner owns the group", e["user"] == "lee" and G.role_of(e, "lee") == "owner"
+              and r["group"]["role"] == "owner")
+        check("[convert] made: the people as picked", G.members(e).keys() == {"lee", "ana", "olga"}
+              and G.role_of(e, "ana") == "member" and G.role_of(e, "olga") == "viewer", e.get("members"))
+        check("[convert] made: who was left off is no longer in it", "sam" not in G.members(e)
+              and r["dropped"] == ["Sam"], r)
+        check("[convert] made: no share list left", e["shared"] == [] and e["writers"] == []
+              and "shared_by" not in e and "saved" not in e, e)
+        g = e["group"]
+        check("[convert] made: at the level and names picked, the owner's scope",
+              (g["level"], g["names"], g["scope"]) == ("deid", True, ALL) and g["from_conversation"], g)
+        check("[convert] made: its name, its answers kept", e["title"] == "Heart failure group" and e["turns"] == 2
+              and e["last"] == t0 + 60, e)
+        check("[convert] made: the others see it as new", G.unread(e, "ana") and not G.unread(e, "lee"))
+        log = usage.group_events(tid)
+        acts = sorted((x["action"], x["username"]) for x in log)
+        check("[convert] the membership record says so", acts == [("added", "ana"), ("added", "olga"),
+                                                                    ("made", None), ("removed", "sam")], acts)
+        check("[convert] and where it came from", any(x["action"] == "made" and "from a conversation" in (x["detail"] or "")
+                                                     for x in log), log)
+
+        # it is a group chat now, everywhere
+        check("[convert] no longer among its owner's own chats", all(t["thread"] != tid for t in W.THREADS.mine("lee", DS)))
+        check("[convert] no longer under Shared", all(t["thread"] != tid for u in shared for t in W.THREADS.shared_with(u, DS)))
+        check("[convert] among the group chats of each member", all(any(x == tid for x, _ in W.THREADS.groups_of(u, DS))
+                                                                    for u in ("lee", "ana", "olga")))
+        check("[convert] the share box refuses it", W.THREADS.share(tid, "lee", "pat") is None)
+        check("[convert] roles", W.THREADS.role(tid, "ana") == "group-member" and W.THREADS.role(tid, "olga") == "group-viewer"
+              and W.THREADS.role(tid, "sam") is None)
+        check("[convert] never again", "Only a conversation of your own" in err(conv, "lee", {"thread": tid, "dry": True}))
+
+        # the answers so far, for its members
+        v = H._group_view(tid, "olga")
+        ids = [t.get("id") for t in v["turns"] if not t.get("withheld")]
+        check("[convert] a member reads the answers from before", {lee_q, ana_q, quin_q} <= set(ids) and v["withheld"] == 0, v.get("turns"))
+        copied = next((t for t in v["turns"] if t.get("copied")), {})
+        check("[convert] a copied turn's trace stays with the conversation it came from", copied and "trace" not in copied, copied)
+        check("[convert] someone left off cannot open it", "No such conversation" in (H._group_view(tid, "sam").get("error") or ""))
+        check("[convert] a member opens the owner's trace from before", W.group_trace(lee_q, "ana") is not None)
+        check("[convert] and the taken-off colleague's", W.group_trace(quin_q, "olga") is not None)
+        check("[convert] someone left off may not", W.group_trace(lee_q, "sam") is None)
+        late_q = conv_trace(tid, "lee", "unmarked, after", "deid", time.time() + 5)
+        check("[convert] an unmarked answer from after it was made is not the group's", W.group_trace(late_q, "ana") is None)
+        marked = conv_trace(tid, "ana", "asked in the group", "deid", time.time() + 5, group=tid)
+        check("[convert] an answer asked in the group is", W.group_trace(marked, "olga") is not None)
+        ACCESS["olga"] = ("deid", False)
+        check("[convert] a trace from before still needs what it was given at", W.group_trace(lee_q, "olga") is None)
+        ACCESS["olga"] = saved["olga"]
+
+        # asking in it: the group's rules now
+        calls = []
+
+        def fake(question, dataset, username, allow_superuser, thread=None, model=None, source="live", group=None,
+                 shared=None):
+            calls.append({"cap": identity.current_cap(), "group": group, "shared": shared, "user": username})
+            yield "answer", "ok"
+
+        real = W._ask_stream
+        W._ask_stream = fake
+        try:
+            r = list(W.ask_stream("q", DS, "ana", False, tid))
+            check("[convert] who could continue it asks as a member, at the group's level",
+                  r == [("answer", "ok")] and calls[-1]["group"] and calls[-1]["shared"] is None
+                  and calls[-1]["cap"] == ("deid", True), calls[-1:])
+            r = next(iter(W.ask_stream("q", DS, "olga", False, tid)), None)
+            check("[convert] a reader before is a viewer now: reads, does not ask", r and "viewer" in r[1], r)
+        finally:
+            W._ask_stream = real
+
+        # a question let in as one in a shared conversation just before it was made a group chat
+        bindir = Path(STATE) / "bin"
+        bindir.mkdir(exist_ok=True)
+        fake_cli = bindir / "claude"
+        fake_cli.write_text("#!/bin/sh\nexit 3\n")
+        fake_cli.chmod(0o755)
+        real_path, real_valid = os.environ.get("PATH", ""), W.THREADS.valid
+        os.environ["PATH"] = f"{bindir}:{real_path}"
+        W.THREADS.valid = lambda *a, **k: True   # what was decided before the conversion
+        try:
+            r = list(W._ask_stream("q", DS, "ana", False, tid))
+        finally:
+            W.THREADS.valid = real_valid
+            os.environ["PATH"] = real_path
+        check("[convert] a question let in before it became a group chat is turned back",
+              r == [("error", "This conversation just became a group chat. Ask your question again.")], r)
+        check("[convert] and leaves it free", W.THREADS.busy(tid) is None and W.THREADS.lock(tid).acquire(blocking=False))
+        W.THREADS.lock(tid).release()
+    finally:
+        ACCESS.clear()
+        ACCESS.update(saved)
+        SCOPES.clear()
+        SCOPES.update(saved_scopes)
+        W.THREADS._data.pop(tid, None)
+
+
 def main() -> int:
     rules()
     tid = making()
@@ -918,6 +1159,7 @@ def main() -> int:
     asking(tid)
     continuing()
     sharing_on()
+    converting()
     ownership(tid)
     ledger(tid)
     deleting(tid)

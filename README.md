@@ -209,6 +209,7 @@ at your own Chiron. See [Configuration](#configuration).
 - [The usage page](#the-usage-page)
 - [The question library](#the-question-library)
 - [The "How Ask works" page](#the-how-ask-works-page)
+- [The docs site](#the-docs-site)
 - [Troubleshooting](#troubleshooting)
 - [Project layout](#project-layout)
 
@@ -1364,9 +1365,9 @@ asks and checks one).
 
 ## The "How Ask works" page
 
-The new chat page ends with one quiet line, "Curious how it works? Learn more about Ask",
-whose link opens `/how`: a page for the people who use Ask, on what happens to a question
-from the moment it is sent. It opens with the answer to the
+`/how` is a page for the people who use Ask, on what happens to a question from the
+moment it is sent. (The new chat page's line "Curious how it works? Learn more about Ask"
+opens [the docs site](#the-docs-site).) It opens with the answer to the
 question people ask first (permissions are checked by code, the AI checks nothing), then
 five diagrams (the whole thing in five boxes, one question step by step, where everything
 runs and is kept, the layers around the data, the AI model) and tables for every gate,
@@ -1377,7 +1378,26 @@ The page names no site. The one thing that differs per person, who the server sa
 are and their access on each dataset, it reads from `/whoami` when it opens.
 `scripts/how_page/build.py` rebuilds `chiron_mcp/webui/how.html` (inline SVG, no libraries,
 nothing loaded from elsewhere); `tests/how_page.py` checks that the page is what the script
-builds, that it is served, and that the new chat area links to it.
+builds and that it is served.
+
+## The docs site
+
+`docs/site/` is a small set of pages for the people who decide about Ask, install it and look
+after it: what it is, how it works, what a site has to decide first, the setup guide, the
+model, day to day, permissions and security, settings. Ask serves it itself at `/docs/`
+(under Chiron, `/ask/docs/`), and the new chat page's line "Curious how it works? Learn more
+about Ask" opens it in a new tab. It is plain files, in light and dark, with a search box,
+and loads nothing from elsewhere, so `docs/site/index.html` also opens straight from disk.
+Ask serves only the folder's own pages, styles, scripts and pictures, with the same page
+policy as its other pages (`tests/page_walls.py`, part `[docs]`).
+
+The pages are written in `scripts/docs_site/pages/` and built by
+`python3 scripts/docs_site/build.py`, which also fails on a link that leads nowhere. The
+diagrams and several tables are the ones the "How Ask works" page is built from, and the
+Settings page comes from `scripts/docs_site/settings_data.py`. `tests/docs_site.py` checks that
+the site is what the script builds, that every setting the code reads is explained, that the
+web server lines and the setup prompt are the ones `askpatch/` ships, and that no page names
+a site.
 
 ## Troubleshooting
 

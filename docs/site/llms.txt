@@ -1,0 +1,39 @@
+# Ask docs
+
+> What Ask is, how it keeps Chiron's permissions, and how to add it to a Chiron you already run.
+
+Ask is an add-on for Chiron: people ask about a dataset in plain words and get answers built by Chiron's own query engine, with their own permissions. Every page below is HTML; llms-full.txt holds them all as Markdown.
+
+## Start here
+
+- [Overview](index.html): What Ask is, how it keeps Chiron's permissions, and how to add it to a Chiron you already run.
+- [What Ask is](what-ask-is.html): A tab in Chiron where people ask about a dataset in plain words, and get answers built from Chiron's own numbers.
+- [Using Ask](using-ask.html): For the people who type the questions: how to ask, how to read and check an answer, and how to keep, share and report a chat.
+- [How it works](how-it-works.html): Everything that happens from the moment someone sends a question: who checks what, what the AI model sees and can do, and where each piece of information ends up.
+- [Accuracy](accuracy.html): Is it right? Where the figures in an answer come from, what is checked before anyone sees one, how often answers were right in tests, and how to check one yourself.
+- [Security](security.html): How Ask keeps each person's data to that person, how hard that was tested, what the checks show today, and what they do not cover.
+
+## Bring it to your site
+
+- [Before you start](before-you-start.html): Four decisions your site has to make, and what the machine needs. Settle these and the setup itself is about an hour's work.
+- [Choose the model](models.html): Ask sends each question, and what it reads from Chiron for it, to an AI model. Which model is your choice, and with PHI it is the most important one you make.
+- [Add Ask to your Chiron](setup.html): One container, one route in your web server, one tab in the Chiron UI. Chiron itself is not changed, and Ask can be taken out again at any time.
+- [Run the full stack](full-stack.html): Chiron, its UI with the Ask tab, and made-up patients, started together with Docker behind one address. For trying Ask before you touch your own Chiron, or for starting a new site.
+
+## Run it
+
+- [Day to day](running.html): What an admin does once Ask is running: watch usage and cost, decide who sees what, read what people reported, and keep it up to date.
+- [Updating](updating.html): Find the version you run, read what changed since, back up, update, check, and go back if you have to.
+- [The code tool](code-tool.html): Python and R on a person's own data, in a sealed box, for what counts and breakdowns cannot give: statistical tests, models, exact rates and charts of its own.
+- [Permissions](permissions.html): Who decides what a person may see, where everything is kept, what leaves your server, and how that is checked. How hard all of Ask was tried is on the Security page.
+- [When something goes wrong](troubleshooting.html): The problems that have come up, and what fixed them.
+
+## Reference
+
+- [Settings](settings.html): Every setting, with its default and what it does.
+- [Words](words.html): The words these pages use, in one place.
+- [Changelog](changelog.html): What changed in Ask, newest first, and the version each change arrived in.
+
+## Optional
+
+- [Every page in one file](llms-full.txt): the whole of these docs as Markdown, in reading order.

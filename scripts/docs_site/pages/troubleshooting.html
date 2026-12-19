@@ -1,0 +1,83 @@
+---
+title: When something goes wrong
+lead: The problems that have come up, and what fixed them.
+---
+<p>Start with two things: <code>docker compose ps</code> (is Ask <b>healthy</b>?) and <code>docker compose logs ask</code> (what does it say?). Then <code>python3 check.py</code>, which tests the whole path a browser uses and names the step that fails.</p>
+
+<h2 id="setup">Setting it up</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Problem</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td class="k"><code>docker compose ps</code> never shows healthy</td><td>Run <code>docker compose logs ask</code>, and see the next three lines.</td></tr>
+<tr><td class="k">The log says <code>No module named 'project'</code></td><td><code>CHIRON_PROJECT_DIR</code> is wrong, or <code>.env</code> needs <code>CHIRON_SETTINGS=your.settings.module</code> (<a href="setup.html#step-2">step 2</a>).</td></tr>
+<tr><td class="k">The log says <code>No module named</code> another name, such as <code>'corsheaders'</code></td><td>Your project uses a package Chiron does not: add it to <code>requirements-extra.txt</code>, then <code>docker compose up -d --build</code>.</td></tr>
+<tr><td class="k">The log says <code>KeyError</code> with a name, such as <code>'SECRET_KEY'</code></td><td>Your settings read it from the environment: add that line to <code>.env</code>, then <code>docker compose up -d</code>.</td></tr>
+<tr><td class="k">The build stops: <code>compose build requires buildx 0.17.0 or later</code></td><td>Build with Docker directly, as in <a href="setup.html#step-4">step 4</a>.</td></tr>
+<tr><td class="k">The check says Ask's Chiron tools did not start, or a trace says "Chiron's tools did not start"</td><td>The Ask page can work while its tools cannot. The check's line gives the tools' own reason: usually <code>CHIRON_SETTINGS</code> or a missing package, as above.</td></tr>
+<tr><td class="k">The check says Ask cannot read people's logins</td><td><code>SECRET_KEY</code> in <code>.env</code> is not Chiron's own. Fix it, then <code>docker compose up -d</code>.</td></tr>
+<tr><td class="k">Ask cannot connect to the database</td><td>Use <code>host.docker.internal</code>, not <code>localhost</code>. On Linux, let Postgres accept connections from Docker: set <code>listen_addresses</code>, and add Docker's network (often <code>172.16.0.0/12</code>) to <code>pg_hba.conf</code>.</td></tr>
+<tr><td class="k">The build fails on a package version conflict</td><td>Add <code>USE_CONSTRAINTS=0</code> to <code>.env</code> and build again.</td></tr>
+<tr><td class="k"><code>/ask</code> shows "502 Bad Gateway"</td><td>Ask is stopped, or the web server points to the wrong place. Run <code>docker compose ps</code>, and check the address in your web server lines.</td></tr>
+<tr><td class="k">No Ask tab in Chiron</td><td>Check the two changes in <code>src/overrideConfig.tsx</code>, and that you built the UI with <code>VITE_ASK_URL</code>.</td></tr>
+<tr><td class="k">The bottom of the Ask tab is under the site's footer</td><td>Copy <code>ui/ask.tsx</code> to the UI again and rebuild it. Older copies were sized for plain Chiron's header and footer.</td></tr>
+<tr><td class="k">A setting in <code>.env</code> seems to be ignored</td><td>Put comments on their own line, never at the end of a setting. Then <code>docker compose up -d</code>.</td></tr>
+</tbody></table></div>
+
+<h2 id="using">Using Ask</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Problem</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td class="k">"Log in to Chiron first", but you are logged in</td><td>Open Ask only through <code>/ask</code> on Chiron's own address. On your own computer: open Chiron at <code>localhost</code>, not <code>127.0.0.1</code>, and make sure <code>ASK_URL</code> and <code>VITE_ASK_URL</code> use the port in <code>ASK_BIND</code>.</td></tr>
+<tr><td class="k">A login page asks for a username and password, on a site with its own sign-on</td><td>Nobody there has a password to type. Open the site's own address and you arrive signed in. In the full stack the login page sends a signed-in person on by itself, so seeing the form means the link was opened from outside the sign-on, or Ask is older than this page.</td></tr>
+<tr><td class="k">After an hour in Ask, the page jumps away to a logout page</td><td>Chiron's own page signs people out after an hour without a key or a click. Ask sits in a frame inside it and tells it about activity in the Ask tab. An Ask from before that fix does not: update it.</td></tr>
+<tr><td class="k">Logout, or the hour without activity, lands on "Not found"</td><td>The Chiron UI goes to its <code>logoutLink</code> address, which is your Chiron's own setting. In the full stack it is <code>/accounts/logout/</code> under the site's prefix, which signs out and says so. Set <code>SSO_LOGOUT_URL</code> to send people to your gateway's logout instead.</td></tr>
+<tr><td class="k">Answers appear all at once, or stop after a minute</td><td>The web server is buffering or timing out. Use the <a href="setup.html#step-5">web server lines</a> exactly as given.</td></tr>
+<tr><td class="k">An answer stops after four minutes</td><td>That is the time limit for one answer (<code>CHIRON_MCP_TURN_SECONDS</code>, 240 seconds). Ask a smaller question, or raise the limit. Local models are often slower.</td></tr>
+<tr><td class="k">Ask will not show names after you turned them on</td><td>Start a new conversation. An old one may repeat an earlier "no".</td></tr>
+<tr><td class="k">Someone has no access to a dataset</td><td>Expected: no row, no access, and asking never creates one. Give them a level on the <a href="running.html#change-access">Admin page</a>.</td></tr>
+<tr><td class="k">An aggregate-only account is refused a list of patients</td><td>Expected. That level gets counts only, with small ones hidden.</td></tr>
+<tr><td class="k">An answer looks wrong</td><td>Open the <b>Trace</b> under it to see what was asked of Chiron, and the <b>Query</b> button to see the same patients in Chiron. "Report a problem" sends it to the admins.</td></tr>
+<tr><td class="k">The Ask page stays blank, or draws no charts</td><td>The browser cannot reach <code>cdnjs.cloudflare.com</code>, where the page gets its libraries: allow it on your network. Or something on the way changes those files, such as a proxy that rewrites them. Each is pinned to its fingerprint, and a changed one is refused.</td></tr>
+<tr><td class="k">"You already have an answer being written"</td><td>One person may have only so many answers being written at once (<code>CHIRON_MCP_MAX_AT_ONCE</code>, and never more than half of the server's total). Wait for one to finish, or stop it.</td></tr>
+<tr><td class="k">"Ask is answering as many questions as it can right now"</td><td>The server's total of answers at once is reached, and the question waited a minute for a place. Ask again. On a server with more memory, raise <code>CHIRON_MCP_MAX_TOTAL</code>.</td></tr>
+<tr><td class="k">"That question is too long"</td><td>A question may have 12,000 characters (<code>CHIRON_MCP_MAX_QUESTION</code>). Shorten it, or ask in two steps.</td></tr>
+<tr><td class="k">Ask says it changes something only when your message asks for it</td><td>Expected. Say the change in your own message, such as "Save this as a report called ...".</td></tr>
+</tbody></table></div>
+
+<h2 id="code">The code tool</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Problem</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td class="k">The code tool is never used</td><td>It needs <code>ASK_CODE=1</code> and the runner up (<code>docker compose ps runner</code>). It is offered only to accounts that see patient rows, in their own conversations, never in a group chat, and only to the people in <code>ASK_CODE_USERS</code> when that is set.</td></tr>
+<tr><td class="k">"Waiting for the code box"</td><td>Runs take turns: one box at a time unless <code>ASK_CODE_AT_ONCE</code> allows more. A run waits up to 90 seconds, then is told the code box is busy.</td></tr>
+<tr><td class="k">"The server is short of memory for a code run right now"</td><td>A box, or a run's tables, needs free memory first. Try again in a minute. On a small machine, set <code>ASK_CODE_MEMORY=512m</code>, or ask for fewer fields.</td></tr>
+<tr><td class="k">The runner cannot reach Docker</td><td><code>DOCKER_GID</code> in <code>deploy/.env</code> must be the group of Docker's socket: <code>stat -c %g /var/run/docker.sock</code>. Then <code>docker compose up -d runner</code>.</td></tr>
+<tr><td class="k">A chart from code is not shown</td><td>Maps are not drawn, and a chart written by hand as a web page, without plotly, has no figure to show. Ask for bars, or for a plotly chart.</td></tr>
+</tbody></table></div>
+
+<h2 id="models">The model</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Problem</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td class="k">"Could not load AWS credentials"</td><td>Bedrock on an EC2 server: the container cannot reach the server's role. The instance's metadata hop limit must be 2. Check it again after any change to the instance or its template: an update can put it back to 1.</td></tr>
+<tr><td class="k">"Invalid API key", or another model error</td><td>Fix the model lines in <code>.env</code>, then <code>docker compose up -d</code>. With OpenAI or Gemini, read <code>docker compose logs litellm</code> too.</td></tr>
+<tr><td class="k">OpenAI or Gemini: "model not found"</td><td>Each name in <code>CHIRON_MCP_ASK_MODELS</code> must match a <code>model_name</code> in <code>litellm.yaml</code>, and the provider must still offer that model.</td></tr>
+<tr><td class="k">A model has gone from the menu</td><td>On Bedrock, a model the role may not call is dropped from the menu while the server runs, and the next one answers. Allow the model for the role, then restart Ask.</td></tr>
+<tr><td class="k">"Ask is not connected to a Claude account"</td><td>No model is set. Add the model lines to <code>.env</code>, or for a quick look by yourself log the container in: <code>docker compose exec -it ask claude</code>.</td></tr>
+<tr><td class="k">A model of your own answers badly or slowly</td><td>It needs good tool calling and a context of 64k tokens. See <a href="models.html#expect">what to expect</a>.</td></tr>
+</tbody></table></div>
+
+<h2 id="stack">The full stack</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Problem</th><th>Fix</th></tr></thead>
+<tbody>
+<tr><td class="k">502 from the site right after setup</td><td>Chiron is still building the demo data. Follow it with <code>docker compose logs -f chiron</code>.</td></tr>
+<tr><td class="k"><code>setup.sh</code> says a port is in use</td><td>Something else has port 80 or 443. Stop it, or use <code>--mode tunnel</code>.</td></tr>
+<tr><td class="k">The login page says "CSRF verification failed"</td><td>The address in the browser differs from <code>PUBLIC_URL</code> in <code>deploy/.env</code>. Run the setup again with the right <code>--domain</code>.</td></tr>
+<tr><td class="k">Certificate errors in <code>https</code> mode</td><td>Ports 80 and 443 do not reach this machine, the name points elsewhere, or Cloudflare's proxy is on. <code>docker compose logs web</code> says which.</td></tr>
+<tr><td class="k">The new name does not resolve</td><td>A lookup made before the record existed can be remembered for up to 30 minutes. Check with <code>dig +short chiron.example.org @1.1.1.1</code>. If that answers, wait.</td></tr>
+<tr><td class="k">"Log in to Chiron first" in Ask</td><td>Open the site's Chiron login page and click a demo login button.</td></tr>
+</tbody></table></div>
+
+<h2 id="still">Still stuck</h2>
+<p>Three things help whoever you ask: the output of <code>python3 check.py</code>, the last lines of <code>docker compose logs ask</code>, and what <code>/ask/whoami</code> shows. None of them holds a password or a key, but read them before you send them.</p>

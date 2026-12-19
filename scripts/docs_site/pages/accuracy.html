@@ -1,0 +1,73 @@
+---
+title: Accuracy
+layout: wide
+lead: Is it right? Where the figures in an answer come from, what is checked before anyone sees one, how often answers were right in tests, and how to check one yourself.
+---
+
+<h2 id="answer">The short answer</h2>
+<p>The AI never counts. Every figure in an answer comes from Chiron's own query engine, or from code run on data Chiron handed over, and code checks the figure an answer opens with before anyone sees it. In tests, against counts made straight from the database, Ask was right on nearly every question. It can still count the wrong thing, such as the wrong condition or the wrong reading of "over 65", so every answer says what it counted and carries the means to check it.</p>
+<div class="facts">
+  <div class="fact"><b>42 of 42</b><span>questions and flows right on a live server, 18 December 2026, each counted straight from the database first</span></div>
+  <div class="fact"><b>235 of 236</b><span>right with Haiku 5.5 on a benchmark of 100,000 made-up patients, October 2026</span></div>
+  <div class="fact"><b>40 of 40</b><span>right with Haiku 5.5 on questions written after Ask was tuned, asked once</span></div>
+  <div class="fact"><b>0</b><span>of 81 wrong answers, read one by one, came from Chiron's counting</span></div>
+</div>
+
+<h2 id="source">Where a figure comes from</h2>
+{{figure:source}}
+<ul>
+  <li><b>Chiron counts.</b> The AI turns the question into a query, and Chiron's own query engine runs it with your access. Where the <a href="code-tool.html">code tool</a> is on, code can also work figures out, from data Chiron handed over, and the code is there to read.</li>
+  <li><b>The AI writes the words around the count.</b> It may still work something out from the counts, such as a percentage or a difference. The Trace marks those figures, so they can be checked.</li>
+  <li><b>Code checks the answer before it is shown.</b> The figure it opens with must be one that Chiron, or a code run, returned, in digits. If it is not, the answer is held back, and the AI is asked once to check it. The answer that comes back is shown whatever it says, with the check in its Trace.</li>
+  <li><b>Chiron counts again.</b> The Query button opens the answer's patients in Chiron. Ask offers it only when Chiron, counting those patients again as you, gets a figure the answer opens with. A click checks once more.</li>
+</ul>
+
+<h2 id="measured">How often it was right</h2>
+<p>Every test below compares answers with counts made straight from the database, not through Chiron or Ask. All of them use made-up patients.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Test</th><th>What it asks</th><th>Result</th></tr></thead>
+<tbody>
+<tr><td class="k">The fixed question set</td><td>42 questions and flows: counts, follow-ups, breakdowns, one patient's records, figures per patient, results and reports, and questions that must be refused. Each answer's figure is compared with the database, and the Query button's patients are counted in Chiron. It ships with Ask as <code>tests/ask_e2e.py</code></td><td>42 of 42 on a live server, 18 December 2026</td></tr>
+<tr><td class="k">The benchmark</td><td>236 questions over 100,000 made-up patients: 49 questions, each also worded three other ways, and 40 more</td><td>Opus 5.5: 236. Sonnet 5.5: 235. Haiku 5.5: 235. October 2026</td></tr>
+<tr><td class="k">A fresh set</td><td>40 questions written after the tuning ended, in plain and clinical words, each asked once with no second try</td><td>Opus 5.5: 38. Sonnet 5.5: 40. Haiku 5.5: 40. October 2026</td></tr>
+<tr><td class="k">Other models</td><td>49 of the benchmark's questions, with models that are not Claude</td><td>From 22 to 46 of 49. <a href="models.html#expect">Choose the model</a> has each</td></tr>
+</tbody></table></div>
+<p>The security review also asked real questions and counted each answer in raw SQL first. It found 7 ways a figure could come out wrong, in reports saved from the Results tab and in what code was given, and all 7 are fixed (<a href="security.html#found">Security</a>).</p>
+
+<h2 id="wrong">Where it goes wrong</h2>
+<p>In the first benchmark runs, the 81 wrong or missing answers were read by hand. None came from Chiron's counting. They came from how a question was turned into a query, or from queries that ran too long. Ask was changed for each cause, and the results above are from after the changes. These are the kinds of mistake still worth watching for:</p>
+<ul>
+  <li><b>Counting the wrong thing.</b> A related condition, a narrower value, the wrong field. The line after the figure says what was counted, which is why it is there.</li>
+  <li><b>Words with two readings.</b> "Over 65" as more than 65 or as 65 and up. "At least 3 visits" as exactly 3. "In the last year" from which date.</li>
+  <li><b>Two things on the same kind of record.</b> Asthma and COPD are both diagnoses: a patient with each, or one diagnosis that is both, are different questions.</li>
+  <li><b>A follow-up on the wrong group.</b> "Of those" narrows the group the last answer counted, which may not be the group you had in mind.</li>
+  <li><b>Arithmetic of its own.</b> A percentage or a difference the AI worked out from correct counts can still be wrong. The Trace marks it.</li>
+  <li><b>Questions that run long.</b> A broad question over every reading of a lab can take minutes, and Ask stops at 4 minutes (the default).</li>
+</ul>
+
+<h2 id="check">Check an answer yourself</h2>
+<ol class="steps small">
+  <li><p><b>Read what was counted.</b> The line after the figure names the value, its spellings and what was left out.</p></li>
+  <li><p><b>Press Query.</b> The same patients open in Chiron's query builder, with the filters Ask used. The number on the button is Chiron's own count.</p></li>
+  <li><p><b>Open the Trace.</b> Each call to Chiron is there with what came back, and <b>Show step</b> opens one in full. The <b>Checks</b> say whether every figure in the answer traces back to a Chiron result, and name any that do not.</p></li>
+  <li><p><b>For an answer made with code,</b> press Show code: it is exactly what ran, on the patients you can see.</p></li>
+  <li><p><b>Ask for the table behind a chart,</b> or ask the question another way in a new chat. Two wordings that agree are a good sign.</p></li>
+</ol>
+<p>Still wrong? <a href="using-ask.html#report">Report a problem</a> under the answer. The people who run Ask get the question, the answer and its Trace.</p>
+
+<h2 id="cannot">When it cannot answer</h2>
+<p>Ask says so in a sentence, rather than guess: the dataset does not hold that, or the question needs something Chiron cannot count. When an answer takes longer than 4 minutes (the default), Ask stops it and suggests a narrower question, such as one lab or condition, a smaller group or a date range.</p>
+
+<h2 id="yours">Keep checking it on your own data</h2>
+<ul>
+  <li><b>Team questions.</b> A superuser turns questions people ask often into team questions, each keeping its answer's main number as the expected answer. <b>Check</b> asks one again and says whether it still matches, and <b>Check all now</b>, on the Admin page's Team questions tab, runs them all. Run it after an update. <a href="running.html#library">The question library</a></li>
+  <li><b>The fixed question set</b> runs on the full stack's made-up patients, where it knows every right answer. <a href="full-stack.html">Run the full stack</a></li>
+  <li><b>Reported answers</b> collect on the Admin page's Reported answers tab, with the question, the answer and its Trace. Each is a case to look into. <a href="running.html#admin">The Admin page</a></li>
+</ul>
+
+<h2 id="limits">What has not been measured</h2>
+<ul>
+  <li><b>Real patients.</b> Every figure on this page is from made-up patients. Accuracy on a real clinical dataset, checked by people who know it, has not been measured yet.</li>
+  <li><b>Every way of asking.</b> The tests word their questions many ways, but people will find others.</li>
+  <li><b>Models other than these.</b> A different model, or a newer one, needs its own run before people rely on it.</li>
+</ul>

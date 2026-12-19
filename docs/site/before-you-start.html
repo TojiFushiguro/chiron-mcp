@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Before you start · Ask docs</title>
+<meta name="description" content="Four decisions your site has to make, and what the machine needs. Settle these and the setup itself is about an hour&#x27;s work.">
+<script>(function(){try{var q=new URLSearchParams(location.search).get('theme');var t=q||localStorage.getItem('ask-docs-theme');if(t==='dark'||t==='light')document.documentElement.setAttribute('data-theme',t);}catch(e){}})();</script>
+<link rel="stylesheet" href="assets/docs.css">
+</head>
+<body class="page" data-page="before-you-start">
+<a class="skip" href="#content">Skip to the page</a>
+<header class="top">
+  <button class="icon-btn nav-toggle" type="button" aria-label="Show the list of pages" aria-expanded="false"><svg viewBox="0 0 20 20" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3.5 6h13M3.5 10h13M3.5 14h13"/></svg></button>
+  <button class="search-open" type="button" aria-label="Search the docs"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><span>Search the docs</span><kbd class="search-key">&#8984;K</kbd></button>
+  <div class="top-right">
+    <a class="top-link" href="how-it-works.html">How it works</a>
+    <a class="top-link" href="setup.html">Set it up</a>
+    <a class="top-link" href="changelog.html">Changelog</a>
+    <button class="icon-btn theme-toggle" type="button" aria-label="Switch between light and dark"><svg class="i-sun" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="3.4"/><path d="M10 2.6v1.8M10 15.6v1.8M2.6 10h1.8M15.6 10h1.8M4.8 4.8l1.3 1.3M13.9 13.9l1.3 1.3M4.8 15.2l1.3-1.3M13.9 6.1l1.3-1.3"/></svg><svg class="i-moon" viewBox="0 0 20 20" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16.2 11.9A6.6 6.6 0 0 1 8.1 3.8a6.6 6.6 0 1 0 8.1 8.1z"/></svg></button>
+  </div>
+</header>
+<div class="shell">
+  <nav class="side" aria-label="All pages"><div class="nav-group"><p class="nav-title">Start here</p><ul><li><a href="index.html">Overview</a></li><li><a href="what-ask-is.html">What Ask is</a></li><li><a href="using-ask.html">Using Ask</a></li><li><a href="how-it-works.html">How it works</a></li><li><a href="accuracy.html">Accuracy</a></li><li><a href="security.html">Security</a></li></ul></div><div class="nav-group"><p class="nav-title">Bring it to your site</p><ul><li><a href="before-you-start.html" aria-current="page">Before you start</a></li><li><a href="models.html">Choose the model</a></li><li><a href="setup.html">Add Ask to your Chiron</a></li><li><a href="full-stack.html">Run the full stack</a></li></ul></div><div class="nav-group"><p class="nav-title">Run it</p><ul><li><a href="running.html">Day to day</a></li><li><a href="updating.html">Updating</a></li><li><a href="code-tool.html">The code tool</a></li><li><a href="permissions.html">Permissions</a></li><li><a href="troubleshooting.html">When something goes wrong</a></li></ul></div><div class="nav-group"><p class="nav-title">Reference</p><ul><li><a href="settings.html">Settings</a></li><li><a href="words.html">Words</a></li><li><a href="changelog.html">Changelog</a></li></ul></div></nav>
+  <main id="content" class="content">
+    <article>
+<header class="page-head"><h1>Before you start</h1><p class="lead">Four decisions your site has to make, and what the machine needs. Settle these and the setup itself is about an hour's work.</p></header>
+<h2 id="decisions">Four decisions<a class="anchor" href="#decisions" aria-label="Link to this section: Four decisions">#</a></h2>
+<p>None of these is technical. Each one is easier to make before anything is installed than after.</p>
+
+<h3 id="d-model">1. Which model answers, and who pays for it<a class="anchor" href="#d-model" aria-label="Link to this section: 1. Which model answers, and who pays for it">#</a></h3>
+<p>Ask needs an AI model: Claude (with an Anthropic key, or on Amazon Bedrock), OpenAI, Google Gemini, or a model on your own network. A hosted model charges for each question, to whoever holds the key or the cloud account. A model of your own costs hardware instead. <a href="models.html">Choose the model</a> compares them.</p>
+
+<h3 id="d-data">2. Whether your data may go to that model<a class="anchor" href="#d-data" aria-label="Link to this section: 2. Whether your data may go to that model">#</a></h3>
+<p>To answer, Ask sends the model each question and what it read from Chiron for it: a short description of the dataset, counts, and patient rows when the person asking may see them. With a hosted model, that leaves your network.</p>
+<div class="callout phi">
+  <p class="callout-title">With PHI, this decides everything else</p>
+  <p>Use only a model service your organization has approved for PHI (one covered by a business associate agreement), or a model on your own network. Never a personal account. Ask your privacy or compliance office before you install, not after.</p>
+</div>
+
+<h3 id="d-cap">3. How much Ask may show<a class="anchor" href="#d-cap" aria-label="Link to this section: 3. How much Ask may show">#</a></h3>
+<p>Ask has a cap of its own, on top of each person's access in Chiron. Out of the box it is <b>de-identified</b>: even a person with full access in Chiron gets de-identified answers through Ask. Raising it to full access is one setting (<code class="nb">CHIRON_MCP_MAX_ACCESS_LEVEL=phi</code>), and makes sense only with a model approved for PHI.</p>
+<p>Names are a separate switch on each person's row in Chiron ("may see identifying columns"). Without it Ask shows no names, at any level.</p>
+<p>Check one Chiron setting while you are here. In the Django admin, each dataset has "autocreate chiron user" and "auto access level": Chiron's own pages give anyone new that level on their first visit. Ask never creates access by asking, but its Admin page warns while that level is above aggregate.</p>
+
+<h3 id="d-admin">4. Who looks after it<a class="anchor" href="#d-admin" aria-label="Link to this section: 4. Who looks after it">#</a></h3>
+<p>One named person, a superuser in Chiron. They read the <a href="running.html#admin">Admin page</a> (usage, cost, the answers people reported), keep Ask up to date, and decide how long conversations are kept. By default a conversation is kept until its owner deletes it. <code class="nb">CHIRON_MCP_THREAD_TTL_HOURS</code> deletes idle ones instead, and <code class="nb">CHIRON_MCP_KEEP_CHATS</code> keeps only each person's latest so many.</p>
+<p>One more choice can wait: the <a href="code-tool.html">code tool</a>, which runs Python and R on a person's own data. It is off until a site switches it on, and so far it runs only in the full stack.</p>
+
+<h2 id="answers">Your site's answers<a class="anchor" href="#answers" aria-label="Link to this section: Your site&#x27;s answers">#</a></h2>
+<p>Tick these off as you settle them. The ticks are kept in this browser only.</p>
+<div class="check-bar" data-for="decisions"><span class="count"></span><span class="track"><span class="fill"></span></span><button type="button">Copy the list</button></div>
+<ul class="checklist" data-checklist="decisions">
+  <li><label><input type="checkbox" data-key="model"><span><b>The model, and who pays for it</b><span>Which service or which server, and whose key or account.</span></span></label></li>
+  <li><label><input type="checkbox" data-key="approval"><span><b>Approval for that model to receive this data</b><span>From your privacy or compliance office, when a dataset holds PHI.</span></span></label></li>
+  <li><label><input type="checkbox" data-key="cap"><span><b>The access cap</b><span>De-identified (the default) or full access.</span></span></label></li>
+  <li><label><input type="checkbox" data-key="autocreate"><span><b>Chiron's auto-create rule, per dataset</b><span>What a newcomer gets on their first visit to Chiron's own pages.</span></span></label></li>
+  <li><label><input type="checkbox" data-key="admin"><span><b>A named admin</b><span>Who reads the Admin page and keeps Ask up to date.</span></span></label></li>
+  <li><label><input type="checkbox" data-key="retention"><span><b>How long conversations are kept</b><span>For good, or deleted after so many idle hours.</span></span></label></li>
+  <li><label><input type="checkbox" data-key="machine"><span><b>The machine meets the list below</b><span>Chiron 6.5 or 7.2 on Postgres, Docker, memory, the web server.</span></span></label></li>
+</ul>
+
+<h2 id="needs">What the machine needs<a class="anchor" href="#needs" aria-label="Link to this section: What the machine needs">#</a></h2>
+<ul>
+  <li><b>Chiron 6.5 or 7.2</b> (tried on 6.5.4 and 7.2.0), with its databases on Postgres. A Chiron that keeps its metadata in SQLite runs Ask <a href="setup.html#sqlite">on the host instead of in Docker</a>.</li>
+  <li><b>Your Chiron source code and Django project folder</b> on the same machine. A site's own Chiron, with its own settings module, settings read from the environment or extra packages, works too: <a href="setup.html#step-2">step 2</a> says what to add.</li>
+  <li><b>The Chiron UI source code</b> (<code class="nb">is4r-chiron-ui</code>, tried on 4.3 and 4.8.1), so that you can rebuild it with the Ask tab.</li>
+  <li><b>Docker</b> with Compose 2.17 or newer, and about 5 GB of free disk to build Ask. The finished image is about 1.5 GB.</li>
+  <li><b>About 2 GB of free memory</b> for Ask, a little more with the translator for OpenAI or Gemini.</li>
+  <li><b>Access to the web server</b> in front of Chiron: nginx, Apache or Caddy. Not needed for a Chiron on your own computer.</li>
+  <li><b>Chiron's normal login.</b> Ask sees who is signed in through Chiron's own login, with sessions in Django's database or cache (the default). Single sign-on in front of Chiron is fine, as long as people end up logged in to Chiron. A gateway that names the person in a header works too: <a href="setup.html#gateway">name that header</a>.</li>
+  <li><b>Internet access</b> to build Ask, and to reach the model unless it runs on your own network. <a href="setup.html#proxy">Behind a proxy</a> works.</li>
+  <li><b>People's browsers reach <code class="nb">cdnjs.cloudflare.com</code>.</b> The Ask page gets its chart, PDF and spreadsheet libraries from there, each pinned to its fingerprint.</li>
+</ul>
+<p>So far the add-on has been set up on a Mac. A Linux server and <a href="setup.html#windows">Windows</a> should work, and have not been tried with the add-on yet.</p>
+
+<h2 id="unchanged">What Ask does not change<a class="anchor" href="#unchanged" aria-label="Link to this section: What Ask does not change">#</a></h2>
+<p>Chiron's code, settings and databases. Ask reads Chiron's metadata and warehouse, as the person who is logged in. Installing it runs no migration and writes to no Chiron file. Remove the container, the route and the tab, and Chiron is as it was.</p>
+<p>Ask carries three small fixes for Chiron and applies them inside its own process only, when your Chiron lacks them. Your Chiron's files are not touched.</p>
+<div class="callout warn">
+  <p class="callout-title">One of those fixes matters to Chiron itself</p>
+  <p>On pandas 3, Chiron's own Analysis page hides small counts only in the first column of a two-way table for aggregate-only accounts. Ask's answers are not affected, but Chiron's page is, with or without Ask. A site with aggregate-only accounts should apply <code class="nb">askpatch/chiron-fixes.patch</code> to its Chiron. <code>askpatch/Chiron-upstream-changes.pdf</code> is the write-up.</p>
+</div>
+
+<h2 id="kept">What will be kept on your server<a class="anchor" href="#kept" aria-label="Link to this section: What will be kept on your server">#</a></h2>
+<p>Worth showing your privacy office along with the model.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>What</th><th>Holds</th><th>Kept</th></tr></thead>
+<tbody>
+<tr><td class="k">Conversations</td><td>Each answer's trace and the model's transcript, and the files code made where the code tool is on. They can hold patient rows, at the level the person was allowed.</td><td>Until the owner deletes the conversation, or as the limits you set say. In Ask's own storage, not in Chiron.</td></tr>
+<tr><td class="k">Usage ledger</td><td>One row per answer: who, which dataset, which model, tokens, cost. No question text.</td><td>For good, unless you set a number of days.</td></tr>
+<tr><td class="k">Ask's log</td><td>One line per call. No question text, no values.</td><td>As your server keeps logs.</td></tr>
+<tr><td class="k">Your web server's access log</td><td>The address of every request: which page, which conversation's id. No question text: a question travels in the body of its request.</td><td>As your web server rotates logs.</td></tr>
+<tr><td class="k">At the model service</td><td>Each prompt: the question, the dataset description, the tool results.</td><td>As that service's settings say.</td></tr>
+</tbody></table></div>
+<p><a href="permissions.html#kept">Permissions</a> has the full list.</p>
+
+<h2 id="tried">What has been tried, and what has not<a class="anchor" href="#tried" aria-label="Link to this section: What has been tried, and what has not">#</a></h2>
+<div class="cols">
+  <div class="box yes">
+    <p class="box-title"><span class="pill yes">Tried</span></p>
+    <ul>
+      <li>The add-on on Chiron 6.5.4 with UI 4.3.0, behind nginx, Apache and Caddy: every step, the check, turning Ask off, removing it, adding it back, updating.</li>
+      <li>The add-on on a site's own Chiron 7.2.0 with UI 4.8.1, set up by following the add-on's own guide alone: its own settings module, 13 extra packages, settings read from the environment, and sign-on by a gateway header.</li>
+      <li>A Chiron on a Mac with no web server, and Ask joined to the Docker network of a Chiron in Docker.</li>
+      <li>Claude on Amazon Bedrock. A model on the same computer (Ollama), directly and through the translator.</li>
+      <li>The full stack on a Linux server, behind an institution's sign-on, with Claude on Bedrock.</li>
+      <li>The <a href="permissions.html#checked">permission checks</a>, on a test copy and on that live server.</li>
+      <li>Every <a href="security.html">security check</a> and the code tool, on that live server, on 18 December 2026.</li>
+    </ul>
+  </div>
+  <div class="box nope">
+    <p class="box-title"><span class="pill no">Not tried yet</span></p>
+    <ul>
+      <li>The add-on on a Linux server. Every add-on test so far ran on a Mac with Docker Desktop.</li>
+      <li>Windows.</li>
+      <li>Real OpenAI, Gemini and Anthropic API keys.</li>
+      <li>In the add-on: charts, Excel, PDF reports and group chats. They are the same code as in the full stack, where they were tried.</li>
+      <li>The code tool in the add-on, or anywhere but a Linux server.</li>
+      <li>Chiron versions other than 6.5 and 7.2.</li>
+      <li>A real dataset's own PHI flags and permission groups. The rules were checked on made-up data.</li>
+    </ul>
+  </div>
+</div>
+<p>The check at the end of the setup tells you quickly whether something does not fit. The first site to install from these pages will find things they got wrong: please write them down.</p>
+
+    </article>
+<nav class="pager" aria-label="Previous and next page"><a class="prev" href="security.html"><span><svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 10H4M9 5l-5 5 5 5"/></svg>Previous</span><b>Security</b></a><a class="next" href="models.html"><span>Next<svg viewBox="0 0 20 20" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg></span><b>Choose the model</b></a></nav>
+    <footer class="foot"><p>Ask is an add-on for Chiron. These pages are built from <code>scripts/docs_site</code> in the chiron-mcp repository and describe the code they ship with.</p><p class="foot-links"><a href="changelog.html">Changelog</a><a href="security.html">Security</a><a href="#content">Back to top</a></p></footer>
+  </main>
+  <nav class="toc" aria-label="On this page"><p class="toc-title">On this page</p><ul><li class="l2"><a href="#decisions">Four decisions</a></li><li class="l3"><a href="#d-model">1. Which model answers, and who pays for it</a></li><li class="l3"><a href="#d-data">2. Whether your data may go to that model</a></li><li class="l3"><a href="#d-cap">3. How much Ask may show</a></li><li class="l3"><a href="#d-admin">4. Who looks after it</a></li><li class="l2"><a href="#answers">Your site&#x27;s answers</a></li><li class="l2"><a href="#needs">What the machine needs</a></li><li class="l2"><a href="#unchanged">What Ask does not change</a></li><li class="l2"><a href="#kept">What will be kept on your server</a></li><li class="l2"><a href="#tried">What has been tried, and what has not</a></li></ul></nav>
+</div>
+<div class="scrim" hidden></div>
+<div class="search" role="dialog" aria-modal="true" aria-label="Search the docs" hidden>
+  <div class="search-box">
+    <label class="search-field"><svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="9" cy="9" r="5.6"/><path d="m13.4 13.4 3.4 3.4"/></svg><input type="search" placeholder="Search the docs" autocomplete="off" spellcheck="false" aria-label="Search the docs"><kbd>esc</kbd></label>
+    <div class="search-results" role="listbox" aria-label="Results"></div>
+    <p class="search-hint"><span><kbd>&uarr;</kbd><kbd>&darr;</kbd> to move</span><span><kbd>enter</kbd> to open</span><span><kbd class="search-key">&#8984;K</kbd> or <kbd>/</kbd> opens search on any page</span></p>
+  </div>
+</div>
+<div class="zoom" role="dialog" aria-modal="true" aria-label="At full size" hidden><button class="zoom-close" type="button" aria-label="Close">Close</button><div class="zoom-body"></div></div>
+<script src="assets/docs.js"></script>
+</body>
+</html>

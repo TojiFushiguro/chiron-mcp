@@ -187,7 +187,7 @@ try:
         status, ran = asked(headers, "GET")
         check(f"[site] nor by {label} with the question in the address", status in (403, 405) and not ran, (status, ran))
 
-    GET_OPEN = {"/", "/index.html", "/pdf-sw.js", "/health", "/usage", "/how"}
+    GET_OPEN = {"/", "/index.html", "/pdf-sw.js", "/health", "/usage", "/how", "/docs", "/docs/"}
     GET_GUARDED = {"/datasets", "/whoami", "/usage/groups.json", "/usage.json", "/usage.csv", "/usage/access.json",
                    "/ask", "/trace", "/code-file", "/code-figure", "/threads", "/typing", "/questions",
                    "/questions/admin.json", "/questions/expected"}
@@ -314,6 +314,69 @@ try:
           pol_text == plain + " https://ui.example.org" and plain.endswith("frame-ancestors 'self'") and pol_text.count(";") == 13, pol_text[-120:])
 except Exception as exc:  # noqa: BLE001
     stopped("policy", exc)
+
+# ================================================================ [docs]
+try:
+    print("\n# [docs] Ask's docs, served beside the page (the 'Learn more about Ask' link)")
+    import shutil as _sh
+
+    DOCS = ROOT / "docs" / "site"
+    pages = sorted(p.name for p in DOCS.glob("*.html"))
+    check("[docs] the docs are in this checkout", len(pages) >= 10 and (DOCS / "assets" / "docs.js").is_file(), len(pages))
+    index = (ROOT / "chiron_mcp" / "webui" / "index.html").read_text()
+    check("[docs] the Ask page's 'Learn more about Ask' opens them, in a new tab",
+          re.search(r'<a href="docs/" target="_blank" rel="noopener">Learn more about Ask</a>', index) is not None)
+    status, got, _ = call("GET", "/docs")
+    check("[docs] the folder's address without its slash leads to it", status == 308 and got.get("location") == "docs/",
+          (status, got.get("location")))
+    for name in [""] + pages:
+        path = "/docs/" + name
+        status, got, page = call("GET", path)
+        pol = {d.split()[0]: d.split()[1:] for d in (got.get("content-security-policy") or "").split(";") if d.strip()}
+        own = [fingerprint(m.group(1)) for m in re.finditer(r"<script(?![^>]*\bsrc=)(?![^>]*\btype=\"application/)[^>]*>(.*?)</script>", page, re.S)]
+        src = pol.get("script-src", ["*"])
+        ok = (status == 200 and got.get("content-type", "").startswith("text/html")
+              and pol.get("default-src") == ["'self'"] and sorted(src) == sorted(["'self'"] + own)
+              and set(pol.get("img-src", ["*"])) <= {"'self'", "data:", "blob:"} and pol.get("connect-src") == ["'self'"]
+              and pol.get("frame-src") == ["'none'"] and pol.get("object-src") == ["'none'"] and pol.get("base-uri") == ["'none'"]
+              and got.get("x-content-type-options") == "nosniff" and got.get("referrer-policy") == "same-origin")
+        if name in ("", "index.html", "security.html", "setup.html") or not ok:
+            check(f"[docs] {path or '/docs/'}: served with Ask's page policy, script only its own files and its own "
+                  f"{len(own)} block(s), nothing from anywhere else", ok, (status, src))
+        if not ok:
+            break
+    else:
+        check(f"[docs] and so is every one of its {len(pages)} pages", True)
+    outside = sorted({u for name in pages for u in re.findall(r'<(?:script|link|img)\b[^>]*\b(?:src|href)="((?:https?:)?//[^"]+)"', (DOCS / name).read_text())})
+    check("[docs] no page loads a script, a style or a picture from another address", not outside, outside[:3])
+    for path, kind in (("/docs/assets/docs.js", "text/javascript"), ("/docs/assets/docs.css", "text/css"),
+                       ("/docs/img/answer.webp", "image/webp")):
+        status, got, _ = call("GET", path)
+        check(f"[docs] {path}: as exactly what it is", status == 200 and got.get("content-type", "").startswith(kind)
+              and got.get("x-content-type-options") == "nosniff", (status, got.get("content-type")))
+    refused = ["/docs/../chiron_mcp/webapp.py", "/docs/%2e%2e/chiron_mcp/webapp.py", "/docs/assets/../../../README.md",
+               "/docs/..%2f..%2fREADME.md", "/docs//etc/passwd", "/docs/assets/", "/docs/img", "/docs/.hidden.html",
+               "/docs/x.svg", "/docs/nosuch.html", "/docs/llms.md", "/docs/assets/docs.js/", "/docs/assets/docs.js%00.html",
+               "/docs/sub/dir/page.html", "/docs/index.html.bak", "/docs/" + "a" * 90 + ".html"]
+    bad = [(p, st) for p in refused for st in [call("GET", p)[0]] if st != 404]
+    check(f"[docs] nothing outside the folder, nor anything else in it ({len(refused)} tries)", not bad, bad)
+    # a link in the folder that leads out of it is not followed
+    real_docs = W.DOCS
+    tmp = Path(tempfile.mkdtemp(prefix="docs-walls-"))
+    try:
+        (tmp / "site").mkdir()
+        (tmp / "secret.txt").write_text("not for anyone")
+        (tmp / "site" / "leak.txt").symlink_to(tmp / "secret.txt")
+        (tmp / "site" / "fine.txt").write_text("fine")
+        W.DOCS = tmp / "site"
+        a, b = call("GET", "/docs/leak.txt"), call("GET", "/docs/fine.txt")
+        check("[docs] a link inside the folder to a file outside it is refused", a[0] == 404 and "not for anyone" not in a[2]
+              and b[0] == 200 and b[2] == "fine", (a[0], b[0]))
+    finally:
+        W.DOCS = real_docs
+        _sh.rmtree(tmp, ignore_errors=True)
+except Exception as exc:  # noqa: BLE001
+    stopped("docs", exc)
 
 # ================================================================ [pin]
 try:

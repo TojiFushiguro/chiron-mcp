@@ -2024,8 +2024,17 @@ function renderShare(msg, bad) {
   if (mine && GROUP_CHATS && ME && DATASET && (LEVEL_RANK[DATASET_LEVEL] ?? -1) >= 0) {
     const foot = el('div', 'sh-foot');
     foot.appendChild(el('span', null, 'Several people asking together? A group chat fits better.'));
-    const b = el('button', 'mini-btn plain', 'New group chat'); b.type = 'button';
-    b.onclick = e => { e.stopPropagation(); closeShare(); openGroupDialog(); };
+    // the same conversation, made a group chat: it keeps its answers (the server checks what
+    // they allow, and who it is shared with, for the window)
+    const b = el('button', 'mini-btn plain', 'Turn into a group chat'); b.type = 'button';
+    b.onclick = async e => {
+      e.stopPropagation();
+      b.disabled = true;
+      const d = await groupPost('convert', { thread: chat.thread, dry: true });
+      if (!SHARE_OPEN || activeChat() !== chat) return;
+      if (!d || d.error || !d.thread) { renderShare((d && d.error) || 'It could not be checked. Try again.', true); return; }
+      closeShare(); openGroupDialog(d);
+    };
     foot.appendChild(b);
     pop.appendChild(foot);
   }
@@ -2111,6 +2120,18 @@ async function syncThreads() {
   const was = activeChat();
   const before = was && was.group ? JSON.stringify([was.write, was.group.can_read, was.group.role, was.group.orphaned, was.title]) : null;
   const groupsChanged = applyGroups(d.groups || []);
+  // A conversation made a group chat (by its owner, in this browser or another): the copy
+  // kept here as one of mine goes, and whoever had it open, as theirs or as one shared with
+  // them, sees the group chat instead.
+  const grouped = new Set(GROUPS.map(c => c.thread));
+  const mineOpen = chats.find(c => c.id === activeId);
+  const openThread = mineOpen ? mineOpen.thread
+    : String(activeId || '').startsWith('shared:') ? String(activeId).slice('shared:'.length) : null;
+  // (marked as gone here, so no stored copy brings it back: mergeStored)
+  chats.forEach(c => { if (c.thread && grouped.has(c.thread)) DELETED.add(c.id); });
+  const kept = chats.filter(c => !(c.thread && grouped.has(c.thread)));
+  if (kept.length !== chats.length) { chats = kept; changed = true; }
+  if (openThread && grouped.has(openThread)) { activeId = 'group:' + openThread; changed = true; }
   let gone = false;
   if (activeId && String(activeId).startsWith('group:') && !GROUPS.some(c => c.id === activeId)) {
     activeId = null; pickStarters(); gone = true;
@@ -2261,6 +2282,8 @@ function dropRemoved(threads) {
   if (!gone.size) return false;
   const before = chats.length;
   const titles = chats.filter(c => c.thread && gone.has(c.thread)).map(c => c.title);
+  // marked as gone here, or the next save takes it back from this browser's stored copy (mergeStored)
+  chats.forEach(c => { if (c.thread && gone.has(c.thread)) DELETED.add(c.id); });
   chats = chats.filter(c => !(c.thread && gone.has(c.thread)));
   if (chats.length === before) return false;
   REMOVED_NOTE = REMOVED_NOTE.concat(titles.filter(t => t && !REMOVED_NOTE.includes(t)));
@@ -2671,14 +2694,34 @@ const GD = { open: false, name: '', level: 'deid', names: false, people: [], msg
 function gdMaxRank() {
   return Math.min(LEVEL_RANK[DATASET_LEVEL] ?? -1, LEVEL_RANK[CEILING] ?? 1);
 }
-function openGroupDialog() {
+// `conv`: the server's check of a conversation of mine to make a group chat (/group/convert,
+// dry): the least level and names setting its answers allow, and who it is shared with.
+function openGroupDialog(conv) {
   const max = gdMaxRank();
   if (max < 0) return;
-  Object.assign(GD, { open: true, name: '', level: max >= 1 ? 'deid' : 'agg', names: false, people: [], msg: '', bad: false,
-                     working: false, checking: false, typed: '' });
+  conv = conv && conv.thread ? conv : null;
+  const low = conv ? gdFloorRank(conv) : -1;
+  const level = ['agg', 'deid', 'phi'][Math.min(max, Math.max(low, max >= 1 ? 1 : 0))];
+  Object.assign(GD, { open: true, convert: conv, name: conv ? (conv.title || '').slice(0, 120) : '', level,
+                     names: !!(conv && conv.floor && conv.floor.names) && level !== 'agg', people: [], dropped: [],
+                     msg: '', bad: false, working: false, checking: false, typed: '' });
+  // who it is shared with joins as they could take part in it: continuing it, as a member;
+  // reading it, as a viewer (checked for the group's level before anything is shown as settled)
+  if (conv) GD.people = (conv.people || []).map(p => {
+    const role = p.write ? 'member' : 'viewer';
+    return { username: p.username, name: p.name, role, chosen: role, can_read: true, can_ask: true, pending: true };
+  });
   GD.lastFocus = document.activeElement;
   renderGroupDialog();
+  if (GD.people.length) gdRecheck();
   setTimeout(() => { const n = $('gd-name'); if (n) n.focus(); }, 0);
+}
+// The least a group made from a conversation can be, as a rank: its answers' highest level,
+// and de-identified at least when they were given with names allowed (an aggregate group
+// shows no names).
+function gdFloorRank(conv) {
+  const f = (conv || GD.convert || {}).floor || {};
+  return Math.max(f.level ? (LEVEL_RANK[f.level] ?? -1) : -1, f.names ? 1 : -1);
 }
 function closeGroupDialog() {
   GD.open = false;
@@ -2701,13 +2744,17 @@ function renderGroupDialog() {
   const d = el('div', 'gdlg');
   d.setAttribute('role', 'dialog'); d.setAttribute('aria-modal', 'true'); d.setAttribute('aria-labelledby', 'gd-title');
   const head = el('div', 'g-head');
-  const h = el('h2', null, 'New group chat'); h.id = 'gd-title';
+  const conv = GD.convert;
+  const h = el('h2', null, conv ? 'Turn into a group chat' : 'New group chat'); h.id = 'gd-title';
   const x = el('button', 'x-btn'); x.type = 'button'; x.id = 'gd-close'; x.innerHTML = GX_ICON; x.setAttribute('aria-label', 'Close');
   x.onclick = closeGroupDialog;
   head.append(h, x);
   d.appendChild(head);
-  d.appendChild(el('p', 'sub', 'A chat for several people on one dataset. Everyone in it sees every question and answer, '
-    + 'and one person asks at a time.'));
+  d.appendChild(el('p', 'sub', conv
+    ? 'Everyone in it sees every question and answer, and one person asks at a time. It keeps the answers so far: '
+      + 'everyone in it can read them, and how each was worked out.'
+    : 'A chat for several people on one dataset. Everyone in it sees every question and answer, '
+      + 'and one person asks at a time.'));
 
   const two = el('div', 'two');
   const f1 = el('div', 'fld');
@@ -2726,9 +2773,9 @@ function renderGroupDialog() {
   const l3 = el('span', 'lab', 'What every answer shows'); l3.id = 'gd-level-label';
   f3.appendChild(l3);
   const lv = el('div', 'lvls'); lv.setAttribute('role', 'radiogroup'); lv.setAttribute('aria-labelledby', 'gd-level-label');
-  const max = gdMaxRank(), ceiling = LEVEL_RANK[CEILING] ?? 1;
+  const max = gdMaxRank(), ceiling = LEVEL_RANK[CEILING] ?? 1, low = conv ? gdFloorRank() : -1;
   ['agg', 'deid', 'phi'].forEach(key => {
-    const off = LEVEL_RANK[key] > max;
+    const off = LEVEL_RANK[key] > max || LEVEL_RANK[key] < low;
     const lab = el('label', 'lvl' + (GD.level === key ? ' on' : '') + (off ? ' off' : ''));
     const r = el('input'); r.type = 'radio'; r.name = 'gd-level'; r.value = key; r.id = 'gd-level-' + key;
     r.checked = GD.level === key; r.disabled = off;
@@ -2736,7 +2783,8 @@ function renderGroupDialog() {
     const t = el('span', 't');
     t.append(el('b', null, LEVEL_WORD[key]), el('span', null, LEVEL_SHOWS[key]));
     lab.append(r, t);
-    if (off) lab.appendChild(el('span', 'tag', LEVEL_RANK[key] > ceiling ? 'Above this site\'s limit' : 'Above your own access'));
+    if (off) lab.appendChild(el('span', 'tag', LEVEL_RANK[key] < low ? 'Below the answers so far'
+      : LEVEL_RANK[key] > ceiling ? 'Above this site\'s limit' : 'Above your own access'));
     lv.appendChild(lab);
   });
   f3.appendChild(lv);
@@ -2750,12 +2798,16 @@ function renderGroupDialog() {
   const f4 = el('div', 'fld');
   f4.appendChild(el('span', 'lab', 'Names'));
   const agg = GD.level === 'agg', can = !!MY_NAMES && !agg;
-  const sw = el('label', 'switch' + (can ? '' : ' off'));
-  const cb = el('input'); cb.type = 'checkbox'; cb.id = 'gd-names'; cb.checked = GD.names && can; cb.disabled = !can;
+  // the answers so far were given with names allowed: the group shows them, or a member could ask for them
+  const held = !!(conv && conv.floor && conv.floor.names);
+  const sw = el('label', 'switch' + (can && !held ? '' : ' off'));
+  const cb = el('input'); cb.type = 'checkbox'; cb.id = 'gd-names'; cb.checked = (GD.names || held) && can; cb.disabled = !can || held;
   cb.onchange = () => { GD.names = cb.checked; gdRecheck(); };
   sw.append(cb, el('span', 'trk'), document.createTextNode('Show names and other identifying columns'));
   f4.appendChild(sw);
-  f4.appendChild(el('div', 'help', agg ? 'Aggregate answers have no patient rows, so no names.'
+  f4.appendChild(el('div', 'help', held && can ? 'On: the answers so far were given with names allowed. Only people '
+      + 'allowed to see names on ' + DATASET_NAME + ' can join.'
+    : agg ? 'Aggregate answers have no patient rows, so no names.'
     : !MY_NAMES ? 'You can\'t see names on ' + DATASET_NAME + ', so the group can\'t show them.'
     : 'Off: nobody in the group sees names. On: only people allowed to see names on ' + DATASET_NAME + ' can join.'));
   d.appendChild(f4);
@@ -2787,10 +2839,10 @@ function renderGroupDialog() {
       if (!p.can_read || !p.can_ask) col.appendChild(el('small', null, dialogWhy(p)));
       li.appendChild(col);
       // what they will be able to do as soon as they are added
-      const st = !p.can_read ? ['bad', 'Can\'t join'] : !p.can_ask ? ['warn', 'Joins as a viewer']
+      const st = p.pending ? ['', 'Checking…'] : !p.can_read ? ['bad', 'Can\'t join'] : !p.can_ask ? ['warn', 'Joins as a viewer']
         : p.role === 'viewer' ? ['', 'Can read'] : ['ok', 'Can ask'];
       li.appendChild(el('span', 'chip ' + st[0], st[1]));
-      if (p.can_read && p.can_ask) {
+      if (p.can_read && p.can_ask && !p.pending) {
         const sel = el('select'); sel.id = 'gd-role-' + i; sel.setAttribute('aria-label', 'Role of ' + nm);
         ['admin', 'member', 'viewer'].forEach(r => { const o = el('option', null, ROLE_WORD[r]); o.value = r; sel.appendChild(o); });
         sel.value = p.role;
@@ -2798,11 +2850,20 @@ function renderGroupDialog() {
         li.appendChild(sel);
       } else li.appendChild(el('span', 'sp'));
       const rm = el('button', 'x-btn'); rm.type = 'button'; rm.innerHTML = GX_ICON; rm.setAttribute('aria-label', 'Take ' + nm + ' off');
-      rm.onclick = () => { GD.people = GD.people.filter(q => q !== p); GD.msg = ''; renderGroupDialog(); const w = $('gd-who'); if (w) w.focus(); };
+      rm.onclick = () => {
+        GD.people = GD.people.filter(q => q !== p);
+        if (conv && (conv.people || []).some(q => q.username === p.username)) GD.dropped.push(p);
+        GD.msg = ''; renderGroupDialog(); const w = $('gd-who'); if (w) w.focus();
+      };
       li.appendChild(rm);
       ul.appendChild(li);
     });
     f5.appendChild(ul);
+  }
+  if (conv && GD.dropped.length) {
+    const names = nameList(GD.dropped.map(p => firstName(p.name || p.username)));
+    f5.appendChild(el('div', 'help', 'Taken off: ' + names + '. ' + (GD.dropped.length === 1 ? 'They' : 'They')
+      + ' will no longer see this conversation.'));
   }
   d.appendChild(f5);
 
@@ -2814,9 +2875,11 @@ function renderGroupDialog() {
   }
   if (GD.msg) d.appendChild(el('div', 'msg' + (GD.bad ? ' bad' : ''), GD.msg));
   const acts = el('div', 'acts');
-  acts.appendChild(el('span', 'own', 'You\'ll own it. You and any admin can add people later.'));
+  acts.appendChild(el('span', 'own', conv ? 'You\'ll own it. This can\'t be undone.'
+    : 'You\'ll own it. You and any admin can add people later.'));
   const cancel = el('button', 'mini-btn plain', 'Cancel'); cancel.type = 'button'; cancel.id = 'gd-cancel'; cancel.onclick = closeGroupDialog;
-  const create = el('button', 'pri', GD.working ? 'Making it…' : 'Create group chat'); create.type = 'button'; create.id = 'gd-create';
+  const create = el('button', 'pri', GD.working ? (conv ? 'Changing it…' : 'Making it…')
+    : conv ? 'Turn into a group chat' : 'Create group chat'); create.type = 'button'; create.id = 'gd-create';
   create.disabled = !gdReady();
   create.onclick = gdCreate;
   acts.append(cancel, create);
@@ -2849,7 +2912,7 @@ function gdFix(cant) {
   return alt ? 'Take ' + names + ' off' + alt + ', to make the group.' : 'Take ' + names + ' off to make the group.';
 }
 function gdReady() {
-  return !GD.working && !GD.checking && !!GD.name.trim() && !GD.people.some(p => !p.can_read);
+  return !GD.working && !GD.checking && !!GD.name.trim() && !GD.people.some(p => !p.can_read || p.pending);
 }
 async function gdCheck(who) {
   return groupPost('check', { dataset: DATASET, level: GD.level, names: GD.names && GD.level !== 'agg', who });
@@ -2879,7 +2942,9 @@ async function gdRecheck() {
   for (const p of GD.people.slice()) {
     const r = await gdCheck(p.username);
     if (seq !== GD.seq || !GD.open) return;
-    if (r && !r.error) Object.assign(p, r, { role: r.can_ask ? (p.chosen || 'member') : 'viewer' });
+    if (r && !r.error) Object.assign(p, r, { role: r.can_ask ? (p.chosen || 'member') : 'viewer', pending: false });
+    else if (p.pending) Object.assign(p, { pending: false, can_read: false, can_ask: false, why_code: null,
+                                           why: ((r && r.error) || 'They could not be checked').replace(/\.$/, '') });
   }
   GD.checking = false; GD.msg = ''; GD.bad = false;
   renderGroupDialog();
@@ -2887,13 +2952,23 @@ async function gdRecheck() {
 async function gdCreate() {
   if (!gdReady()) return;
   GD.working = true; GD.msg = ''; renderGroupDialog();
-  const r = await groupPost('new', {
+  const conv = GD.convert;
+  const body = {
     dataset: DATASET, name: GD.name.trim(), level: GD.level, names: GD.names && GD.level !== 'agg',
     people: GD.people.map(p => ({ who: p.username, role: p.role })),
-  });
+  };
+  // made from a conversation: with the share list this window was made from, so nobody
+  // added to it meanwhile loses it unseen (the server refuses then)
+  if (conv) Object.assign(body, { thread: conv.thread, seen: (conv.people || []).map(p => p.username) });
+  const r = await groupPost(conv ? 'convert' : 'new', body);
   GD.working = false;
-  if (!r || r.error || !r.thread) { GD.msg = (r && r.error) || 'The group chat could not be made.'; GD.bad = true; renderGroupDialog(); return; }
+  if (!r || r.error || !r.thread) {
+    GD.msg = (r && r.error) || (conv ? 'It could not be made a group chat.' : 'The group chat could not be made.');
+    GD.bad = true; renderGroupDialog(); return;
+  }
   closeGroupDialog();
+  // the conversation is the group chat now: this browser's own copy of it goes
+  if (conv) { chats.forEach(c => { if (c.thread === r.thread) DELETED.add(c.id); }); chats = chats.filter(c => c.thread !== r.thread); save(); }
   applyGroups(GROUPS.map(c => c.group).concat([r.group]));
   const c = GROUPS.find(x => x.thread === r.thread);
   if (c) { c.loaded = false; selectChat(c.id); }
@@ -3147,11 +3222,11 @@ function hero() {
     line.appendChild(b);
     h.appendChild(line);
   }
-  // One quiet line: the full account of how Ask works is a click away (served at ./how).
+  // One quiet line: Ask's docs are a click away (served at ./docs/, built by scripts/docs_site).
   const how = el('p', 'how');
   how.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>' +
     '<span>Curious how it works?</span> ' +
-    '<a href="how" target="_blank" rel="noopener">Learn more about Ask</a>';
+    '<a href="docs/" target="_blank" rel="noopener">Learn more about Ask</a>';
   h.appendChild(how);
   return h;
 }

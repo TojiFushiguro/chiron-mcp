@@ -1,0 +1,75 @@
+---
+title: How it works
+layout: wide
+lead: Everything that happens from the moment someone sends a question: who checks what, what the AI model sees and can do, and where each piece of information ends up.
+---
+<h2 id="claim">Permissions are checked by code. The AI checks nothing.</h2>
+<p>Who is asking, and what that person may see, are decided by ordinary program code before and around the AI. The AI is one worker inside that, with no say in either.</p>
+{{figure:five}}
+<div class="cols">
+  <div class="box code-side">
+    <p class="box-title"><span class="badge code">CODE</span>decides every permission</p>
+    <ul>
+      <li>Who is asking: the Chiron login, read by the server before the AI is started.</li>
+      <li>Whose conversation it is, and whether it may be continued.</li>
+      <li>The person's level, identifying-columns switch and permission groups on the dataset.</li>
+      <li>Which tools exist, and who they run as: one tools process per question, started already tied to that person.</li>
+      <li>What each tool may return: Chiron's own query code, the same code Chiron's pages use.</li>
+      <li>What an answer may show, and who may read it later.</li>
+    </ul>
+  </div>
+  <div class="box ai-side">
+    <p class="box-title"><span class="badge ai">AI</span>does two things only</p>
+    <ul>
+      <li>Picks which tool to call, and with what question.</li>
+      <li>Writes the answer in words.</li>
+    </ul>
+    <p><b>It cannot</b> name a user, set a level, read the database itself, or decide who sees an answer. No tool has a field for any of these. If it asks for something the person may not have, the code refuses and the AI can only pass the refusal on.</p>
+  </div>
+</div>
+
+<h2 id="one">One question, step by step</h2>
+<p>Follow the numbers. A padlock marks a gate: code checks something there, and the request stops if the check fails. The AI acts at two steps only, 10 and 15, marked AI. Dashed blue lines are look-ups in Chiron's database. "You" is the person asking.</p>
+{{figure:question}}
+<details class="fold" open>
+  <summary>What each step means <small>18 steps</small></summary>
+  <div class="fold-body">
+{{steps_table}}
+  </div>
+</details>
+
+<h2 id="model">The AI model</h2>
+<p>It checks no permission. This is what it is given, what it can do with it, and what it cannot.</p>
+{{figure:model}}
+<div class="cols three">
+  <div class="box"><p class="box-title">The tools it can call</p>{{model_tools}}</div>
+  <div class="box"><p class="box-title">What its instructions say</p>{{model_rules}}</div>
+  <div class="box"><p class="box-title">Its limits</p>{{model_limits}}</div>
+</div>
+<div class="callout">
+  <p class="callout-title">Where the code tool is on</p>
+  <p>The model has one more tool, <code>chiron_run_code</code>. It writes Python or R, and a sealed box runs it on a table built by the same rules, without any field that identifies a patient. The box has no network and is deleted after the run. <a href="code-tool.html">The code tool</a> has the whole of it.</p>
+</div>
+<p>Two more rules sit around the model. A question reaches the program that runs it only as text, and that program reads no file and runs no command. And the tools that change something in Chiron are handed over only in a turn whose own message asks for that change. <a href="security.html">Security</a> has the rest.</p>
+
+<h2 id="where">Where everything runs and is kept</h2>
+<p>One server holds all of it. One hop leaves the server: the call to the model.</p>
+{{figure:where}}
+<p><a href="permissions.html#kept">Permissions</a> lists every store: what it holds, for how long, and who can read it.</p>
+
+<h2 id="tokens">What uses tokens</h2>
+<p>Tokens are what the AI model charges for. They are used only when the AI is called, and only two things call it: a question, and an admin's check of a team question.</p>
+{{tokens}}
+<p>Where to see it: the trace under an answer shows its tokens and cost, each person's running total is at the foot of the Ask sidebar, and admins see everyone's on the Admin page.</p>
+
+<h2 id="follows">If a person logs out and comes back in another browser</h2>
+{{follows}}
+<div class="callout warn">
+  <p class="callout-title">On a shared computer</p>
+  <p>The browser a person left keeps its own copy of their conversations after they log out. On a shared computer, clear the site data for the site.</p>
+</div>
+
+<div class="callout tip">
+  <p class="callout-title">The same explanation, inside Ask</p>
+  <p>The new chat area of Ask ends with the line "Curious how it works? Learn more about Ask". It opens these docs, which Ask serves itself at <code>/ask/docs/</code>. Ask also has a page with these diagrams at <code>/ask/how</code>, which shows the reader who the server takes them for and their access on each dataset.</p>
+</div>

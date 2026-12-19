@@ -80,8 +80,12 @@ t1 = L.add_team("admin", DS, "How many patients have type 2 diabetes?", "T2D cou
 p = L.public(t1)
 check("a team question made from an answer starts out checked", t1["check_status"] == "matched" and
       p.get("checked") and p["pinned"] is True, p)
+# The id is random and the check's time is a time: either can hold the digits 686 by chance
+# (one run in a few hundred). Each is compared with what it must be, and the rest is searched.
+rest = {k: v for k, v in p.items() if k not in ("id", "checked")}
 check("the page never gets the expected answer or what a check found",
-      set(p) <= PUBLIC_KEYS and "686" not in str(p), p)
+      set(p) <= PUBLIC_KEYS and p["id"] == t1["id"] and p.get("checked") == t1.get("check_at")
+      and "686" not in str(rest), p)
 t2 = L.add_team("admin", DS, "Chart new hypertension diagnoses per month since 2020", expected="")
 check("no single number: answered, never a checked mark, and the page knows why",
       t2["check_status"] == "answered" and L.public(t2).get("no_number") and not L.public(t2).get("checked"),

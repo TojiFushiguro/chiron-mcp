@@ -42,6 +42,12 @@ from chiron_mcp.config import CONFIG
 
 HERE = Path(__file__).resolve().parent
 WEBUI = HERE / "webui"
+# Ask's docs, built by scripts/docs_site into docs/site: the "Learn more about Ask" link
+DOCS = HERE.parent / "docs" / "site"
+# what a docs file may be, by its ending; anything else there is not served. A page goes out
+# through _page, the one place this server sends HTML.
+DOCS_TYPES = {".html": None, ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+              ".webp": "image/webp", ".png": "image/png", ".txt": "text/plain; charset=utf-8"}
 PORT = int(os.environ.get("CHIRON_MCP_WEB_PORT", "8900"))
 # The address the server listens on. Every address by default, which a container needs;
 # 127.0.0.1 keeps a server run on someone's own computer to that computer.
@@ -1525,9 +1531,10 @@ def gated_turns(entry: dict, tid: str, viewer: str) -> tuple[list[dict], int]:
                 item.pop("button_lost", None)
                 item["by"] = by
                 item["by_name"] = t.get("by_name") or display_name(by)
-                if not group:
-                    # a trace stays with its asker; in a group chat every trace is at the
-                    # group's level, and members read each other's (checked again at /trace)
+                if not group or t.get("copied"):
+                    # a trace stays with its asker (a copied turn's, with the conversation it
+                    # was copied from); in a group chat every trace is at the group's level,
+                    # and members read each other's (checked again at /trace)
                     item.pop("trace", None)
             else:
                 item.pop("by", None)
@@ -1580,6 +1587,62 @@ def _code_answer(trace_id: str, who: str) -> dict | None:
         return None
     turns, _ = gated_turns(entry, tid, who)
     return data if any(t.get("id") == trace_id and not t.get("withheld") for t in turns) else None
+
+
+def answers_so_far(entry: dict, tid: str) -> list[tuple]:
+    """What every answer in a conversation was given at, for making it a group chat: (level,
+    names, scope) for each. Every answer in its folder counts, a colleague's whose part in it
+    ended since included, and the turns copied into it: the model's memory holds them all.
+    One given before levels or scopes were kept is read as its asker's access now, as
+    gated_turns reads it."""
+    dataset, owner = entry.get("dataset"), entry.get("user")
+    now: dict = {}
+    scopes: dict = {}
+    turns = [t for t in (entry.get("seed") or []) if isinstance(t, dict)]
+    turns += tracing.turns(_trace_root(), tid, None)
+    out = []
+    for t in turns:
+        by = t.get("by") or owner
+        if by not in now:
+            now[by] = access_of(dataset, by)
+            scopes[by] = scope_of(dataset, by)
+        level = t.get("access_level") or now[by][0]
+        details = t.get("details") if t.get("details") is not None else now[by][1]
+        scope = t["scope"] if isinstance(t.get("scope"), dict) else scopes[by]
+        out.append((level, bool(details), scope))
+    return out
+
+
+def convert_floor(answers: list[tuple]) -> dict:
+    """The least a group chat made from these answers can be: {"level": the highest level
+    among them (None when there are none), "names": whether one was given with names allowed}."""
+    from chiron_mcp.config import ACCESS_ORDER
+
+    ranks = [ACCESS_ORDER.index(lv) for lv, _d, _s in answers if lv in ACCESS_ORDER]
+    return {"level": ACCESS_ORDER[max(ranks)] if ranks else None, "names": any(d for _l, d, _s in answers)}
+
+
+def convert_refusal(answers: list[tuple], level: str, names: bool, scope) -> str | None:
+    """Why a group at (level, names, scope) cannot be made from a conversation with these
+    answers, in words for its owner; None when it can. Each answer must be one the group could
+    read (may_view, the group as the reader), or a member could ask the model about it."""
+    from chiron_mcp.config import ACCESS_ORDER
+
+    floor = convert_floor(answers)
+    for lv, details, given in answers:
+        if may_view(lv, details, level, names, "at_least", given, scope):
+            continue
+        if lv not in ACCESS_ORDER:
+            return "an answer in it has no access level Ask can check, so it cannot become a group chat"
+        if ACCESS_ORDER.index(lv) > ACCESS_ORDER.index(level):
+            return (f"the answers so far were given at {groups.words(floor['level'])}, so the group cannot be "
+                    "lower than that")
+        if details and not names:
+            return ("the answers so far were given with names allowed, so the group has to show names"
+                    + (" (and an aggregate group cannot)" if level == "agg" else ""))
+        return ("some answers in it cover patients or variables outside your permission groups now, so it "
+                "cannot become a group chat")
+    return None
 
 
 def seed_note(entry: dict) -> str:
@@ -1773,16 +1836,24 @@ def group_trace(trace_id: str, viewer: str) -> dict | None:
     if not groups.enabled():
         return None
     data = tracing.find_any(_trace_root(), trace_id)
-    if not data or not data.get("group") or data.get("thread") != data.get("group"):
+    if not data or not data.get("thread"):
         return None
     entry = THREADS.entry(data["thread"])
     if not groups.is_group(entry) or viewer not in groups.members(entry):
+        return None
+    g = groups.settings(entry) or {}
+    # An answer from before a conversation was made a group chat (groups.from_conversation)
+    # is the group's too: it was checked to be within the group's level, names and scope then.
+    before = (not data.get("group") and g.get("from_conversation")
+              and float(data.get("started") or 0) < float(g.get("made") or 0))
+    if data.get("thread") != data.get("group") and not before:
         return None
     if not group_standing(entry, viewer)["read"]:
         return None
     level, details = access_of(data.get("dataset"), viewer)
     mine = scope_of(data.get("dataset"), viewer)
-    given = data["scope"] if isinstance(data.get("scope"), dict) else (groups.settings(entry) or {}).get("scope")
+    given = (data["scope"] if isinstance(data.get("scope"), dict)
+             else scope_of(data.get("dataset"), data.get("user")) if before else g.get("scope"))
     if not may_view(data.get("access_level"), data.get("details"), level, details, "at_least", given, mine):
         return None
     return data
@@ -3016,6 +3087,39 @@ class _Threads:
             self._save()
         return tid
 
+    def group_from(self, tid: str, owner: str, expect: dict, build) -> dict:
+        """Make `owner`'s conversation `tid` a group chat in place: `build(entry)` makes a copy
+        of its entry the group's (groups.from_conversation and the people added). Refused,
+        changing nothing, when it is no longer the owner's own conversation, when an answer is
+        being worked out in it, or when it changed since its answers were checked or the
+        owner's window was made (`expect`: "turns", "last", "shared"). The conversation's own
+        lock is held meanwhile, so no question can start in it as a shared conversation and
+        end in a group chat. A copy of the new entry."""
+        import copy
+
+        lock = self.lock(tid)
+        if not lock.acquire(blocking=False):
+            raise groups.GroupError("An answer is being worked out in it. Try again when it is done.")
+        try:
+            with self._guard:
+                t = self._data.get(tid)
+                if not t or t.get("user") != owner or t.get("kind"):
+                    raise groups.GroupError("No such conversation of yours.")
+                if tid in self._running or self._claims.get(tid):
+                    raise groups.GroupError("An answer is being worked out in it. Try again when it is done.")
+                if (int(t.get("turns") or 0) != int(expect.get("turns") or 0)
+                        or (t.get("last") or 0) != (expect.get("last") or 0)):
+                    raise groups.GroupError("A new answer came in while this was being checked. Try again.")
+                if sorted(t.get("shared") or []) != sorted(expect.get("shared") or []):
+                    raise groups.GroupError("Who it is shared with changed while this window was open. Close it "
+                                            "and try again.")
+                work = build(copy.deepcopy(t))
+                self._data[tid] = work
+                self._save()
+                return copy.deepcopy(work)
+        finally:
+            lock.release()
+
     def group_change(self, tid: str, change):
         """Apply `change(entry)` to a group chat under the registry's lock, and save it. The
         entry is a copy until `change` returns without raising, so a refusal changes nothing.
@@ -3924,6 +4028,15 @@ def _ask_stream(
             yield "error", ("Ask is answering as many questions as it can right now. "
                             "Ask again in a minute.")
         return
+    if entry is not None and groups.is_group(THREADS.entry(tid)) != bool(group):
+        # Its owner made it a group chat (THREADS.group_from) after this question was let in
+        # as a question in a shared conversation, or the group chat is gone: asked again,
+        # it goes through the group's own checks.
+        THREADS.claim(tid, None)
+        lock.release()
+        yield "error", ("This group chat no longer exists." if group else
+                        "This conversation just became a group chat. Ask your question again.")
+        return
     if entry and gated_turns(entry, tid, username)[1]:
         # An answer in it was given at a higher access level than this person has now,
         # and the model's context still holds it: not continued, whoever they are.
@@ -4467,7 +4580,7 @@ class Handler(BaseHTTPRequestHandler):
             return False
         return self._origin_ok()
 
-    def _page_headers(self, page: bytes) -> dict:
+    def _page_headers(self, page: bytes, own_files: bool = False) -> dict:
         """What a page of Ask's may load, what may run in it, where it may send anything, and
         who may frame it.
 
@@ -4481,6 +4594,9 @@ class Handler(BaseHTTPRequestHandler):
 
         CHIRON_MCP_PAGE_POLICY=report only reports what the policy would refuse (to try it on
         a deployment first); =off sends only the frame rule there was before it.
+
+        `own_files`: a docs page (_docs), whose script is also its own files beside it ('self').
+        The docs are static files from the image, with nothing anyone typed in them.
         """
         mode = (os.environ.get("CHIRON_MCP_PAGE_POLICY") or "on").strip().lower()
         if mode == "off":
@@ -4489,7 +4605,7 @@ class Handler(BaseHTTPRequestHandler):
         framers = " ".join(sorted(o for o in self._allowed_origins() - here if re.fullmatch(r"https?://[^\s;,'\"]+", o)))
         policy = "; ".join([
             "default-src 'self'",
-            "script-src " + (" ".join(page_scripts(page)) or "'none'"),
+            "script-src " + (" ".join((["'self'"] if own_files else []) + page_scripts(page)) or "'none'"),
             "style-src 'self' 'unsafe-inline'",
             "img-src 'self' data: blob:",
             "font-src 'self' data:",
@@ -4591,6 +4707,15 @@ class Handler(BaseHTTPRequestHandler):
             # (built by scripts/how_page). A plain page; it reads the reader's own access
             # from /whoami like the Ask page does.
             return self._page(WEBUI / "how.html")
+        if url.path == "/docs":
+            # the folder's own address, so that its pages' links lead inside it
+            self.send_response(308)
+            self.send_header("Location", "docs/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return None
+        if url.path.startswith("/docs/"):
+            return self._docs(url.path[len("/docs/"):])
         if url.path == "/usage/groups.json":
             if not self._same_site():
                 return self.send_error(403, "cross-site request refused")
@@ -4694,13 +4819,36 @@ class Handler(BaseHTTPRequestHandler):
             return None
         return body if isinstance(body, dict) else None
 
-    def _page(self, path: Path):
-        """One of Ask's own pages, with the policy made from the very bytes sent."""
+    def _page(self, path: Path, own_files: bool = False):
+        """One of Ask's own pages, or a page of its docs (`own_files`, see _page_headers), with
+        the policy made from the very bytes sent. The only place this server sends HTML."""
         try:
             body = path.read_bytes()
         except OSError:
             return self.send_error(404)
-        return self._file(path, "text/html; charset=utf-8", self._page_headers(body), body)
+        return self._file(path, "text/html; charset=utf-8", self._page_headers(body, own_files), body)
+
+    def _docs(self, rel: str):
+        """A file of Ask's docs (DOCS): a plain name in the folder, or in its assets/ or img/,
+        of a kind in DOCS_TYPES; never anything outside the folder. A page gets the same
+        policy as Ask's own pages, its own script files allowed (_page_headers)."""
+        rel = rel or "index.html"
+        if not re.fullmatch(r"(?:(?:assets|img)/)?[A-Za-z0-9][A-Za-z0-9_-]{0,80}\.[a-z]{2,4}", rel):
+            return self.send_error(404)
+        ext = os.path.splitext(rel)[1]
+        if ext not in DOCS_TYPES:
+            return self.send_error(404)
+        try:
+            real = (DOCS / rel).resolve(strict=True)
+            real.relative_to(DOCS.resolve(strict=True))
+            if not real.is_file():
+                raise ValueError(rel)
+            body = real.read_bytes()
+        except (OSError, ValueError):
+            return self.send_error(404)
+        if ext == ".html":
+            return self._page(real, own_files=True)
+        return self._file(real, DOCS_TYPES[ext], {"X-Content-Type-Options": "nosniff"}, body)
 
     def _file(self, path: Path, ctype: str, headers: dict | None = None, body: bytes | None = None):
         if body is None:
@@ -5169,6 +5317,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(self._group_check(who, body))
             if action == "new":
                 return self._json(self._group_new(who, body))
+            if action == "convert":
+                return self._json(self._group_convert(who, body))
             tid = str(body.get("thread") or "")
             entry = THREADS.entry(tid)
             if not groups.is_group(entry):
@@ -5282,6 +5432,127 @@ class Handler(BaseHTTPRequestHandler):
             usage.group_event(tid, dataset, who, "added", u, entry["members"][u]["role"])
         print(f"group: {tid} made by {who} on {dataset} at {level} with {len(added)} more", file=sys.stderr, flush=True)
         return {"thread": tid, "title": entry["title"], "notes": notes,
+                "group": group_summary(tid, THREADS.entry(tid), who)}
+
+    def _group_convert(self, who: str, body: dict) -> dict:
+        """POST /group/convert: make a conversation of the person's own a group chat, keeping
+        its answers (groups.from_conversation). With "dry": what the window needs: the least
+        level and names setting its answers allow, and who it is shared with. Without:
+        {"thread", "name", "level", "names", "people": [{"who", "role"}], "seen": the share
+        list the window was made from}; the people on it who are not in "people" lose it.
+        Refused whole if anyone listed may not be in the group, as a new group chat is."""
+        from chiron_mcp.config import ACCESS_ORDER
+
+        tid = str(body.get("thread") or "")
+        entry = THREADS.entry(tid) if tid else None
+        if not entry or entry.get("user") != who or entry.get("kind"):
+            # someone else's conversation, a group chat already, or a check: never told apart
+            raise groups.GroupError("Only a conversation of your own can become a group chat.")
+        dataset = entry.get("dataset")
+        if not dataset:
+            raise groups.GroupError("This conversation is on no dataset, so it cannot become a group chat.")
+        mine, my_details = access_of(dataset, who)
+        if mine is None:
+            raise groups.GroupError("You have no access on this dataset now, so it cannot become a group chat.")
+        if THREADS.busy(tid):
+            raise groups.GroupError("An answer is being worked out in it. Try again when it is done.")
+        expect = {"turns": int(entry.get("turns") or 0), "last": entry.get("last") or 0,
+                  "shared": list(entry.get("shared") or [])}
+        answers = answers_so_far(entry, tid)
+        top = min(ACCESS_ORDER.index(mine), ACCESS_ORDER.index(CONFIG.max_access_level))
+        floor = convert_floor(answers)
+        my_scope = scope_of(dataset, who)
+        # The group at its owner's own access now is the most a group made from it can cover:
+        # when even that cannot hold an answer in it, no group can.
+        if convert_refusal(answers, ACCESS_ORDER[top], bool(my_details) and top > 0, my_scope):
+            if floor["level"] not in ACCESS_ORDER or ACCESS_ORDER.index(floor["level"]) > top:
+                raise groups.GroupError(
+                    f"Some answers in it were given at {groups.words(floor['level'])}, above the most you can "
+                    f"pick on this dataset now ({groups.words(ACCESS_ORDER[top])}), so it cannot become a group chat.")
+            if floor["names"] and not (my_details and top > 0):
+                raise groups.GroupError(
+                    "Some answers in it were given with names allowed, and a group you can make here cannot "
+                    "show names, so it cannot become a group chat.")
+            raise groups.GroupError("Some answers in it cover patients or variables outside your permission "
+                                    "groups now, so it cannot become a group chat.")
+        if body.get("dry"):
+            writers = set(entry.get("writers") or [])
+            return {"thread": tid, "title": entry.get("title") or "", "turns": len(answers),
+                    "floor": floor, "max_level": ACCESS_ORDER[top], "my_names": bool(my_details),
+                    "people": [{"username": u, "name": display_name(u), "write": u in writers}
+                               for u in expect["shared"]]}
+
+        level = str(body.get("level") or "")
+        # An aggregate answer has no patient rows, so no names: the names right would only keep people out.
+        names = bool(body.get("names")) and level != "agg"
+        if level not in ACCESS_ORDER:
+            raise groups.GroupError("Pick the level every answer will be given at.")
+        if ACCESS_ORDER.index(level) > ACCESS_ORDER.index(CONFIG.max_access_level):
+            raise groups.GroupError(f"{groups.words(level).capitalize()} is above this Ask server's limit "
+                                    f"({groups.words(CONFIG.max_access_level)}).")
+        if ACCESS_ORDER.index(level) > ACCESS_ORDER.index(mine):
+            raise groups.GroupError(f"You can pick at most your own access on this dataset ({groups.words(mine)}).")
+        if names and not my_details:
+            raise groups.GroupError("You may not see names on this dataset, so the group cannot show them.")
+        why = convert_refusal(answers, level, names, my_scope)
+        if why:
+            raise groups.GroupError(why[:1].upper() + why[1:] + ".")
+        seen = body.get("seen")
+        if not isinstance(seen, list) or sorted(str(u) for u in seen) != sorted(expect["shared"]):
+            raise groups.GroupError("Who it is shared with changed while this window was open. Close it and "
+                                    "try again.")
+        people = body.get("people") or []
+        if not isinstance(people, list):
+            raise groups.GroupError("people is a list.")
+        if len(people) + 1 > groups.max_members():
+            raise groups.GroupError(f"A group chat holds at most {groups.max_members()} people.")
+        trial = self._hypothetical(dataset, who, level, names)
+        joining, refused, notes = [], [], []
+        for p in people:
+            p = p if isinstance(p, dict) else {"who": p}
+            try:
+                account = self._group_person(p.get("who"), who)
+            except (groups.GroupError, AccessError) as exc:
+                refused.append(str(exc))
+                continue
+            u = account.username
+            if u == who or u in [j for j, _r in joining]:
+                continue
+            st = group_standing(trial, u)
+            if not st["read"]:
+                refused.append(f"{display_name(u)}: {st['why']}.")
+                continue
+            role = str(p.get("role") or "member")
+            if role not in ("admin", "member", "viewer"):
+                raise groups.GroupError("A person joins as an admin, a member or a viewer.")
+            if role in groups.ASKING_ROLES and not st["ask"]:
+                role = "viewer"
+                notes.append(f"{display_name(u)} joins as a viewer: {st['why']}.")
+            joining.append((u, role))
+        if refused:
+            raise groups.GroupError("Not changed. " + " ".join(refused)
+                                    + " Take them off the list, or pick another level.")
+
+        def build(e):
+            groups.from_conversation(e, who, body.get("name"), level, names, my_scope)
+            for u, role in joining:
+                groups.add(e, who, u, role)
+            return e
+
+        made = THREADS.group_from(tid, who, expect, build)
+        g = made["group"]
+        dropped = [u for u in expect["shared"] if u not in made["members"]]
+        usage.group_event(tid, dataset, who, "made", None,
+                          f"from a conversation with {len(answers)} answers; {groups.words(g['level'])}, "
+                          f"names {'on' if g['names'] else 'off'}")
+        for u, role in joining:
+            usage.group_event(tid, dataset, who, "added", u, role)
+        for u in dropped:
+            usage.group_event(tid, dataset, who, "removed", u, "no longer shared: not added to the group chat")
+        print(f"group: {tid} made from a conversation by {who} on {dataset} at {level} with {len(joining)} more, "
+              f"{len(dropped)} taken off", file=sys.stderr, flush=True)
+        return {"thread": tid, "title": made["title"], "notes": notes,
+                "dropped": [display_name(u) for u in dropped],
                 "group": group_summary(tid, THREADS.entry(tid), who)}
 
     def _group_change(self, action: str, tid: str, entry: dict, who: str, body: dict, superuser: bool) -> dict:

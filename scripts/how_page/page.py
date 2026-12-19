@@ -98,9 +98,10 @@ STORES = [
     ("Dictionary", "`chiron_meta`", "Variables, their kinds, PHI flags, which group may see what.", "Until the dataset is reloaded", "Chiron's code, as each person"),
     ("Saved reports, query builder, Results tab", "`chiron_meta`", "Filter and column definitions, with history. No patient rows.", "As Chiron keeps them", "You. Others see a report only when Chiron's own rules say so"),
     ("Patient data", "The warehouse (`chiron`)", "Every record of every patient.", "Until the dataset is reloaded", "The tools process only, through Chiron's query code"),
-    ("Conversation entry", "`threads.json` in Ask's folder", "Owner, dataset, title (your first question), number of answers, who it is shared with, who may continue, copied turns.", "For good unless the site sets an idle limit, for your 50 most recent conversations on a dataset. Passing 50 deletes the oldest, on the server too.", "You, and people you shared it with"),
+    ("Conversation entry", "`threads.json` in Ask's folder", "Owner, dataset, name (a few words, from its first answer), number of answers, who it is shared with, who may continue, copied turns.", "For good, unless the site sets an idle limit, or a number of chats kept per person on a dataset: past that number the oldest is deleted, on the server too, but never a saved, shared or group chat.", "You, and people you shared it with"),
     ("Groups", "`groups/<conversation>.json`", "The groups made in the conversation (g1, g2): filter definitions and counts. No patients.", "With the conversation", "The tools process of that conversation"),
     ("Trace", "`traces/<conversation>/<answer>.json`", "The question, each model step with its summarised reasoning, each tool call with exact input and output (can be patient-level rows), the answer, the access it was given at, tokens and cost.", "With the conversation", "Only the person who asked, while their access still covers it"),
+    ("Code files", "Beside the answer's trace, in Ask's folder", "Where the code tool is on: the charts, tables and pictures a run kept. Never a field that identifies a patient.", "With the conversation", "People who may read that answer"),
     ("Model transcript", "Claude Code's session file in Ask's folder", "The model's memory of the conversation: prompts and tool results (can be patient-level).", "With the conversation. Deleting a conversation deletes it at once.", "Nobody through the page; used to continue the conversation"),
     ("Usage row", "`usage.sqlite`", "Per answer: who, dataset, level, model, calls, tokens, cost, time, how it ended. No question, no values.", "For good", "You: your own total. Superusers and the usage group: everyone's"),
     ("Reported answer", "`usage.sqlite`", "When you press Report a problem: your question, the answer's text, your note, the trace id.", "For good", "Superusers and the usage group. The trace itself stays yours"),
@@ -123,7 +124,7 @@ FOLLOWS = [
 STAYS = [
     "Query buttons and suggested follow-ups on earlier answers. A reopened conversation says so.",
     "Files you downloaded (PDF, Excel, CSV, pictures). They are on the computer that downloaded them.",
-    "Conversations beyond your 50 most recent on a dataset: the oldest is deleted, on the server too, when you pass 50. A conversation shows its last 40 answers.",
+    "Conversations past the number your site keeps on a dataset, where it sets one: the oldest is deleted, on the server too, but never a saved, shared or group chat. A conversation shows its last 40 answers.",
     "Your model choice. That is remembered per browser.",
 ]
 
@@ -148,10 +149,10 @@ AFTER = [
     ("Query button", "Opens the answer's patients in Chiron's query builder.", "Your session. Offered only when the cohort, counted again as you, matches the answer.", "Your query builder in Chiron, as a new step you can undo"),
     ("Results tab, saved reports", "\"Put these columns in Results\", \"save this as a report\", run, change or delete a report.", "The tools, as you. Chiron's own rules for private, public and shared reports. A report runs with the reader's rights.", "`chiron_meta`"),
     ("Share", "The owner names colleagues who may read a conversation.", "Each answer is shown only when the reader's level, identifying-columns switch and permission groups {P} cover what it was given at. Checked at every opening.", "`threads.json`"),
-    ("Can continue", "A colleague may ask follow-ups in your conversation.", "Identical permissions, checked when granted and at every question. One person is answered at a time.", "`threads.json`"),
+    ("Can continue", "A colleague may ask follow-ups in your conversation.", "Only the owner grants it, to a colleague whose access covers the owner's, with the same permission groups. Their questions run at the owner's access. Checked when granted and at every question. One person is answered at a time.", "`threads.json`"),
     ("Copy", "Your own copy of a conversation shared with you.", "Only the answers you can see are copied. Their level and scope travel with them.", "`threads.json`"),
     ("Group chat", "Where switched on: several named people in one conversation, every answer at the group's own level, whoever asks. Members read each other's traces.", "Joining, reading and asking are checked against Chiron at every opening and every question. The owner and admins manage who is in it.", "`threads.json`; who changed what in `usage.sqlite`"),
-    ("Delete", "Removes a conversation with its transcript, traces and groups, at once.", "The owner.", ""),
+    ("Delete", "Removes a conversation with its transcript, traces, groups and code files, at once.", "The owner.", ""),
     ("Charts, tables, PDF, Excel, CSV, PNG", "Made in your browser from the answer, at the moment you press the button. No PDF file is kept on the server: a report's content is part of its answer, so the same PDF can be made again in any browser.", "Nothing is sent anywhere. The chart, Excel and PDF libraries are fetched from a public library host; no data goes with that request.", "Files you download"),
     ("Suggested follow-ups, starter questions", "The model suggests follow-ups. Starters are built from the dataset's own variables, as you.", "Starters are kept an hour, per person and set of rights {P}.", ""),
     ("Question library", "Save questions to ask again. Admins pick team questions for a dataset, file them under topics, pin them and check them again.", "Team questions show to everyone who may open the dataset, never with the expected answer. Managing them: superusers.", "`questions.sqlite`"),
@@ -199,6 +200,7 @@ MODEL_TOOLS = [
     "`chiron_results`, `chiron_update_results`: read and change your Results tab.",
     "`chiron_saved_reports`, `chiron_run_saved_report`, `chiron_update_report`, `chiron_delete_report`: saved reports, under Chiron's own rules for whose report is whose.",
     "`chiron_breakdown`: only for an aggregate-only account. Counts by one or two variables, small counts masked.",
+    "`chiron_run_code`: only where the site has switched on the code tool. Python or R in a sealed box with no network, on a table built under the same rules, never with a field that identifies a patient. Not in group chats.",
     "A site can offer a longer list of low-level tools instead. This short list is the default.",
 ]
 

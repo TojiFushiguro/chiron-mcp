@@ -1,0 +1,107 @@
+---
+title: Day to day
+lead: What an admin does once Ask is running: watch usage and cost, decide who sees what, read what people reported, and keep it up to date.
+---
+<h2 id="tasks">Everyday tasks</h2>
+<p>Commands are run in the <code>askpatch</code> folder (in <code>deploy</code> for the full stack).</p>
+<div class="table-wrap"><table>
+<thead><tr><th>To</th><th>Do this</th></tr></thead>
+<tbody>
+<tr><td class="k">See usage, cost and errors</td><td>Open the Admin page, <code>/ask/usage</code> on your Chiron address</td></tr>
+<tr><td class="k">Change a setting</td><td>Edit <code>.env</code>, then <code>docker compose up -d</code></td></tr>
+<tr><td class="k">See who Ask takes you for</td><td>Open <code>/ask/whoami</code>, signed in</td></tr>
+<tr><td class="k">Watch what Ask is doing</td><td><code>docker compose logs -f --no-log-prefix ask | grep ' ask '</code></td></tr>
+<tr><td class="k">Follow one conversation</td><td><code>docker compose logs --no-log-prefix ask | grep thread=ID</code>. The id is in the page's address</td></tr>
+<tr><td class="k">Turn Ask off for a while</td><td><code>docker compose stop</code>, and <code>docker compose start</code> to bring it back</td></tr>
+<tr><td class="k">Update Ask</td><td><code>git pull</code>, then <code>docker compose up -d --build</code>, then <code>python3 check.py</code>. If <code>ui/ask.tsx</code> changed, copy it to the UI again and rebuild the UI. With a backup, and how to go back: <a href="updating.html">Update Ask</a></td></tr>
+<tr><td class="k">Switch the code tool on or off</td><td>Full stack only: <code>ASK_CODE=1</code> or <code>ASK_CODE=0</code> in <code>deploy/.env</code>, then <code>docker compose up -d ask</code>. See <a href="code-tool.html#on">The code tool</a></td></tr>
+</tbody></table></div>
+<p>An update keeps conversations, settings and usage history. A copy of Ask from before 17 December 2026 should be updated now: see <a href="security.html">Security</a>. <a href="updating.html">Update Ask</a> has every step, with a backup and the way back.</p>
+
+<h2 id="admin">The Admin page</h2>
+<p><code>/ask/usage</code> on your Chiron address. Everyone sees their own usage there. A Chiron superuser sees everything below. Members of the group named in <code>CHIRON_MCP_USAGE_GROUP</code> see it too, and cannot change anything.</p>
+<div class="cols">
+  <div class="box"><p class="box-title">Usage</p><p>Answers, spend, average answer time, errors and tokens, for today, 7, 30 or 90 days, or a range of dates. The same per day, per person, per model and per dataset, with a CSV download.</p></div>
+  <div class="box"><p class="box-title">People and access</p><p>Every account with its access on every dataset as Ask applies it, the row's own level where the cap lowers it, and the last sign-in. A superuser changes access right there.</p></div>
+  <div class="box"><p class="box-title">Reported answers</p><p>What people sent with "Report a problem": the question, the answer and their note, with a "Mark handled" button. A "Said it could not" tile counts answers in which the model said something could not be done.</p></div>
+  <div class="box"><p class="box-title">Team questions</p><p>Questions everyone on a dataset starts from. Add them, file them under topics, pin up to four, and press <b>Check</b> to ask them again and see whether the main number still matches.</p></div>
+  <div class="box"><p class="box-title">Group chats</p><p>Where they are on: every group with its dataset, level, owner, people, questions, cost and last activity, and the record of who added, removed or handed over whom. A superuser can delete a group.</p></div>
+</div>
+<p>The ledger behind the page keeps one row per answer and no question text, so it is safe to show an administrator. An admin never opens another person's trace: a reported answer arrives because the person chose to send it.</p>
+
+<h2 id="access">Who can see what</h2>
+<p>Ask follows Chiron's own permissions. Nobody gets more than their account allows.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Level</th><th>Patient rows</th><th>Counts and breakdowns</th></tr></thead>
+<tbody>
+<tr><td class="k">Full access (<code>phi</code>)</td><td>Yes, identifiable</td><td>Yes</td></tr>
+<tr><td class="k">De-identified (<code>deid</code>)</td><td>Yes, with PHI-flagged variables swapped for their de-identified forms</td><td>Yes</td></tr>
+<tr><td class="k">Aggregate only (<code>agg</code>)</td><td><span class="pill no">Refused</span></td><td>Yes, with small counts hidden</td></tr>
+</tbody></table></div>
+<ul>
+  <li><b>The cap.</b> <code>CHIRON_MCP_MAX_ACCESS_LEVEL</code> holds everyone at or below a level through Ask. It is <code>deid</code> unless you change it.</li>
+  <li><b>Names are a separate switch,</b> "may see identifying columns", per person and dataset. Full access alone does not show names. The switch has to be on too.</li>
+  <li><b>Permission groups</b> decide which patients and which variables a person sees, as in Chiron.</li>
+  <li><b>No row, no access.</b> A person with no access record on a dataset is refused, and asking never creates one.</li>
+</ul>
+<h3 id="change-access">Changing someone's access</h3>
+<p>On the Admin page, open the <b>People</b> tab, click <b>Edit</b> next to a person, then set the level and the names switch for each dataset. <b>Make admin</b> makes that person a superuser in Chiron. Full access and admin take a second click. Every change is saved in Chiron itself and written to a change log under the table, with who made it.</p>
+<div class="callout tip">
+  <p class="callout-title">After giving someone more access</p>
+  <p>They should start a <b>new conversation</b>. An old conversation may repeat an earlier "no", because the model remembers what it said.</p>
+</div>
+
+<h2 id="library">The question library</h2>
+<p>People save questions that worked: "Save question" under an answer keeps it in their own list, and the <b>Questions</b> button in the top bar opens it. Each person sees only their own, and can suggest one for the team.</p>
+<p>A superuser turns a question into a <b>team question</b>, which everyone who may open the dataset sees. A team question made from an answer keeps that answer's main number as its expected answer. Only superusers ever see it. <b>Check</b> asks the question again and compares: matched, changed (the data was reloaded, or the answer went wrong), or did not answer. People see a "Checked" mark only while the last check matched.</p>
+<p>Asking a team question is an ordinary question at the person's own access level, so an aggregate-only account still gets small counts hidden. The library keeps only words: never an answer, a result or anything about a patient. A check costs one answer's worth of tokens.</p>
+
+<h2 id="log">The call log</h2>
+<p>The Ask server writes one line for every call an answer makes: the request, each call to the model, each call to Chiron, and the answer. Each line carries the same answer id, conversation id, user and dataset, so a conversation, a person or a day can be followed with <code>grep</code>.</p>
+```log
+2026-11-03T15:40:12.345Z ask request answer=2f1a… thread=6c3e… user=demouser dataset=synthea-10k turn=1 followup=0
+2026-11-03T15:40:14.010Z ask model answer=2f1a… thread=6c3e… user=demouser dataset=synthea-10k call=1 model=us.anthropic.claude-haiku-5-5 in=4210 cache_read=3900 cache_write=0 out=88 stop=tool_use tools=query ms=1830
+2026-11-03T15:40:14.420Z ask chiron answer=2f1a… thread=6c3e… user=demouser dataset=synthea-10k call=1 tool=query status=ok count=179 group=g1 rows=0 size=612 ms=410
+2026-11-03T15:40:20.114Z ask answer answer=2f1a… thread=6c3e… user=demouser dataset=synthea-10k turn=1 followup=0 status=ok model_calls=2 chiron_calls=1 … cost_usd=0.00421 … ms=7770
+```
+<p>No question text, filter value or result is written here: a filter value can be a patient's name, and the server log is read by people a trace is not shown to. An error line carries a status, not the message. The trace has the message.</p>
+```bash
+docker compose logs --no-log-prefix ask | grep ' ask answer ' | grep 'user=demouser'    # one person's answers
+docker compose logs --no-log-prefix ask | grep ' ask chiron ' | grep -c 'status=error'  # failed Chiron calls
+```
+
+<h2 id="kept">Where Ask keeps things</h2>
+<p>Everything Ask keeps is in one Docker volume, <code>ask-home</code>, apart from Chiron's own databases, which it only reads.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>In the volume</th><th>What it is</th></tr></thead>
+<tbody>
+<tr><td class="k">Conversations</td><td>The list of conversations, each answer's trace, and the model's transcripts. Traces and transcripts can hold patient rows</td></tr>
+<tr><td class="k">Code files</td><td>Where the code tool is on: the charts and tables code runs made, beside the answer they belong to</td></tr>
+<tr><td class="k"><code>usage.sqlite</code></td><td>The usage ledger, reported answers and the log of access changes</td></tr>
+<tr><td class="k"><code>questions.sqlite</code></td><td>The question library</td></tr>
+<tr><td class="k">The model login</td><td>Only if you logged the container in to a Claude account</td></tr>
+</tbody></table></div>
+<ul>
+  <li><code>docker compose down</code> keeps the volume. <code>docker compose down -v</code> deletes it, with every conversation and the usage history. That cannot be undone.</li>
+  <li>A conversation is kept until its owner deletes it. <code>CHIRON_MCP_THREAD_TTL_HOURS=168</code> deletes conversations idle for a week instead, with their transcripts, traces and files. That counts every conversation: saved, shared and group chats too.</li>
+  <li><code>CHIRON_MCP_KEEP_CHATS=50</code> keeps each person's 50 latest chats on a dataset (the full stack does this). A new chat beyond that deletes the oldest, and a notice names it. A saved chat (the star in the sidebar), a chat shared with anyone and a group chat are never deleted this way.</li>
+</ul>
+
+<h2 id="sharing">Sharing between people</h2>
+<p>The owner of a conversation can let colleagues read it. Each answer is shown to a reader only if the reader's own access covers what the answer was given at: level, the right to names, and permission groups. Otherwise that turn is held back with a note. The same check runs every time anyone opens any conversation, their own included, so a person whose access was reduced no longer sees the answers given when they had more.</p>
+<p><code>CHIRON_MCP_SHARE_RULE</code> sets how strict reading is: <code>at_least</code> (the default) or <code>identical</code>. A reader may share a conversation on, for reading only.</p>
+<p>Only the owner lets a colleague <b>continue</b> a conversation, and only one whose access covers the owner's: at least the same level, the right to names if the owner has it, and the same permission groups. Their questions there run at the owner's access, because the model's memory holds the earlier answers. Checked when it is granted and again at every question. The share box says why someone cannot be let to continue.</p>
+<p>Shared chats and group chats sit together at the top of the sidebar, under <b>Shared</b>. A card at the top of each says whose it is and what the person can do in it. Wherever others can read a question, the question box says so: "Others here can see your question. Leave out patient identifiers."</p>
+
+<h3 id="groups">Group chats</h3>
+<p>Off until you set <code>CHIRON_MCP_GROUP_CHATS=1</code>. Then the new chat page has one line under the starter questions, "Working on this with colleagues? New group chat". A group is one conversation on one dataset for several named people, up to <code>CHIRON_MCP_GROUP_MAX_MEMBERS</code> (50).</p>
+<ul>
+  <li><b>One level, fixed.</b> Whoever makes it picks the level every answer is given at: at most their own access and at most the cap. Every question runs as the person asking, lowered to that level, with names off unless the group shows names. Nobody below the level can be added.</li>
+  <li><b>Roles.</b> The owner and admins add and remove people in the <b>People</b> panel; members ask; viewers read. Only the owner removes an admin or changes an admin's role. Someone whose permission groups allow more patients than the group's can only read. The owner chooses whether the second model server's models may answer, and can hand the group over.</li>
+  <li><b>Together.</b> Each question shows who asked it, the page shows who is typing, and a question being answered for someone else keeps the box open while Send waits. A group chat cannot be copied, and the code tool is not offered in it.</li>
+  <li><b>Checked now, every time.</b> When a member's access in Chiron drops below the level, they see a notice instead of the group until it is raised again. When an owner's account is deactivated, the longest-standing admin who may still ask takes it over.</li>
+  <li><b>Kept.</b> Like any conversation, with each member's traces readable by the other members. Deleting a group deletes it for everyone. The usage rows stay, marked with the group.</li>
+</ul>
+
+<h2 id="checks">Checking it after a change</h2>
+<p>After an update, or a change to sign-on or access: <code>python3 check.py</code> for the basics, and the <a href="permissions.html#run">permission checks</a> when it matters who can see what. Where the code tool is on, <code>python3 check.py --code</code> sends one line of Python and one of R through Ask's own path. <a href="security.html#your-part">Your site's part</a> lists the rest.</p>

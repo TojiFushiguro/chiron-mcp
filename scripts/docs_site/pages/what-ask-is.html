@@ -1,0 +1,55 @@
+---
+title: What Ask is
+lead: A tab in Chiron where people ask about a dataset in plain words, and get answers built from Chiron's own numbers.
+---
+<div class="mock" role="img" aria-label="An illustration of the Ask tab: the question How many patients have asthma, the answer 841 patients with a Query button, and a follow-up question answered with 445.">
+  <div class="mock-bar"><b>Synthea 10k</b><div class="mock-tabs"><span>Aggregate</span><span class="on">Ask</span></div></div>
+  <div class="mock-body">
+    <div class="bubble">How many patients have asthma?</div>
+    <div class="reply">
+      <p class="figure-line"><b>841 patients</b> have asthma.</p>
+      <p>I counted every patient with a condition recorded as asthma, with its different spellings counted as one.</p>
+      <div class="mock-actions"><span class="mock-btn go">Query · 841</span><span class="mock-btn">Trace</span><span class="mock-btn">Save question</span><span class="mock-btn">Report a problem</span></div>
+    </div>
+    <div class="mock-chips"><span>How many of them are women?</span><span>Break them down by race</span></div>
+    <div class="bubble">How many of them are women?</div>
+    <div class="reply">
+      <p class="figure-line"><b>445</b> of those 841 patients are women.</p>
+      <div class="mock-actions"><span class="mock-btn go">Query · 445</span><span class="mock-btn">Trace</span></div>
+    </div>
+  </div>
+  <p class="mock-note">An illustration, not a screenshot. The numbers are from a test dataset of made-up patients.</p>
+</div>
+
+<p>Ask is an add-on for Chiron. A person types a question about a dataset. An AI model works out what to ask Chiron, Chiron's own query engine does the counting with that person's permissions, and the model writes the answer around the figures. The <b>Query</b> button opens the same patients in Chiron's query builder, so anyone can check an answer where they already work.</p>
+
+<h2 id="get">What people get</h2>
+<div class="cols">
+  <div class="box"><p class="box-title">Counts, in plain words</p><p>"How many patients have asthma?" Then follow-ups that build on the last answer: "of those, how many are women?", "now only the ones on albuterol".</p></div>
+  <div class="box"><p class="box-title">Breakdowns, tables and charts</p><p>By one or two variables. Every chart can be saved as a picture, an Excel file or a table. Chart colors are checked for color blindness.</p></div>
+  <div class="box"><p class="box-title">The Query button</p><p>One click loads the answer's filters into Chiron's query builder. The number on the button is Chiron's own count for them.</p></div>
+  <div class="box"><p class="box-title">Results and saved reports</p><p>"Put these patients in my Results with birthdate and city." "Save this as a report." Chiron's own rules for whose report is whose still apply.</p></div>
+  <div class="box"><p class="box-title">PDF reports</p><p>"Make a PDF of asthma patients by gender and race." The PDF holds what was asked for and is built in the person's browser.</p></div>
+  <div class="box"><p class="box-title">Tests, models and charts of its own</p><p>Where a site switches on the <a href="code-tool.html">code tool</a>: a chi-square test, a survival curve, a regression, exact rates. Python or R runs on the person's own data in a sealed box.</p></div>
+  <div class="box"><p class="box-title">A trace under every answer</p><p>What was asked of Chiron, step by step, with the time and cost of each step. For finding out why an answer looks wrong.</p></div>
+  <div class="box"><p class="box-title">Conversations that stay</p><p>They follow a person to any browser, named from their first answer. A star keeps one past any limit on how many chats are kept. The owner can share one with colleagues, who see only the answers their own access allows.</p></div>
+  <div class="box"><p class="box-title">Group chats</p><p>Where a site switches them on: several named people in one conversation on one dataset, every answer given at the group's own fixed level.</p></div>
+  <div class="box"><p class="box-title">A question library</p><p>Anyone saves a question to ask again. Admins pick team questions for a dataset and check that they still give the expected answer.</p></div>
+</div>
+<p>Admins also get an <a href="running.html#admin">Admin page</a>: usage and cost per person, who has what access, and the answers people reported. How hard all of it was tested is on <a href="security.html">Security</a>.</p>
+
+<h2 id="not">What it does not do</h2>
+<ul>
+  <li><b>It is not a general chatbot.</b> It answers from one dataset, with Chiron's tools and nothing else. When something cannot be answered, it says so in one sentence.</li>
+  <li><b>It does not give anyone more than Chiron gives them.</b> Code checks that on every question. The AI has no say in it. See <a href="how-it-works.html">How it works</a>.</li>
+  <li><b>It does not change your data.</b> It reads. What it writes is only what a person's own message asks for and Chiron allows anyway: a saved report, columns in their Results tab, a query opened in the builder. Deleting a report takes a button.</li>
+  <li><b>It is not always right.</b> Every figure comes from Chiron's query engine, and code checks the figure an answer leads with before it is shown. But the AI chooses which variable to count, and it can choose badly. The trace and the Query button are there so that a person can check.</li>
+  <li><b>Lists are for one patient or a small group.</b> A list holds at most 500 records and an export at most 50,000 rows.</li>
+</ul>
+
+<h2 id="cost">What it costs to run</h2>
+<p>The AI model charges for each call, in tokens. Only two things call it: a question, and an admin's check of a team question. Everything else is free: charts, PDFs, downloads, reopening a conversation, the Query button.</p>
+<p>The Admin page shows the spend per day, per person, per model and per dataset, and each person sees their own total in the Ask sidebar. With a model on your own network there is no charge per question, only your own hardware. <a href="models.html">Choose the model</a> compares the choices.</p>
+
+<h2 id="site">What it asks of your site</h2>
+<p>A Chiron 6.5 or 7.2 on Postgres, Docker on the machine that runs it, access to the web server in front of it, and an AI model. Chiron's code, settings and databases are not changed, and Ask can be removed again in a few steps. <a href="before-you-start.html">Before you start</a> has the full list, and the four decisions to make first.</p>

@@ -292,7 +292,7 @@ def drive(srv: Server) -> dict:
     q2 = "&".join(f"{k}={v}" for k, v in (("dataset", real or "x"), ("thread", tid or "x"), ("id", M["address"]), ("trace", "0" * 32),
                                          ("name", M["address"] + ".png"), ("period", M["address"]), ("user", M["address"]),
                                          ("recent", M["address"]), ("group", M["address"]), ("q", M["address"])))
-    paths = ["/", "/usage", "/how", "/health", "/pdf-sw.js", "/datasets", "/whoami", "/threads", "/typing", "/trace", "/code-file", "/code-figure",
+    paths = ["/", "/usage", "/how", "/docs/", "/docs/" + M["path"] + ".html", "/docs/assets/" + M["path"] + ".js", "/health", "/pdf-sw.js", "/datasets", "/whoami", "/threads", "/typing", "/trace", "/code-file", "/code-figure",
              "/questions", "/questions/admin.json", "/questions/expected", "/usage.json", "/usage.csv", "/usage/groups.json", "/usage/access.json",
              "/ask", "/" + M["path"], "/static/" + M["path"] + ".js", "/trace/" + M["path"], "/%ff%fe" + M["path"], "/" + M["path"] * 40]
     seen = []

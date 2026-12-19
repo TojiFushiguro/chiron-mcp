@@ -1,0 +1,412 @@
+---
+title: Add Ask to your Chiron
+lead: One container, one route in your web server, one tab in the Chiron UI. Chiron itself is not changed, and Ask can be taken out again at any time.
+---
+<div class="callout phi">
+  <p class="callout-title">If your Chiron holds PHI, use a model approved for PHI</p>
+  <p>To answer, Ask sends the question and the data it looks up to the AI model. Use only a model service your organization has approved for PHI (one covered by a business associate agreement), or a model on your own network. Never a personal account or a free plan. If you are not sure, ask your privacy or compliance office first. <a href="models.html#phi">More on this</a>.</p>
+</div>
+
+<h2 id="with-ai">Set up Ask with AI</h2>
+<div class="ai-setup">
+  <p class="ai-setup-intro">An AI assistant that can run commands on the machine where Chiron runs, such as Claude Code, can do the whole setup for you. Copy the prompt, paste it into the assistant there, and answer its two questions. It takes the same steps as the seven below, and checks its own work at the end.</p>
+  <div class="ai-setup-cols">
+    <div>
+      <p class="ai-setup-label"><b>What it does</b></p>
+      <ol class="steps small">
+        <li><p><b>Downloads the add-on</b> and reads its guide before it starts.</p></li>
+        <li><p><b>Asks you two questions</b> in one message: which AI model Ask should use, and whether the data holds real patient data (PHI).</p></li>
+        <li><p><b>Works out the rest</b> by looking at the machine: Chiron's folders and settings, its two databases, the web server in front of it, the Chiron UI, and an account to test with.</p></li>
+        <li><p><b>Sets Ask up:</b> starts it, adds the <code>/ask</code> route to the web server, and builds the Chiron UI with the Ask tab.</p></li>
+        <li><p><b>Checks its work</b> until Ask is healthy and every check passes, then tells you what it added, how to open Ask, how to turn it off and how to remove it.</p></li>
+      </ol>
+    </div>
+    <div>
+      <p class="ai-setup-label"><b>What it leaves to you</b></p>
+      <ul class="ai-setup-list">
+        <li>Typing the AI model's key into <code>.env</code>. It tells you the exact line, then waits.</li>
+        <li>Any command that needs <code>sudo</code> or a password. It shows you the exact command.</li>
+        <li>With PHI, confirming that the model is approved for it.</li>
+      </ul>
+      <p class="ai-setup-label"><b>What it never does</b></p>
+      <ul class="ai-setup-list never">
+        <li>Change Chiron's code, settings or databases.</li>
+        <li>Open or print patient records.</li>
+        <li>Show keys or passwords in the chat.</li>
+      </ul>
+    </div>
+  </div>
+  <div class="ai-setup-go">
+    {{prompt_copy:setup-prompt}}
+    <span>Then paste it into the assistant, on the machine where Chiron runs.</span>
+  </div>
+  <details class="fold ai-setup-prompt" id="setup-prompt">
+    <summary>Read the prompt <small>what the button copies</small></summary>
+    <div class="fold-body">
+```prompt
+Set up the Ask add-on for the Chiron that runs on this computer. Do the whole setup in
+one go.
+
+What Ask is: an add-on for Chiron. It adds one Docker container, a /ask route in the web
+server in front of Chiron (none when Chiron runs only on this computer), and an Ask tab
+in the Chiron UI. It never changes Chiron's own code, settings or databases.
+
+1. Get the add-on: clone {{repo}} into
+   ~/chiron-mcp, or git pull if it is already there. Read ~/chiron-mcp/askpatch/guide.md
+   completely before you start, and follow it: it is the source of truth. On Windows,
+   follow its "On Windows" section too.
+
+2. Ask me these two questions together, in one message. After that, don't stop to ask
+   me anything unless you are truly stuck.
+   a. Which AI model should Ask use: Claude with an Anthropic API key, Claude on Amazon
+      Bedrock, OpenAI, Google Gemini, or a model on this computer (Ollama)?
+   b. Does the Chiron data contain PHI (real patient data)? If yes, I must confirm that
+      the model is approved for PHI by my organization (covered by a BAA) or runs on
+      this computer or network. Never connect any other model to PHI.
+
+3. Work out everything else yourself, by looking at this computer:
+   - the Chiron source folder (it holds chiron/ and requirements/), its Django project
+     folder (it holds manage.py) and its settings module (DJANGO_SETTINGS_MODULE in
+     manage.py: a site's own Chiron often has its own, not project.settings)
+   - what that settings module reads from the environment (os.environ, often
+     SECRET_KEY and the database login): the same lines go into .env
+   - the Python packages the project needs that Chiron's requirements/base.txt
+     doesn't list (in the project's own requirements file or pyproject.toml): they go
+     into askpatch/requirements-extra.txt
+   - Chiron's two databases, from the Django settings (DATABASES and
+     CHIRON_SQL_ALCHEMY_CONNECTION_STRING), written the way a container reaches them
+   - where people open Chiron, and whether a web server (nginx, Apache or Caddy) is in
+     front of it, or Chiron runs only on this computer (then follow the guide's
+     "Chiron on your own computer")
+   - the Chiron UI source folder (is4r-chiron-ui), and how it is built, run and
+     deployed here
+   - an existing Chiron account that can see a dataset, for the check
+   If you find two possible answers and can't tell which is right (for example two
+   Chiron folders), ask me, with your best guess.
+
+4. Rules:
+   - Don't change Chiron's code, settings or databases, and don't run migrations. Only
+     touch ~/chiron-mcp/askpatch, Ask's Docker containers, the /ask lines in the web
+     server, and the Ask tab in the UI (src/ask.tsx, the two lines in
+     src/overrideConfig.tsx, and VITE_ASK_URL).
+   - Don't open or print patient records. The check only needs counts.
+   - Secrets go only into askpatch/.env, with chmod 600. Never show .env, passwords or
+     keys in this chat. Values Chiron already has on this computer (its SECRET_KEY, the
+     database login) you may copy into .env without showing them. Never ask me to paste
+     a key here: for a new one, like the AI key, tell me the exact line to add to .env
+     myself, then wait until I say done.
+   - Back up a web server config file before you edit it, test the config before you
+     reload, and reload gracefully.
+   - If a command needs sudo or a password, show me the exact command and let me run it.
+   - If Docker isn't installed or running, tell me what to do and wait.
+   - When something fails, read the logs and use the guide's "If something goes wrong"
+     table. Fix it and try again before you ask me.
+
+5. You're done when docker compose ps shows Ask as healthy, python3 check.py passes every
+   line, and the Ask tab is in the UI build. Then tell me in a few short lines: what you
+   added and where, which model Ask uses, how to open Ask, how to turn it off for a
+   while, and how to remove it.
+```
+    </div>
+  </details>
+</div>
+
+<h2 id="what">What you will add</h2>
+<p>Three things, beside a Chiron that stays as it is. Remove those three and Ask is gone.</p>
+{{figure:added}}
+<p>Have you settled the model, the access cap and who looks after it? If not, read <a href="before-you-start.html">Before you start</a> first. It also lists <a href="before-you-start.html#needs">what the machine needs</a>.</p>
+<div class="callout">
+  <p class="callout-title">The code tool is not in the add-on yet</p>
+  <p>Ask's tool for running Python and R needs a second container, the runner, which so far has run only in the full stack on a Linux server. <a href="code-tool.html">The code tool</a> has the details.</p>
+</div>
+
+<h2 id="steps">The seven steps</h2>
+<p>To set it up by hand, do these once, on the machine that runs Chiron. A Chiron on your own laptop, or on Windows, needs a few small changes: see <a href="#variations">If your Chiron is different</a>.</p>
+
+<ol class="steps">
+<li>
+<h3 id="step-1">Download the add-on</h3>
+```bash
+git clone {{repo}}
+cd chiron-mcp/askpatch
+cp env.example .env && chmod 600 .env
+```
+<p>This downloads the add-on and creates <code>.env</code>, Ask's settings file. Run every command after this from the <code>askpatch</code> folder.</p>
+</li>
+
+<li>
+<h3 id="step-2">Tell Ask where your Chiron is</h3>
+<p>Open <code>.env</code> and fill in these lines:</p>
+```env
+# where your Chiron code is, and the folder that has manage.py
+CHIRON_SRC=/srv/chiron/is4r-chiron
+CHIRON_PROJECT_DIR=/srv/chiron/is4r-chiron/my_project
+# Chiron's two databases
+CHIRON_MCP_METADATA_DB=postgresql://USER:PASSWORD@host.docker.internal:5432/chiron_meta
+CHIRON_MCP_WAREHOUSE_URL=postgresql://USER:PASSWORD@host.docker.internal:5432/chiron
+# the address people use to open Chiron
+PUBLIC_URL=https://chiron.example.org
+```
+<ul>
+  <li>If the database runs on the same machine, write <code>host.docker.internal</code>, not <code>localhost</code>.</li>
+  <li>On Linux, Postgres also has to accept connections from Docker. See <a href="troubleshooting.html#setup">When something goes wrong</a>.</li>
+  <li>Put a comment on its own line, never at the end of a setting.</li>
+  <li><code>.env</code> holds your database password. Keep it private.</li>
+</ul>
+<p><b>Is your Chiron your site's own?</b> A Chiron that a site has built on can differ from plain Chiron in three ways. Each one stops Ask until it is set, so check them now:</p>
+<ul>
+  <li><b>Its settings module.</b> If <code>manage.py</code> sets <code>DJANGO_SETTINGS_MODULE</code> to something other than <code>project.settings</code>, add it to <code>.env</code>, for example <code>CHIRON_SETTINGS=mysite.settings.production</code>.</li>
+  <li><b>Settings read from the environment.</b> If that settings module reads values with <code>os.environ</code> (often <code>SECRET_KEY</code> and the database login), add the same lines to <code>.env</code>, with the database host written as above. Use Chiron's own <code>SECRET_KEY</code>: Ask reads people's Chiron logins with it, and with any other key it sees nobody as logged in.</li>
+  <li><b>Extra Python packages.</b> If the project uses packages that Chiron's <code>requirements/base.txt</code> does not list (see the project's own requirements file or <code>pyproject.toml</code>), add them to <code>requirements-extra.txt</code>, one per line, such as <code>django-cors-headers</code>.</li>
+</ul>
+</li>
+
+<li>
+<h3 id="step-3">Pick the model</h3>
+<p>Pick <b>one</b> and add its lines to <code>.env</code>. <a href="models.html">Choose the model</a> compares them.</p>
+{{partial:model-lines}}
+<p>Costs on the Admin page are Claude's list prices, so answers from other models show no cost there. Your provider's bill has the real figure.</p>
+</li>
+
+<li>
+<h3 id="step-4">Start Ask</h3>
+```bash
+docker compose up -d --build
+docker compose ps
+```
+<p>The first start takes a few minutes: it builds the image from your own Chiron code. Ask is ready when <code>docker compose ps</code> shows <b>healthy</b>. If it never gets there, run <code>docker compose logs ask</code>: <a href="troubleshooting.html#setup">When something goes wrong</a> lists what it usually says.</p>
+<p>On some Linux servers the build stops with <code>compose build requires buildx 0.17.0 or later</code>. Build with Docker directly instead, from the <code>chiron-mcp</code> folder, with your <code>CHIRON_SRC</code> path:</p>
+```bash
+docker build --build-context chiron=/srv/chiron/is4r-chiron -f askpatch/Dockerfile -t chiron-askpatch:latest .
+cd askpatch && docker compose up -d --no-build
+```
+<p>Add <code>--build-arg USE_CONSTRAINTS=0</code> if you set that in <code>.env</code>. Do the same wherever these pages say <code>--build</code>.</p>
+</li>
+
+<li>
+<h3 id="step-5">Add the <code>/ask</code> address to your web server</h3>
+<p>This sends <code>/ask</code> on your Chiron address to Ask. Ask must be on Chiron's own address: that is how it knows who is logged in.</p>
+<div class="tabs" data-group="webserver">
+  <div class="tab-panel" data-tab="nginx" data-label="nginx">
+    <p>Paste this into the <code>server</code> block that serves Chiron, above its <code>location /</code>:</p>
+    ```nginx
+    location = /ask {
+        absolute_redirect off;
+        return 308 /ask/;
+    }
+    location /ask/ {
+        proxy_pass http://127.0.0.1:8900/;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_buffering off;
+        proxy_cache off;
+        proxy_read_timeout 300s;
+    }
+    ```
+    <p>Then reload:</p>
+    ```bash
+    sudo nginx -t && sudo nginx -s reload
+    ```
+  </div>
+  <div class="tab-panel" data-tab="apache" data-label="Apache">
+    <p>Paste these lines into Chiron's virtual host, above any <code>ProxyPass</code> for <code>/</code>. They need <code>mod_proxy</code> and <code>mod_proxy_http</code>.</p>
+    ```apache
+    RedirectMatch 308 ^/ask$ /ask/
+    ProxyPass        /ask/ http://127.0.0.1:8900/ timeout=300 retry=0
+    ProxyPassReverse /ask/ http://127.0.0.1:8900/
+    ```
+    <p>Then reload:</p>
+    ```bash
+    sudo apachectl graceful
+    ```
+  </div>
+  <div class="tab-panel" data-tab="caddy" data-label="Caddy">
+    <p>Import <code>proxy/ask.caddy</code> inside Chiron's site block, above its catch-all. It holds:</p>
+    ```caddy
+    redir /ask {http.request.orig_uri.path}/ 308
+    handle_path /ask/* {
+    	reverse_proxy 127.0.0.1:8900 {
+    		# answers stream as server-sent events; pass each one on at once
+    		flush_interval -1
+    	}
+    }
+    ```
+    <p>Then reload:</p>
+    ```bash
+    caddy reload --config /etc/caddy/Caddyfile
+    ```
+  </div>
+</div>
+<ul>
+  <li>If Chiron lives under a path such as <code>/chiron</code>, use <code>/chiron/ask</code> wherever this page says <code>/ask</code>.</li>
+  <li>If your web server itself runs in Docker, point it at an address that container can reach, and set <code>ASK_BIND</code> in <code>.env</code> to match.</li>
+  <li>Use the lines exactly as given. They switch off buffering and allow a long answer, so answers appear as they are written.</li>
+</ul>
+</li>
+
+<li>
+<h3 id="step-6">Add the Ask tab to the Chiron UI</h3>
+<p>In the Chiron UI source folder (<code>is4r-chiron-ui</code>):</p>
+<ol class="steps small">
+  <li><p>Copy the tab file in:</p>
+```bash
+cp /path/to/chiron-mcp/askpatch/ui/ask.tsx src/ask.tsx
+```
+  </li>
+  <li><p>Open <code>src/overrideConfig.tsx</code> and make two changes: add the import line at the top, and wrap your existing settings in <code>withAsk( ... )</code>:</p>
+```tsx
+import { withAsk } from "./ask";
+
+export const overrideConfig = withAsk({
+  // ...your settings, unchanged...
+});
+```
+  </li>
+  <li><p>Rebuild the UI with Ask turned on, then deploy it the way you usually do:</p>
+```bash
+VITE_ASK_URL=/ask npm run build
+```
+  </li>
+</ol>
+<p>Use <code>pnpm run build</code> if that is how you build. Without <code>VITE_ASK_URL</code> the build has no tab and nothing else changes. The tab fits itself between your site's header and footer, whatever their height.</p>
+</li>
+
+<li>
+<h3 id="step-7">Check that it works</h3>
+```bash
+python3 check.py --user SOME_CHIRON_USER --dataset SOME_DATASET
+```
+<p>Pick a Chiron account that can see that dataset (an admin account works too). Every line should say <b>PASS</b>. No password is needed: the check makes a short login inside Ask by itself, and deletes it at the end.</p>
+<p>It confirms that Ask sees that login through your web server, that Ask's Chiron tools started, and that Ask can read the logins of people who are signed in to Chiron. It asks one question, compares the figure in the answer with Chiron's own count, checks that answers stream instead of arriving all at once, and deletes its question afterwards.</p>
+<p>Then open Chiron, pick a dataset and click the <b>Ask</b> tab.</p>
+</li>
+</ol>
+
+<div class="callout tip">
+  <p class="callout-title">Three addresses worth knowing</p>
+  <p><code>/ask/whoami</code> shows who Ask takes you for, and your access on each dataset. <code>/ask/usage</code> is the Admin page. <code>/ask/how</code> is the "How Ask works" page. <code>/ask/docs/</code> is this site, which people reach from the new chat area ("Learn more about Ask").</p>
+</div>
+
+<h2 id="variations">If your Chiron is different</h2>
+
+<details class="fold" id="own-computer">
+  <summary>Chiron runs on your own computer <small>no web server</small></summary>
+  <div class="fold-body">
+    <p>If Chiron runs on your own laptop or desktop, with its development servers or in Docker, you need no web server. Your browser opens Ask directly at <code>http://localhost:8900</code>, and because Chiron and Ask are both on <code>localhost</code>, Ask can see that you are logged in to Chiron. Follow the seven steps with these changes:</p>
+    <ul>
+      <li><b>Step 2:</b> <code>PUBLIC_URL</code> is the address where you open Chiron, for example <code>http://localhost:3000</code>. Also add <code>ASK_URL=http://localhost:8900</code>.</li>
+      <li><b>Step 5:</b> skip it.</li>
+      <li><b>Step 6:</b> point the tab at Ask directly: <code>VITE_ASK_URL=http://localhost:8900 npm run dev</code> with the UI's dev server, or <code>--build-arg VITE_ASK_URL=http://localhost:8900</code> for a UI image.</li>
+      <li><b>Always open Chiron at</b> <code>http://localhost:...</code>, not <code>http://127.0.0.1:...</code>. Your login is saved for the name <code>localhost</code>, and that is the name Ask uses.</li>
+    </ul>
+    <p><b>Where are the databases?</b> A Postgres on your computer, or one in Docker with its port published, is <code>host.docker.internal</code> and that port. For a Postgres in Docker without a published port, let Ask join Chiron's Docker network: find its name with <code>docker network ls</code>, then add:</p>
+```env
+CHIRON_NETWORK=the-network-name
+COMPOSE_FILE=compose.yml:compose.network.yml
+```
+    <p>and in the two database addresses use the database's name inside Docker (often <code>db</code>) and its inside port, as in <code>postgresql://USER:PASSWORD@db:5432/chiron</code>.</p>
+    <p>If port 8900 is taken, pick another, for example <code>ASK_BIND=127.0.0.1:8906</code>, and use the same port in <code>ASK_URL</code> and <code>VITE_ASK_URL</code>.</p>
+  </div>
+</details>
+
+<details class="fold" id="windows">
+  <summary>On Windows <small>not tried yet</small></summary>
+  <div class="fold-body">
+    <p>Ask should work with Docker Desktop on Windows. It has not been tried there yet, so these are the differences to know:</p>
+    <ul>
+      <li>Run the commands in PowerShell. In step 1 use <code>copy env.example .env</code>. Use <code>python</code> where this page says <code>python3</code>.</li>
+      <li>In <code>.env</code>, write paths with forward slashes, for example <code>CHIRON_SRC=C:/Users/you/is4r-chiron</code>.</li>
+      <li>For the Ask tab, put the setting in a file instead of in front of the command: in the UI folder, a file named <code>.env.local</code> with the one line <code>VITE_ASK_URL=/ask</code>. Then build as usual.</li>
+      <li>If Ask cannot reach Ollama on the same PC, start Ollama with <code>OLLAMA_HOST=0.0.0.0</code>.</li>
+    </ul>
+  </div>
+</details>
+
+<details class="fold" id="ui-docker">
+  <summary>The UI is built with Docker</summary>
+  <div class="fold-body">
+    <p>In the UI's Dockerfile, add <code>ARG VITE_ASK_URL</code> and <code>ENV VITE_ASK_URL=${VITE_ASK_URL}</code> next to the <code>VITE_MUI_KEY</code> lines. Then build with <code>--build-arg VITE_ASK_URL=/ask</code>.</p>
+  </div>
+</details>
+
+<details class="fold" id="django-pages">
+  <summary>You use Chiron's built-in Django pages, not the React UI</summary>
+  <div class="fold-body">
+    <p>Two settings lines put an Ask link in their menu bar. In <code>settings.py</code>, after <code>TEMPLATES</code> is defined:</p>
+```python
+TEMPLATES[0]["DIRS"].append("/path/to/chiron-mcp/askpatch/templates")
+CHIRON_EXTRA_NAVBAR_ITEMS = "askpatch/ask_navbar.html"
+```
+    <p>In a <code>settings_custom.py</code>, <code>TEMPLATES</code> is not in scope. The comment at the top of <code>askpatch/templates/askpatch/ask_navbar.html</code> has the form that works there.</p>
+  </div>
+</details>
+
+<details class="fold" id="gateway">
+  <summary>A sign-on gateway signs people in <small>a header names the person</small></summary>
+  <div class="fold-body">
+    <p>Single sign-on in front of Chiron is fine as it is, as long as people end up logged in to Chiron. Where the gateway also names the person in a request header, tell Ask that header. Ask then takes a Chiron session only for the person the header names on the same request, and answers as nobody otherwise: not a login as another account, and not a browser that two people use.</p>
+```env
+CHIRON_SSO_USER_HEADER=X-Remote-User
+# only when the header carries an email address and Chiron's usernames leave out what follows the @
+CHIRON_SSO_STRIP_DOMAIN=1
+```
+    <ul>
+      <li>Only where Chiron's usernames are the header's value in lower case.</li>
+      <li>Only a header the gateway overwrites, and only while nothing but the gateway reaches Chiron's web server. <a href="full-stack.html#sign-on">A sign-on gateway in front</a> shows how to check both.</li>
+      <li>On such a site, the check's line about Chiron's login page looks for Chiron's front page instead.</li>
+    </ul>
+  </div>
+</details>
+
+<details class="fold" id="sqlite">
+  <summary>Chiron keeps its metadata in SQLite</summary>
+  <div class="fold-body">
+    <p>Then Ask cannot run in Docker: SQLite's file locks do not cross the container boundary. Run the same server in your deployment's own Python environment instead. Install chiron-mcp's dependencies there (<code>constraints.txt</code> pins what was tested), Node 22 with <code>npm install -g @anthropic-ai/claude-code</code>, and run it under systemd:</p>
+```bash
+CHIRON_MCP_CHIRON_SRC=/path/to/is4r-chiron CHIRON_MCP_PROJECT_DIR=/path/to/project \
+CHIRON_MCP_METADATA_DB=/path/to/db.sqlite3 CHIRON_MCP_WAREHOUSE_URL=postgresql://... \
+CHIRON_MCP_UI_URL=https://chiron.example.org CHIRON_MCP_REQUIRE_SESSION=1 \
+CHIRON_MCP_ALLOW_SAVE=1 python -m chiron_mcp.webapp
+```
+    <p>It listens on port 8900. The route and the tab are the same. Keep the Ask process on the machine that holds the SQLite file.</p>
+  </div>
+</details>
+
+<details class="fold" id="proxy">
+  <summary>Your network reaches the internet through a proxy</summary>
+  <div class="fold-body">
+    <p>For building Ask, set the proxy in Docker Desktop: Settings, Resources, Proxies. For answers, add these lines to <code>.env</code>:</p>
+```env
+HTTPS_PROXY=http://proxy.example.org:8080
+NO_PROXY=localhost,127.0.0.1,host.docker.internal,litellm
+```
+    <p><code>NO_PROXY</code> keeps Ask's calls to a model on your own computer, and to the translator, off the proxy.</p>
+  </div>
+</details>
+
+<h2 id="off">Turn it off, remove it, add it back</h2>
+<div class="cols">
+  <div class="box">
+    <p class="box-title">Turn it off for a while</p>
+```bash
+docker compose stop     # off
+docker compose start    # on again
+```
+    <p>Nothing is lost. While Ask is off, the Ask tab shows an error page and the rest of Chiron works as usual. Ask stays off after a reboot until you start it again.</p>
+  </div>
+  <div class="box">
+    <p class="box-title">Add it back later</p>
+    <p>Repeat steps 4 to 7. If you used <code>docker compose down</code> without <code>-v</code>, the old conversations come back too. If you deleted the folder, start from step 1.</p>
+  </div>
+</div>
+<h3 id="remove">Remove it completely</h3>
+<ol>
+  <li><code>docker compose down -v</code> stops Ask (and the translator, if you used it) and <b>deletes</b> its conversations and usage history. This cannot be undone. Leave out <code>-v</code> to keep them.</li>
+  <li><code>docker image rm chiron-askpatch</code> frees the disk space.</li>
+  <li>Delete the <code>/ask</code> lines from your web server and reload it.</li>
+  <li>Rebuild the UI without <code>VITE_ASK_URL</code> and deploy it. To remove the code too, delete <code>src/ask.tsx</code> and undo the two changes in <code>src/overrideConfig.tsx</code>.</li>
+  <li>Delete the <code>chiron-mcp</code> folder. Its <code>.env</code> holds your database password and model keys.</li>
+</ol>
+<p>Chiron is now exactly as before. The only things left are what people did through Ask that Chiron allows anyway: saved reports, patient groups opened in the query builder, and access changes made on the Admin page.</p>

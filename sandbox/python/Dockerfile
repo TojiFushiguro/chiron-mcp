@@ -2,12 +2,18 @@
 #   docker build -f sandbox/python/Dockerfile -t ask-sandbox-python:1 sandbox
 # A box has no network when it runs, so everything code may import is installed here, at
 # pinned versions, and pip itself is removed afterwards.
-FROM python:3.12-slim-bookworm
+# Base images by digest (the list for every platform, so a Mac and a server build the same):
+# a rebuild uses exactly these until they are raised on purpose, like the pins in
+# constraints.txt. Raised 19 Dec 2026.
+FROM python:3.12-slim-bookworm@sha256:632b142d1919e68b62ff253ce73cec78dc0ea7ae7809f096f50e36311ac3d0b2
+
+# Debian's security updates published since the base image was made.
+RUN apt-get update && apt-get -y upgrade && rm -rf /var/lib/apt/lists/*
 
 ENV PYTHONDONTWRITEBYTECODE=1 PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
 RUN pip install \
       numpy==2.1.3 pandas==2.2.3 scipy==1.14.1 statsmodels==0.14.4 scikit-learn==1.5.2 \
-      matplotlib==3.9.2 seaborn==0.13.2 plotly==5.24.1 pyarrow==18.0.0 openpyxl==3.1.5 \
+      matplotlib==3.9.2 seaborn==0.13.2 plotly==5.24.1 pyarrow==23.0.1 openpyxl==3.1.5 \
       lifelines==0.30.0 \
  && pip freeze > /opt/packages.txt \
  && pip uninstall -y pip setuptools wheel \

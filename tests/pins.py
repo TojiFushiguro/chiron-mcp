@@ -14,7 +14,11 @@ published.
   [fixes]      no pin is older than a published security fix: FLOORS below, as known on
                FLOORS_AS_OF;
   [worker]     the web server program's faults fixed in its newest version are in a part
-               this deployment does not use, as long as it is started the way it is now.
+               this deployment does not use, as long as it is started the way it is now;
+  [base]       every image recipe (the server's, the add-on's, the two code boxes) names its
+               base image by digest and takes Debian's security updates when it is built;
+  [lean]       the app images keep no package installer (npm, pip): nothing can be installed
+               in a running container, and the installers' own known holes go with them.
 
     .venv/bin/python tests/pins.py
 
@@ -34,7 +38,7 @@ ROOT = Path(__file__).resolve().parent.parent
 # inside the server's own image (the run that checks the image sets EXPECT_LOCKED)
 IN_IMAGE = os.environ.get("EXPECT_LOCKED") == "1" or Path("/.dockerenv").exists()
 
-FLOORS_AS_OF = "2026-12-17"
+FLOORS_AS_OF = "2026-12-19"
 # package, the release line it is about, the first version that carries the fixes, what they
 # are in general words, and where that is published
 FLOORS = [
@@ -42,6 +46,13 @@ FLOORS = [
      "https://docs.djangoproject.com/en/stable/releases/5.2.20/"),
     ("djangorestframework", "3.18", "3.18.3", "three security fixes (3.18.2 had them first, with a fault of its own)",
      "https://security-tracker.debian.org/tracker/source-package/djangorestframework"),
+    # found by a scan of the images with Grype on 19 Dec 2026
+    ("certifi", "2026", "2026.10.18", "takes out root certificates whose intermediate keys were exposed (rated critical)",
+     "https://github.com/advisories/GHSA-6q48-6c7w-9gw2"),
+    ("urllib3", "2", "2.8.0", "three fixes, two rated high (an unbounded chunk-size line, HTTPS proxy settings)",
+     "https://github.com/advisories/GHSA-vxq7-64xx-v4gw"),
+    ("PyJWT", "2", "2.15.0", "two fixes in reading signed tokens",
+     "https://github.com/advisories/GHSA-42vr-xj54-vc7v"),
 ]
 # Fixed in a newer version, in a part that is not used here: said, and the reason checked.
 NOT_USED_HERE = [
@@ -178,6 +189,37 @@ def part4() -> None:
           and "asgi" not in line.lower(), " ".join(line.split())[:200])
 
 
+RECIPES = ["deploy/Dockerfile", "askpatch/Dockerfile", "sandbox/python/Dockerfile", "sandbox/r/Dockerfile"]
+APP_RECIPES = ["deploy/Dockerfile", "askpatch/Dockerfile"]
+
+
+def part5() -> None:
+    for name in RECIPES:
+        path = ROOT / name
+        if not path.exists():
+            note(f"{name} is not here: its base image was not read")
+            continue
+        text = path.read_text()
+        stages = set(re.findall(r"(?mi)^FROM\s+\S+\s+AS\s+(\S+)", text))
+        bases = [b for b in re.findall(r"(?mi)^FROM\s+(\S+)", text) if b not in stages]
+        loose = [b for b in bases if not re.search(r"@sha256:[0-9a-f]{64}$", b)]
+        check(f"[base] {name}: every base image is named by digest", bool(bases) and not loose, loose or len(bases))
+        check(f"[base] {name}: Debian's security updates are taken when it is built",
+              re.search(r"apt-get (-y upgrade|upgrade -y)", text) is not None)
+    for name in APP_RECIPES:
+        path = ROOT / name
+        if path.exists():
+            text = path.read_text()
+            check(f"[lean] {name}: npm is removed once the model program is in, and pip once the packages are",
+                  "rm -rf /usr/local/lib/node_modules/npm" in text and "pip uninstall -y pip" in text)
+    if IN_IMAGE:
+        import importlib.util
+        left = [n for n, gone in (("npm", not Path("/usr/local/lib/node_modules/npm").exists()),
+                                  ("npx", not Path("/usr/local/bin/npx").exists()),
+                                  ("pip", importlib.util.find_spec("pip") is None)) if not gone]
+        check("[lean] in the server's image no package installer is left (npm, npx, pip)", not left, left)
+
+
 def main() -> int:
     if not (ROOT / "constraints.txt").exists():
         check("[pinned] the pins file (constraints.txt) is here", False, str(ROOT))
@@ -188,6 +230,7 @@ def main() -> int:
     part2(pins)
     part3(pins)
     part4()
+    part5()
     print(f"\n{'ALL PASS' if not FAILED else f'{FAILED} FAILED'}" + (f"  ({NOTES} note(s))" if NOTES else ""))
     return 1 if FAILED else 0
 
