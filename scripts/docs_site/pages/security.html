@@ -56,7 +56,7 @@ lead: How Ask keeps each person's data to that person, how hard that was tested,
 
 <h2 id="open">Package updates, 19 December</h2>
 <p>Ask's build now pins Django 5.2.20 and Django REST framework 3.18.3, the releases with their makers' latest security fixes (Django rates two of them high), and newer certifi, PyJWT and urllib3. Chiron's pages, its database steps and Ask's checks give the same results on the new versions as on the old.</p>
-<p>The images start from base images pinned by their fingerprint and take Debian's security updates when they are built. The image that serves people keeps no package installer (pip, npm), and neither do the code boxes. The Ask image and both code box images were scanned for known holes: each one with a fix available is fixed. What is left are packages of Debian's own that Debian has not fixed yet, or says it will not fix.</p>
+<p>The images start from base images pinned by their fingerprint and take Debian's security updates when they are built. The image that serves people keeps no package installer (pip, npm), and neither do the code boxes. The Ask image and both code box images were scanned for known holes: none rated high or critical that has a fix is left. What is left at those ratings are packages of Debian's own that Debian has not fixed yet, or says it will not fix. A few lower-rated ones are fixed only in newer releases: in Python 3.13 and later (Ask runs on Python 3.12), and in a newer release of a tracing library that the MCP package brings in, which the next update takes.</p>
 
 <h2 id="limits">What this does not cover</h2>
 <ul>
