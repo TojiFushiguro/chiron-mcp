@@ -19,6 +19,37 @@ KINDS = [
 
 RELEASES = [
     {
+        "date": "2026-12-20", "version": "abe7d18",
+        "title": "A Security tab for admins",
+        "announce": "A Security tab: Ask's protections, checked every night",
+        "summary": "Admins see Ask's 14 protections on a new Security tab, each with the checks behind it and when they "
+                   "last ran. The checks run outside Ask, every night. Chiron's page no longer stays blank when the "
+                   "sign-in in front of it has expired.",
+        "changes": [
+            ("new", "A Security tab on the Admin page, for admins only: the 14 protections, the checks behind each, "
+                    "where and when they ran, the runs, and a banner when a check fails or the checks stop running. It "
+                    "shows counts and the names of checks, never an answer or a value from the data."),
+            ("new", "The checks run from a timer on the server, outside Ask: the quick ones every night, the full ones "
+                    "with real questions once a week. Run quick checks and Run full checks start a run now, Stop ends "
+                    "one. Set up once with `deploy/security/checks.py install`."),
+            ("new", "Code runs on the Usage tab: who ran code, how many runs, how many failed, the time in the box and "
+                    "the languages."),
+            ("fixed", "Chiron's page is no longer left blank when its own files cannot load, as happens when the "
+                      "sign-in in front of it has expired: it goes through the sign-in once and comes back, and if that "
+                      "does not help it says so, with a Sign in again button."),
+            ("improved", "A group a statistical method made (a cluster) is described by what the code counted in it, so "
+                         "a group is no longer called \"patients with no X\" when a few of them have X."),
+            ("improved", "The add-on pins the packages a site's own Chiron brought in when it was tested (django-q2, "
+                         "openpyxl and two they need), so a rebuild takes the same versions."),
+            ("security", "opentelemetry-api 1.45.2, with its makers' fixes for two findings rated medium."),
+            ("improved", "The Security page opens with the checks at a glance: Ask and the add-on, the checks behind each "
+                         "promise, where they ran, and the scans of the images."),
+            ("improved", "The docs open in light mode. Dark is one click on the button at the top, and stays picked."),
+        ],
+        "update": "Update as usual ([Update Ask](updating.html#update)). On the full stack, set up the Security tab's "
+                  "checks once, `sudo python3 deploy/security/checks.py install`, then recreate the Ask container.",
+    },
+    {
         "date": "2026-12-19", "version": "17c5411",
         "title": "Security updates, and a group chat from a conversation",
         "announce": "Security updates for Ask's packages and images",
