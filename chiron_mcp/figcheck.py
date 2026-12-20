@@ -59,7 +59,9 @@ _DATE = re.compile(
     rf"|\b{_MONTH}\s+\d{{4}}(?![\w])"
     r"|\b\d{1,2}:\d{2}(?::\d{2})?(?:\s?(?:[AaPp]\.?[Mm]\.?))?")
 # What is said in double quotes is someone's words, an example question: not a figure given.
-_QUOTED = re.compile(r"\"[^\"\n]{0,300}\"|“[^”\n]{0,300}”")
+# A curly quote's text stops at the next opening quote too: on a run of “ with no ” the
+# search then moves on at once, instead of reading 300 characters from each one.
+_QUOTED = re.compile(r"\"[^\"\n]{0,300}\"|“[^“”\n]{0,300}”")
 
 _BOUND = re.compile(r"(?:[<>≤≥≦≧]=?|=<|=>)\s*$")
 # A list's numbering ("10. Asthma") and how many a list shows ("the top 10"): not data.
