@@ -19,6 +19,30 @@ KINDS = [
 
 RELEASES = [
     {
+        "date": "2026-12-20", "version": "83e6cc1",
+        "title": "Every figure is checked before an answer is shown",
+        "announce": "Every figure in an answer is checked before it is shown",
+        "summary": "Ask now checks every figure an answer gives against what Chiron or a code run returned, not only "
+                   "the one it opens with. An answer that fails is asked for once more, and a figure Ask still cannot "
+                   "check is named under the answer.",
+        "changes": [
+            ("improved", "Every figure in an answer, in its words, tables, charts and PDF reports, is checked before the "
+                         "answer is shown. It must be one Chiron or a code run returned (or rounded from one with more "
+                         "digits), one the question or an earlier answer gave, or a percentage, sum or difference that "
+                         "code works out again from two figures beside it. Before, only the figure an answer opened with "
+                         "was checked. See [Where a figure comes from](accuracy.html#source)."),
+            ("improved", "An answer with a figure from no tool is held back and the AI is asked once to check it. The "
+                         "answer that comes back is shown with a line naming any figure Ask still could not check."),
+            ("fixed", "A figure is no longer rounded from one that was already rounded: code printed p = 0.0875 and an "
+                      "answer said p = 0.088, where 0.087 was right. The code tool now prints each figure as the answer "
+                      "gives it, and the answer copies it as printed."),
+            ("improved", "The Trace shows the check figure by figure: the result each figure came from, what it was "
+                         "rounded from, and the two figures a percentage was worked out from."),
+            ("improved", "The server's nightly checks and the Security tab include the new check, under Answers are right."),
+        ],
+        "update": "Update as usual ([Update Ask](updating.html#update)).",
+    },
+    {
         "date": "2026-12-20", "version": "723bb18",
         "title": "A Security tab for admins",
         "announce": "A Security tab: Ask's protections, checked every night",

@@ -10,7 +10,7 @@ The pages of the Ask docs, in reading order, as Markdown: Overview, What Ask is,
 
 What Ask is, how it keeps Chiron's permissions, and how to add it to a Chiron you already run.
 
-New: [A Security tab: Ask's protections, checked every night](changelog.html#v-723bb18)
+New: [Every figure in an answer is checked before it is shown](changelog.html#v-83e6cc1)
 
 Ask is an add-on for Chiron. People ask about a dataset in plain words, and the answer comes from Chiron's own query engine, run with their own permissions.
 
@@ -130,7 +130,7 @@ Admins also get an [Admin page](running.html#admin): usage and cost per person, 
 - **It is not a general chatbot.** It answers from one dataset, with Chiron's tools and nothing else. When something cannot be answered, it says so in one sentence.
 - **It does not give anyone more than Chiron gives them.** Code checks that on every question. The AI has no say in it. See [How it works](how-it-works.html).
 - **It does not change your data.** It reads. What it writes is only what a person's own message asks for and Chiron allows anyway: a saved report, columns in their Results tab, a query opened in the builder. Deleting a report takes a button.
-- **It is not always right.** Every figure comes from Chiron's query engine, and code checks the figure an answer leads with before it is shown. But the AI chooses which variable to count, and it can choose badly. The trace and the Query button are there so that a person can check.
+- **It is not always right.** Every figure comes from Chiron's query engine, and code checks every figure in an answer before it is shown. But the AI chooses which variable to count, and it can choose badly. The trace and the Query button are there so that a person can check.
 - **Lists are for one patient or a small group.** A list holds at most 500 records and an export at most 50,000 rows.
 
 ## What it costs to run
@@ -196,7 +196,7 @@ An answer opens with the figure, then says what was counted: which value, which 
 
 The Trace of that answer, at Summary.
 
-Under every answer. It names the model that answered, lists each call to Chiron with what came back, and shows the time and cost. **Show step** opens a call in full. The **Checks** compare every figure in the answer with what Chiron returned. They say so when a figure appears in no result, or when the model worked it out itself, as with a percentage or a difference: check that arithmetic against the counts.
+Under every answer. It names the model that answered, lists each call to Chiron with what came back, and shows the time and cost. **Show step** opens a call in full. The **Checks** compare every figure in the answer with what Chiron or a code run returned. They name any figure that appears in no result, and any the model worked out from two figures beside it, such as a percentage, which code works out again to check it.
 
 Summary is enough for most questions. Detailed adds where each figure came from, and Debug the raw record, for an admin looking into a wrong answer. Copy JSON and Download hand the whole trace on. A trace can hold patient rows, so send it only where patient data may go.
 
@@ -331,7 +331,7 @@ Every padlock is code. One question passes eight of them before the answer is sh
 | 13. | Chiron's engine, as you | The query is built by Chiron's own code, with your account. That code swaps PHI-flagged variables for their de-identified forms or refuses them, limits patients and variables to your permission groups, and masks small counts for an aggregate-only account. The ceiling reaches this step too. | The variable is refused, the patients are left out, or the count shows as "<5". |
 | 14. | Warehouse | The SQL runs on the warehouse database. A query that runs too long is stopped (240 seconds unless changed). If you leave, it is cancelled within seconds. Lists are capped: 500 records in a list, 50,000 rows in an export. |  |
 | 15. | The AI writes the answer | The result goes back to the model, which may call tools again. Then it writes the answer, with optional blocks for a chart, a PDF report and suggested follow-ups. |  |
-| 16. | Answer checks | Before anything is shown: the figure the answer leads with must be one a tool returned; a count must be written in digits; a Query button is offered only when its cohort, counted again as you, gives the figure the answer leads with; links into Chiron, email addresses and server paths are removed. | The answer is held back and the model is asked once to check it. |
+| 16. | Answer checks | Before anything is shown: every figure must be one a tool returned (or a percentage, sum or difference worked out again from two beside it); a count must be written in digits; a Query button is offered only when its cohort, counted again as you, gives the figure the answer leads with; links into Chiron, email addresses and server paths are removed. | The answer is held back and the model is asked once to check it. The answer that comes back is shown with a line naming any figure still not from a tool. |
 | 17. | The answer appears | Events stream to the page as they happen: progress, trace steps, the Query button, suggested follow-ups, the answer. The page turns the answer's markdown into HTML through a sanitizer and draws charts and tables itself. |  |
 | 18. | Kept after the answer | The trace, the conversation's entry, its groups, the model's transcript, one usage row and a few log lines. In Chiron nothing changes unless you asked for it: a saved report, new columns in Results, or the query opened in Chiron. | Section 6 lists each one. |
 
@@ -364,7 +364,7 @@ The AI chooses tool calls and writes the answer. It can be wrong about a figure,
 **Its limits**
 
 - 240 seconds per answer. A busy provider is retried, and the page says so.
-- An answer whose lead figure no tool returned is held back and checked once.
+- An answer with a figure no tool returned is held back and checked once.
 - If the provider refuses a model, Ask stops offering it and the next one answers.
 - If the transcript of a conversation is gone, the question starts a new one instead of failing.
 
@@ -441,7 +441,7 @@ Is it right? Where the figures in an answer come from, what is checked before an
 
 ## The short answer
 
-The AI never counts. Every figure in an answer comes from Chiron's own query engine, or from code run on data Chiron handed over, and code checks the figure an answer opens with before anyone sees it. In tests, against counts made straight from the database, Ask was right on nearly every question. It can still count the wrong thing, such as the wrong condition or the wrong reading of "over 65", so every answer says what it counted and carries the means to check it.
+The AI never counts. Every figure in an answer comes from Chiron's own query engine, or from code run on data Chiron handed over, and code checks every figure in an answer before anyone sees it. In tests, against counts made straight from the database, Ask was right on nearly every question. It can still count the wrong thing, such as the wrong condition or the wrong reading of "over 65", so every answer says what it counted and carries the means to check it.
 
 - **42 of 42** questions and flows right on a live server, 18 December 2026, each counted straight from the database first
 - **235 of 236** right with Haiku 5.5 on a benchmark of 100,000 made-up patients, October 2026
@@ -452,11 +452,11 @@ The AI never counts. Every figure in an answer comes from Chiron's own query eng
 
 *Diagram: A figure in an answer starts as Chiron's own count, made with your access. The AI turns the question into a query and writes the answer around the count. Code checks the answer before it is shown: the figure it leads with must be one Chiron returned. Chiron then counts the answer's patients again, as you, and the Query button is shown only if that count matches.*
 
-Read it left to right. The counts come up from Chiron, below; the AI only picks the query and writes the words. The dashed arrow is the hold-back: an answer whose lead figure Chiron did not return goes back to the AI once, to be checked.
+Read it left to right. The counts come up from Chiron, below; the AI only picks the query and writes the words. The dashed arrow is the hold-back: an answer with a figure Chiron did not return goes back to the AI once, to be checked.
 
 - **Chiron counts.** The AI turns the question into a query, and Chiron's own query engine runs it with your access. Where the [code tool](code-tool.html) is on, code can also work figures out, from data Chiron handed over, and the code is there to read.
 - **The AI writes the words around the count.** It may still work something out from the counts, such as a percentage or a difference. The Trace marks those figures, so they can be checked.
-- **Code checks the answer before it is shown.** The figure it opens with must be one that Chiron, or a code run, returned, in digits. If it is not, the answer is held back, and the AI is asked once to check it. The answer that comes back is shown whatever it says, with the check in its Trace.
+- **Code checks the answer before it is shown.** Every figure in it, in its words, its tables, its charts and its PDF reports, must be one that Chiron or a code run returned (or rounded from one with more digits), one the question or an earlier answer gave, or a percentage, sum or difference that code works out again from two figures beside it. A figure rounded from one that was already rounded at its last digit (0.0875 to 0.088) is not taken: that digit is gone, so either way may be wrong. If a figure fails, the answer is held back, and the AI is asked once to check it. The answer that comes back is shown with a line naming any figure Ask still could not check, and the check is in its Trace.
 - **Chiron counts again.** The Query button opens the answer's patients in Chiron. Ask offers it only when Chiron, counting those patients again as you, gets a figure the answer opens with. A click checks once more.
 
 ## How often it was right
@@ -487,7 +487,7 @@ In the first benchmark runs, the 81 wrong or missing answers were read by hand. 
 
 1. **Read what was counted.** The line after the figure names the value, its spellings and what was left out.
 2. **Press Query.** The same patients open in Chiron's query builder, with the filters Ask used. The number on the button is Chiron's own count.
-3. **Open the Trace.** Each call to Chiron is there with what came back, and **Show step** opens one in full. The **Checks** say whether every figure in the answer traces back to a Chiron result, and name any that do not.
+3. **Open the Trace.** Each call to Chiron is there with what came back, and **Show step** opens one in full. The **Checks** say whether every figure in the answer traces back to what Chiron or a code run returned, and name any that do not.
 4. **For an answer made with code,** press Show code: it is exactly what ran, on the patients you can see.
 5. **Ask for the table behind a chart,** or ask the question another way in a new chat. Two wordings that agree are a good sign.
 
@@ -2159,7 +2159,7 @@ Every layer is code. Layers 1 to 4 decide who is asking and are finished before 
 | 7. | Tool gates | Workspace right. Patient-level needs `deid` or `phi`. Analysis-view switch. Identifying columns need your switch. | A refusal in words. | `identity.require_*`, `server._require_concept_viewable`, `_withheld_columns` |
 | 8. | Chiron's engine | PHI flags and de-identified forms. Permission groups: patients and variables. Small counts masked. | Refused, left out, or shown as "<5". | Chiron: `Concept.user_can_*`, the permission clause of its query builder |
 | 9. | Database limits | A time limit per query (240 seconds unless changed). Cancelled when you leave. Caps on lists and exports. | An error the model reports. | `django_settings.py` |
-| 10. | Answer checks | Lead figure from a tool. Count in digits. Query button counted again as you. Links and paths removed. | Held back, checked once. | `webapp.headline_figure`, `verify_cohort`, `tidy` |
+| 10. | Answer checks | Every figure from a tool. Count in digits. Query button counted again as you. Links and paths removed. | Held back, checked once. | `figcheck.figures`, `verify_cohort`, `tidy` |
 | 11. | Reading it later | The trace: only the asker. A shared answer: only when the reader's level, switch and permission groups cover it. | A note in place of the answer. | `webapp.gated_turns`, `may_view`, `scope_covers` |
 | 12. | Group chats | Where switched on: one level per group, fixed when it is made. Every question runs as its asker, lowered to that level, names off unless the group shows names. Only people at or above the level are in it; asking needs exactly the group's permission groups. Checked at every opening and every question. | A refusal with the reason, or a notice instead of the group. | `groups.standing`, `identity.capped`, `webapp.ask_stream` |
 | 13. | What the server remembers | Variable lists, briefs and value lists are kept per set of rights, never per dataset alone. |  | `query._rights_key`, `_subject_key` |
@@ -2549,6 +2549,23 @@ What changed in Ask, newest first, and the version each change arrived in.
 **Which version do you run?** Ask's releases are not numbered: a version is a commit in the repository. In your `chiron-mcp` folder, `git log -1 --format="%h %ad" --date=short` shows yours. Every entry above it on the timeline is what an update brings.
 
 ## December 2026
+
+### Every figure is checked before an answer is shown (20 Dec, version 83e6cc1)
+
+Ask now checks every figure an answer gives against what Chiron or a code run returned, not only the one it opens with. An answer that fails is asked for once more, and a figure Ask still cannot check is named under the answer.
+
+**Improved**
+
+- Every figure in an answer, in its words, tables, charts and PDF reports, is checked before the answer is shown. It must be one Chiron or a code run returned (or rounded from one with more digits), one the question or an earlier answer gave, or a percentage, sum or difference that code works out again from two figures beside it. Before, only the figure an answer opened with was checked. See [Where a figure comes from](accuracy.html#source).
+- An answer with a figure from no tool is held back and the AI is asked once to check it. The answer that comes back is shown with a line naming any figure Ask still could not check.
+- The Trace shows the check figure by figure: the result each figure came from, what it was rounded from, and the two figures a percentage was worked out from.
+- The server's nightly checks and the Security tab include the new check, under Answers are right.
+
+**Fixed**
+
+- A figure is no longer rounded from one that was already rounded: code printed p = 0.0875 and an answer said p = 0.088, where 0.087 was right. The code tool now prints each figure as the answer gives it, and the answer copies it as printed.
+
+**When you update:** Update as usual ([Update Ask](updating.html#update)).
 
 ### A Security tab for admins (20 Dec, version 723bb18)
 
