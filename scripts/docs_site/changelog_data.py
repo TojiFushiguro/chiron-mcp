@@ -19,7 +19,7 @@ KINDS = [
 
 RELEASES = [
     {
-        "date": "2026-12-20", "version": "83e6cc1",
+        "date": "2026-12-20", "version": "4e2a70a",
         "title": "Every figure is checked before an answer is shown",
         "announce": "Every figure in an answer is checked before it is shown",
         "summary": "Ask now checks every figure an answer gives against what Chiron or a code run returned, not only "
@@ -39,6 +39,9 @@ RELEASES = [
             ("improved", "The Trace shows the check figure by figure: the result each figure came from, what it was "
                          "rounded from, and the two figures a percentage was worked out from."),
             ("improved", "The server's nightly checks and the Security tab include the new check, under Answers are right."),
+            ("fixed", "The check reads quoted text in an answer as quickly however long the answer is: a long run of "
+                      "opening quotes no longer slows it. The server's checks found it on their first run after the "
+                      "release."),
         ],
         "update": "Update as usual ([Update Ask](updating.html#update)).",
     },

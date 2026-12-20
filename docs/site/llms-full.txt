@@ -10,7 +10,7 @@ The pages of the Ask docs, in reading order, as Markdown: Overview, What Ask is,
 
 What Ask is, how it keeps Chiron's permissions, and how to add it to a Chiron you already run.
 
-New: [Every figure in an answer is checked before it is shown](changelog.html#v-83e6cc1)
+New: [Every figure in an answer is checked before it is shown](changelog.html#v-4e2a70a)
 
 Ask is an add-on for Chiron. People ask about a dataset in plain words, and the answer comes from Chiron's own query engine, run with their own permissions.
 
@@ -2550,7 +2550,7 @@ What changed in Ask, newest first, and the version each change arrived in.
 
 ## December 2026
 
-### Every figure is checked before an answer is shown (20 Dec, version 83e6cc1)
+### Every figure is checked before an answer is shown (20 Dec, version 4e2a70a)
 
 Ask now checks every figure an answer gives against what Chiron or a code run returned, not only the one it opens with. An answer that fails is asked for once more, and a figure Ask still cannot check is named under the answer.
 
@@ -2564,6 +2564,7 @@ Ask now checks every figure an answer gives against what Chiron or a code run re
 **Fixed**
 
 - A figure is no longer rounded from one that was already rounded: code printed p = 0.0875 and an answer said p = 0.088, where 0.087 was right. The code tool now prints each figure as the answer gives it, and the answer copies it as printed.
+- The check reads quoted text in an answer as quickly however long the answer is: a long run of opening quotes no longer slows it. The server's checks found it on their first run after the release.
 
 **When you update:** Update as usual ([Update Ask](updating.html#update)).
 
