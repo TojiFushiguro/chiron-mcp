@@ -10,7 +10,7 @@ The pages of the Ask docs, in reading order, as Markdown: Overview, What Ask is,
 
 What Ask is, how it keeps Chiron's permissions, and how to add it to a Chiron you already run.
 
-New: [A Security tab: Ask's protections, checked every night](changelog.html#v-abe7d18)
+New: [A Security tab: Ask's protections, checked every night](changelog.html#v-723bb18)
 
 Ask is an add-on for Chiron. People ask about a dataset in plain words, and the answer comes from Chiron's own query engine, run with their own permissions.
 
@@ -2550,7 +2550,7 @@ What changed in Ask, newest first, and the version each change arrived in.
 
 ## December 2026
 
-### A Security tab for admins (20 Dec, version abe7d18)
+### A Security tab for admins (20 Dec, version 723bb18)
 
 Admins see Ask's 14 protections on a new Security tab, each with the checks behind it and when they last ran. The checks run outside Ask, every night. Chiron's page no longer stays blank when the sign-in in front of it has expired.
 
@@ -2574,6 +2574,7 @@ Admins see Ask's 14 protections on a new Security tab, each with the checks behi
 **Security**
 
 - opentelemetry-api 1.45.2, with its makers' fixes for two findings rated medium.
+- On the full stack, the web server keeps the referrer policy Ask's pages ask for, so a link followed from an Ask page no longer tells the other site the server's name. The new checks found it on their first run.
 
 **When you update:** Update as usual ([Update Ask](updating.html#update)). On the full stack, set up the Security tab's checks once, `sudo python3 deploy/security/checks.py install`, then recreate the Ask container.
 

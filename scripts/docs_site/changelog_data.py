@@ -19,7 +19,7 @@ KINDS = [
 
 RELEASES = [
     {
-        "date": "2026-12-20", "version": "abe7d18",
+        "date": "2026-12-20", "version": "723bb18",
         "title": "A Security tab for admins",
         "announce": "A Security tab: Ask's protections, checked every night",
         "summary": "Admins see Ask's 14 protections on a new Security tab, each with the checks behind it and when they "
@@ -42,6 +42,9 @@ RELEASES = [
             ("improved", "The add-on pins the packages a site's own Chiron brought in when it was tested (django-q2, "
                          "openpyxl and two they need), so a rebuild takes the same versions."),
             ("security", "opentelemetry-api 1.45.2, with its makers' fixes for two findings rated medium."),
+            ("security", "On the full stack, the web server keeps the referrer policy Ask's pages ask for, so a link "
+                         "followed from an Ask page no longer tells the other site the server's name. The new checks "
+                         "found it on their first run."),
             ("improved", "The Security page opens with the checks at a glance: Ask and the add-on, the checks behind each "
                          "promise, where they ran, and the scans of the images."),
             ("improved", "The docs open in light mode. Dark is one click on the button at the top, and stays picked."),
