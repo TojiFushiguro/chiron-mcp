@@ -5,7 +5,7 @@ lead: Is it right? Where the figures in an answer come from, what is checked bef
 ---
 
 <h2 id="answer">The short answer</h2>
-<p>The AI never counts. Every figure in an answer comes from Chiron's own query engine, or from code run on data Chiron handed over, and code checks the figure an answer opens with before anyone sees it. In tests, against counts made straight from the database, Ask was right on nearly every question. It can still count the wrong thing, such as the wrong condition or the wrong reading of "over 65", so every answer says what it counted and carries the means to check it.</p>
+<p>The AI never counts. Every figure in an answer comes from Chiron's own query engine, or from code run on data Chiron handed over, and code checks every figure in an answer before anyone sees it. In tests, against counts made straight from the database, Ask was right on nearly every question. It can still count the wrong thing, such as the wrong condition or the wrong reading of "over 65", so every answer says what it counted and carries the means to check it.</p>
 <div class="facts">
   <div class="fact"><b>42 of 42</b><span>questions and flows right on a live server, 18 December 2026, each counted straight from the database first</span></div>
   <div class="fact"><b>235 of 236</b><span>right with Haiku 5.5 on a benchmark of 100,000 made-up patients, October 2026</span></div>
@@ -18,7 +18,7 @@ lead: Is it right? Where the figures in an answer come from, what is checked bef
 <ul>
   <li><b>Chiron counts.</b> The AI turns the question into a query, and Chiron's own query engine runs it with your access. Where the <a href="code-tool.html">code tool</a> is on, code can also work figures out, from data Chiron handed over, and the code is there to read.</li>
   <li><b>The AI writes the words around the count.</b> It may still work something out from the counts, such as a percentage or a difference. The Trace marks those figures, so they can be checked.</li>
-  <li><b>Code checks the answer before it is shown.</b> The figure it opens with must be one that Chiron, or a code run, returned, in digits. If it is not, the answer is held back, and the AI is asked once to check it. The answer that comes back is shown whatever it says, with the check in its Trace.</li>
+  <li><b>Code checks the answer before it is shown.</b> Every figure in it, in its words, its tables, its charts and its PDF reports, must be one that Chiron or a code run returned (or rounded from one with more digits), one the question or an earlier answer gave, or a percentage, sum or difference that code works out again from two figures beside it. A figure rounded from one that was already rounded at its last digit (0.0875 to 0.088) is not taken: that digit is gone, so either way may be wrong. If a figure fails, the answer is held back, and the AI is asked once to check it. The answer that comes back is shown with a line naming any figure Ask still could not check, and the check is in its Trace.</li>
   <li><b>Chiron counts again.</b> The Query button opens the answer's patients in Chiron. Ask offers it only when Chiron, counting those patients again as you, gets a figure the answer opens with. A click checks once more.</li>
 </ul>
 
@@ -49,7 +49,7 @@ lead: Is it right? Where the figures in an answer come from, what is checked bef
 <ol class="steps small">
   <li><p><b>Read what was counted.</b> The line after the figure names the value, its spellings and what was left out.</p></li>
   <li><p><b>Press Query.</b> The same patients open in Chiron's query builder, with the filters Ask used. The number on the button is Chiron's own count.</p></li>
-  <li><p><b>Open the Trace.</b> Each call to Chiron is there with what came back, and <b>Show step</b> opens one in full. The <b>Checks</b> say whether every figure in the answer traces back to a Chiron result, and name any that do not.</p></li>
+  <li><p><b>Open the Trace.</b> Each call to Chiron is there with what came back, and <b>Show step</b> opens one in full. The <b>Checks</b> say whether every figure in the answer traces back to what Chiron or a code run returned, and name any that do not.</p></li>
   <li><p><b>For an answer made with code,</b> press Show code: it is exactly what ran, on the patients you can see.</p></li>
   <li><p><b>Ask for the table behind a chart,</b> or ask the question another way in a new chat. Two wordings that agree are a good sign.</p></li>
 </ol>

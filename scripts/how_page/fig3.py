@@ -41,7 +41,7 @@ def build() -> str:
     o.append(f'<text class="bandt" x="12" y="{yy - 14:.1f}">ON THE WAY OUT, AND AFTERWARDS</text>')
     bw = (W - 20 - 2 * 44) / 3
     outs = [
-        Node("Answer checks", ["The lead figure must come from a tool, a count is written in digits, the Query button is counted again as you, links and server paths are removed."], kind="gate", w=bw, num=9, tag="lock"),
+        Node("Answer checks", ["Every figure must come from a tool, a count is written in digits, the Query button is counted again as you, links and server paths are removed."], kind="gate", w=bw, num=9, tag="lock"),
         Node("Who may read it later", ["The trace: only the person who asked. A shared answer: only a reader whose level, identifying-columns switch and permission groups cover it, checked at every opening."], kind="gate", w=bw, num=10, tag="lock"),
         Node("Admin pages", ["Everyone's usage, reported answers and the access editor: superusers (and the usage group, for reading). Every change of access is logged."], kind="gate", w=bw, num=11, tag="lock"),
     ]

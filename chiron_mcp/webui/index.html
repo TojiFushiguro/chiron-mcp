@@ -848,7 +848,8 @@
   .figs th { text-align: left; font-weight: 600; color: var(--muted); font-size: 11.5px; padding: 3px 8px; border-bottom: 1px solid var(--line); }
   .figs td { padding: 4px 8px; border-bottom: 1px solid var(--line-2); vertical-align: top; }
   .figs td:first-child { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
-  .figs tr.missing td:first-child, .figs tr.missing td:last-child { color: var(--warn); }
+  .figs tr.missing td:first-child, .figs tr.missing td:last-child,
+  .figs tr.twice td:first-child, .figs tr.twice td:last-child { color: var(--warn); }
   .ok-t { color: var(--pass); } .no-t { color: var(--warn); }
 
   /* ------------------------------------------------------------- narrow */
@@ -6475,10 +6476,12 @@ function whatSection(turn, data) {
     if (f.tool) bits.push(`${f.tool} from tool results`);
     if (f.question) bits.push(`${f.question} from the question or the conversation's groups`);
     if (f.earlier) bits.push(`${f.earlier} from earlier answers`);
+    if (f.worked) bits.push(`${f.worked} worked out from figures beside them, and checked`);
     if (f.derived) bits.push(`${f.derived} derived`);
+    if (f.twice) bits.push(`${f.twice} rounded from a figure that was itself rounded`);
     if (f.missing) bits.push(`${f.missing} from no tool`);
     rows.push(['Figures', f.tool === f.total ? `all ${f.total} come from tool results` : `${f.total}: ${bits.join(', ')}`,
-      f.missing ? 'warn' : null]);
+      (f.missing || f.twice) ? 'warn' : null]);
   }
   rows.push(['Access', 'the model has no database access: it is started with no built-in tools and can only call Chiron']);
   sec.appendChild(kv(rows));
@@ -6622,15 +6625,18 @@ function figuresSection(turn, data) {
     const tr = el('tr', f.status);
     tr.appendChild(el('td', null, f.text));
     const td = el('td');
-    if (f.status === 'tool') {
+    if (f.status === 'tool' && f.step) {
       const go = el('button', 'link-btn', `${f.label} (${f.tool})`); go.type = 'button';
       go.onclick = () => jumpTo(turn, f.step);
-      td.append('In the result of ', go);
+      td.append(f.how === 'rounded' && f.printed ? `Rounded from ${f.printed} in the result of ` : 'In the result of ', go);
     } else {
       td.textContent = {
+        tool: 'In a tool result',
         question: 'In the question or the dataset description',
         earlier: 'From an earlier answer in this conversation',
+        worked: `Worked out from ${f.how || 'two figures beside it'}, and checked`,
         derived: 'Worked out by the model (a percentage or decimal); in no tool result',
+        twice: `Rounded from ${f.printed || 'a figure'}, which was itself rounded: the last digit may be wrong`,
         missing: 'In no tool result: computed by the model or made up',
       }[f.status] || f.status;
       if (f.near) {

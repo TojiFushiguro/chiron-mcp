@@ -51,7 +51,7 @@ def build() -> str:
     k13 = N(5, "Dictionary and groups", ["What Chiron's own code decides from."], kind="data")
     s14 = N(5, "Warehouse", ["Postgres. A slow query is stopped, and one you walked away from is cancelled. Lists and exports are capped."], kind="data", num=14)
     s15 = N(3, "Writes the answer", ["May call tools again first. Then text, with optional chart, report and follow-up blocks."], kind="model", num=15, tag="ai")
-    s16 = N(2, "Answer checks", ["Lead figure came from a tool? Count in digits? Query button counted again as you. Links, emails, server paths removed."], kind="gate", num=16, tag="gate", no="held back; the model is asked once to check")
+    s16 = N(2, "Answer checks", ["Every figure from a tool? Count in digits? Query button counted again as you. Links, emails, server paths removed."], kind="gate", num=16, tag="gate", no="held back; the model is asked once to check")
     s17 = N(0, "The answer appears", ["Streamed as it happens: progress, trace steps, Query button, follow-ups, answer. Markdown passes a sanitizer. Charts and tables are drawn in the page."], num=17)
     s18 = Node("Kept after the answer", kind="store", w=lane_x(5) + LANE_W - lane_x(2) - (LANE_W - NODE_W), num=18, cols=[
         ("Ask's own folder", ["Trace: every step, with tool inputs and outputs", "Conversation registry", "Groups (g1, g2): filters, no patients", "The model's transcript"]),

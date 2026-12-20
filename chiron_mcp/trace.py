@@ -41,7 +41,7 @@ import time
 import uuid
 from pathlib import Path
 
-from chiron_mcp import calllog, usage
+from chiron_mcp import calllog, figcheck, usage
 
 VERSION = 1
 
@@ -291,18 +291,8 @@ def _facts(name: str, args: dict, data) -> tuple[str, list[list[str]], str | Non
 _FIG = re.compile(r"(?<![\w.,])\d[\d,]*(?:\.\d+)?(?:\s?%)?")
 
 
-def in_identifier(text: str, start: int, end: int) -> bool:
-    """Whether the digits at text[start:end] belong to an identifier or a date rather than
-    stand as a figure: the run of letters, digits and hyphens around them holds a letter
-    (a patient id such as 079305db-b81c-4335-..., "COVID-19", "type-2") or two hyphens
-    (a date such as 1930-12-14, a code)."""
-    a, b = start, end
-    while a > 0 and (text[a - 1].isalnum() or text[a - 1] in "-_"):
-        a -= 1
-    while b < len(text) and (text[b].isalnum() or text[b] in "-_"):
-        b += 1
-    token = text[a:b].strip("-_")
-    return any(ch.isalpha() for ch in token) or token.count("-") >= 2
+# Whether digits belong to an identifier or a date rather than stand as a figure (figcheck).
+in_identifier = figcheck.in_identifier
 
 
 def _figures(text: str) -> list[dict]:
@@ -500,6 +490,9 @@ class Trace:
         # Figures earlier answers in the conversation stated or counted: a follow-up may
         # rightly repeat them ("6.7% of the 5,885") without a tool call of its own.
         self._earlier = {n for p in prior for n in p.get("numbers") or []}
+        # What this answer's own figures came from, as the server kept them (carry): a
+        # follow-up's figures are checked against them.
+        self._carry: list[str] | None = None
         # Claude Code reports cost summed over the whole resumed conversation; the last
         # traced answer's total is what to subtract to get this answer's share.
         self._prior_cost = prior[-1].get("cost") if prior else None
@@ -940,6 +933,11 @@ class Trace:
                 self._touch(self._post)
         self._guard(go)
 
+    def carry(self, numbers: list[str]) -> None:
+        """The numbers this answer's question, tools and answer gave, as printed: a follow-up
+        may give them again (webapp, figcheck). Kept in the trace as "numbers"."""
+        self._carry = list(numbers)
+
     def answer(self, text: str) -> None:
         def go():
             self.data["answer"] = text
@@ -976,7 +974,10 @@ class Trace:
                     self._log_tool(s)
             self.data.update(done=True, ended=self.now(), rc=rc, stderr=_clip(stderr or "", 20_000))
             self.data["cohorts"] = sorted(set(self._made))
-            self.data["numbers"] = _carried_numbers(self)
+            self.data["numbers"] = self._carry[:CARRY] if self._carry is not None else _carried_numbers(self)
+            # every number of the answer, its question and its tools, as printed (since 2026-12-20;
+            # before, only the answer's own and its counts): enough to check a follow-up by
+            self.data["carried"] = 2
             self.data["stats"] = _stats(self)
             self.data["figures"] = _figure_sources(self)
             self.data["calls"] = _calls(self)
@@ -1210,55 +1211,80 @@ def _share(total, followup: bool, before):
     return round(total - before, 6)
 
 
+CARRY = 20_000     # the most numbers an answer keeps for the follow-ups after it
+
+
 def _carried_numbers(tr: Trace) -> list[str]:
-    """Numbers a later follow-up may repeat: this answer's own and its counts."""
-    out = _numbers_in(tr.data.get("answer") or "")
+    """Numbers a later follow-up may give again without a tool call of its own: every number in
+    this answer, its question (and the dataset's description), and what its tools were asked
+    and returned, as printed. The server's own list (carry) when it kept one; this, from the
+    steps, when it did not (an answer stopped part way)."""
+    b = _step_backing(tr)
+    return figcheck.carried(b, figcheck.figures(tr.data.get("answer") or "", b), CARRY)
+
+
+def _step_backing(tr: Trace) -> "figcheck.Backing":
+    """What this answer's figures may come from, read from the trace: earlier answers, the
+    question, and each tool's input and output under its step's id."""
+    b = figcheck.Backing()
+    b.add_text(" ".join(sorted(tr._earlier)), "earlier")
+    b.add_text((tr.data.get("prompt") or {}).get("text") or "", "question")
+    b.add_text(tr.data.get("question") or "", "question")
     for s in tr._order:
-        if s["kind"] == "tool" and s.get("short") in ("count_cohort", "breakdown", "crosstab"):
-            out |= set(s.get("output_numbers") or [])
-    return sorted(out, key=float)[:3000]
+        if s["kind"] != "tool":
+            continue
+        if s.get("input") is not None:
+            b.add(json.dumps(s["input"]), s["id"])
+        if s.get("output") is not None:
+            b.add_data(s["output"], s["id"])
+        elif s.get("output_text"):
+            b.add(s["output_text"], s["id"])
+    return b
 
 
 def _figure_sources(tr: Trace) -> list[dict]:
-    """Where each number in the answer came from: which tool result, or none."""
+    """Where each figure in the answer came from: a tool's result, the question, an earlier
+    answer, two figures beside it (worked out, and checked), or none (figcheck). The server's
+    own check of the answer when it made one ("figure_check"), so the trace says what the
+    server decided; else the same check, from the trace's steps."""
     answer = tr.data.get("answer") or ""
     if not answer:
         return []
-    asked = _numbers_in(tr.data.get("question") or "") | _numbers_in((tr.data.get("prompt") or {}).get("text") or "")
-    # When a figure appears in several results, credit the tool most likely to have given
-    # it, latest call first: "841" in a values lookup and in a patient count is the
-    # count's, and a cohort's size in a count and in a breakdown of it is the count's.
-    rank = {"count_cohort": 0, "breakdown": 1, "crosstab": 1, "run_table": 2,
-            "run_saved_report": 2, "results": 2}
-    tools = sorted((s for s in tr._order if s["kind"] == "tool" and s.get("status") == "ok"),
-                   key=lambda s: (rank.get(s.get("short"), 3), -s["t0"]))
-    out, seen = [], set()
-    for f in _figures(answer):
-        n = _norm_num(f["value"])
-        # The same figure in the prose, a table and a chart ("4,034" and 4034) is one.
-        # Numbers under 10 are mostly names ("Type 2", "top 5") and are not checked.
-        if n in seen or (f["value"] < 10 and not (f["pct"] or f["decimal"])):
+    figs = (tr.data.get("post") or {}).get("figure_check")
+    if figs is None:
+        figs = [{"text": f["text"], "value": f["value"], "status": f["status"],
+                 "step": f.get("source") if f.get("source") not in ("question", "earlier") else None,
+                 "how": f.get("how"), "printed": f.get("printed"), "where": f.get("where")}
+                for f in figcheck.figures(answer, _step_backing(tr)) if f.get("status")]
+    worst = {"missing": 0, "twice": 1, "worked": 2}
+    tools = [s for s in tr._order if s["kind"] == "tool" and s.get("status") == "ok"]
+    out, at = [], {}
+    for f in figs:
+        # The same figure in the prose, a table and a chart ("4,034" and 4034) is one: the
+        # worst of what was found for it.
+        key = (round(float(f["value"]), 9), "%" in f["text"])
+        if key in at:
+            prev = out[at[key]]
+            if worst.get(f["status"], 9) < worst.get(prev["status"], 9):
+                out[at[key]] = _figure_item(tr, f, tools)
             continue
-        seen.add(n)
-        where = next((s for s in tools if n in set(s.get("output_numbers") or [])), None)
-        if where:
-            status, src = "tool", where
-        elif n in asked:
-            status, src = "question", None
-        elif n in tr._earlier:
-            status, src = "earlier", None
-        elif f["pct"] or f["decimal"]:
-            status, src = "derived", None
-        else:
-            status, src = "missing", None
-        item = {"text": f["text"], "value": f["value"], "status": status,
-                "step": src["id"] if src else None,
-                "tool": src.get("short") if src else None,
-                "label": src.get("label") if src else None}
-        if status == "missing":
-            item["near"] = _nearest(tools, f["value"])
-        out.append(item)
+        at[key] = len(out)
+        out.append(_figure_item(tr, f, tools))
     return out
+
+
+def _figure_item(tr: Trace, f: dict, tools: list[dict]) -> dict:
+    step = tr._steps.get(f.get("step")) if f.get("step") else None
+    item = {"text": f["text"], "value": f["value"], "status": f["status"],
+            "step": step["id"] if step else None,
+            "tool": step.get("short") if step else None,
+            "label": step.get("label") if step else None,
+            "how": f.get("how"), "printed": f.get("printed")}
+    if f["status"] == "tool" and not step:
+        item["label"] = "a tool"
+    if f["status"] == "missing":
+        item["near"] = _nearest(tools, f["value"])
+    return item
 
 
 def _nearest(tools: list[dict], value: float) -> dict | None:
@@ -1368,7 +1394,9 @@ def _calls(tr: Trace) -> dict:
            else (re.sub(r"^https?://", "", base).split("/")[0] if base else "Anthropic"))
     tools = [s for s in steps if s["kind"] == "tool"]
     figs = d.get("figures") or []
-    by = {k: sum(1 for f in figs if f.get("status") == k) for k in ("tool", "question", "earlier", "derived", "missing")}
+    by = {k: sum(1 for f in figs if f.get("status") == k) for k in ("tool", "question", "earlier", "derived", "missing",
+                                                                     "twice")}
+    by["worked"] = sum(1 for f in figs if f.get("status") == "worked")
     return {
         "model": model, "via": via,
         "model_calls": sum(1 for s in steps if s["kind"] == "model"),
@@ -1714,7 +1742,9 @@ def _checks(tr: Trace) -> list[dict]:
     # The answer's figures.
     figs = d.get("figures") or []
     missing = [f for f in figs if f["status"] == "missing"]
-    derived = [f for f in figs if f["status"] == "derived"]
+    twice = [f for f in figs if f["status"] == "twice"]
+    worked = [f for f in figs if f["status"] == "worked"]
+    derived = [f for f in figs if f["status"] == "derived"]     # traces from before 2026-12-20
     if missing:
         near = [f for f in missing if f.get("near")]
         hint = " ".join(f"{f['text']} is close to {_number(int(f['near']['value']))}, which "
@@ -1724,13 +1754,25 @@ def _checks(tr: Trace) -> list[dict]:
                           "The model computed these itself (a sum, a difference) or made them up. The "
                           "prompt says every figure must come from a tool result." + (" " + hint if hint else ""),
                           near[0]["near"]["step"] if near else None))
+    if twice:
+        out.append(_check("warn", "Rounded from a figure that was itself rounded: "
+                          + ", ".join(f"{f['text']} (from {f['printed']})" for f in twice[:8]),
+                          "The tool printed the figure already rounded at its halfway digit, so the digit "
+                          "that decides the next rounding is gone: the answer's last digit may be wrong. "
+                          "The code should print more digits, or the answer give the figure as printed.",
+                          twice[0].get("step")))
+    if worked:
+        out.append(_check("info", "Figures the model worked out, checked here: "
+                          + ", ".join(f"{f['text']} ({f['how']})" for f in worked[:8]),
+                          "Each is a percentage, sum or difference of two figures beside it in the answer, "
+                          "and the server worked it out again: it is right."))
     if derived:
         out.append(_check("info", "Percentages or decimals the model worked out: "
                           + ", ".join(f["text"] for f in derived[:8]),
                           "Not in any tool result; check the arithmetic against the counts."))
-    sourced = [f for f in figs if f["status"] in ("tool", "earlier")]
-    if sourced and not missing:
-        out.append(_check("pass", f"Every figure in the answer traces back to a Chiron result ({len(sourced)})"))
+    sourced = [f for f in figs if f["status"] in ("tool", "earlier", "question", "worked")]
+    if sourced and not missing and not twice:
+        out.append(_check("pass", f"Every figure in the answer traces back to a tool result ({len(sourced)})"))
 
     # What the server did with the answer.
     c = post.get("cohort") or {}
@@ -1818,7 +1860,7 @@ def prior(root: Path, thread: str, user) -> list[dict]:
         if not _owned_by(data, user):
             continue
         out.append({"question": data.get("question"), "cohorts": data.get("cohorts") or [],
-                    "numbers": data.get("numbers") or [],
+                    "numbers": data.get("numbers") or [], "carried": data.get("carried"),
                     "started": data.get("started") or 0,
                     # Claude Code's running total for the conversation, which the next
                     # answer's share is worked out from (cost_meter; before it existed, the

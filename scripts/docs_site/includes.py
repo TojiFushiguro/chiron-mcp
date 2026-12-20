@@ -131,7 +131,7 @@ KEYS = {
 FIGS = {
     "source": (_source, ["model", "check", "engine"],
                "Read it left to right. The counts come up from Chiron, below; the AI only picks the query and writes the words. "
-               "The dashed arrow is the hold-back: an answer whose lead figure Chiron did not return goes back to the AI once, "
+               "The dashed arrow is the hold-back: an answer with a figure Chiron did not return goes back to the AI once, "
                "to be checked."),
     "five": (fig0.build, [],
              "The AI sits between two pieces of code. It cannot change who is asking, and it never reads the database itself: "

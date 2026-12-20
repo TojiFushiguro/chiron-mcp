@@ -149,7 +149,10 @@ def main() -> int:
     check("check: figure in no tool result", has("appear in no tool result: 845"), titles)
     near = next(f for f in snap["figures"] if f["text"] == "845").get("near") or {}
     check("a missing figure points at Chiron's nearest count", near.get("value") == 841, near)
-    check("check: model-made percentage", has("Percentages or decimals the model worked out: 12.5%"), titles)
+    # A percentage no tool gave and no two figures beside it make is not "worked out": it is
+    # a figure from no tool like any other (figcheck, since 2026-12-20).
+    check("check: a percentage from no tool is named with the others",
+          any("appear in no tool result" in c["title"] and "12.5%" in c["title"] for c in snap["checks"]), titles)
     check("check: answer leads with another figure than its cohort", has("The answer leads with 845"), titles)
     check("check: chart with a single bar and no title", has("Chart: A chart with a single bar"), titles)
     check("check: hidden follow-up suggestion", has("suggested follow-up not shown"), titles)

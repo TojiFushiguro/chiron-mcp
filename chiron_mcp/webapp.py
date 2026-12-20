@@ -32,6 +32,7 @@ from urllib.parse import parse_qs, urlencode, urlparse
 from chiron_mcp import calllog
 from chiron_mcp import cells
 from chiron_mcp import coderun
+from chiron_mcp import figcheck
 from chiron_mcp import figure
 from chiron_mcp import gateway
 from chiron_mcp import groups
@@ -319,6 +320,10 @@ def tools_for_changes(tools: list[str], kinds: set[str]) -> list[str]:
 SYSTEM_PROMPT_FULL = """You are a research data analyst answering questions about one Chiron dataset.
 
 Use the chiron tools. Never invent a number: every figure must come from a tool result.
+Give each figure as the tool gave it, or rounded from one with more digits: never round a
+figure that is already rounded (0.0875 is not 0.088). A percentage of two figures goes only
+right beside both ("445 of 841 (52.9%)"). Ask checks every figure against the tool results
+before the answer is shown.
 
 Start with chiron_query for counts, breakdowns, top lists, patient lists and value
 ranges: describe the question in plain terms, as in its examples, and it finds every
@@ -526,7 +531,10 @@ an account, a file path, or which account a tool acted as.
 SYSTEM_PROMPT_SHORT = """You are a research data analyst answering questions about one Chiron dataset.
 
 Every figure you write must come from a tool result. Never estimate, add up or subtract
-figures yourself: chiron_query does any arithmetic exactly.
+figures yourself: chiron_query does any arithmetic exactly. Give each figure as the tool
+gave it, or rounded from one with more digits: never round a figure that is already rounded
+(0.0875 is not 0.088). A percentage of two figures goes only right beside both ("445 of 841
+(52.9%)"). Ask checks every figure against the tool results before the answer is shown.
 
 Asking Chiron. Call chiron_query for each question, describing it in plain terms as in its
 examples. It finds every spelling of each value, builds the query with Chiron's own
@@ -776,7 +784,10 @@ list or records, use chiron_query: it is faster and checked.
   Ages come as `age` (and `age` at each record in records), never as birth dates. A name
   recorded in several spellings comes in one (the most common, as chiron_query counts it):
   look at the values a column holds before matching one, and match it exactly as it is there.
-- Print the figures the answer needs, with labels. Make every chart interactive, one per HTML
+- Print every figure the answer will give, with a label, rounded as the answer gives it
+  (Python print(f"p = {p:.3f}"), R cat(sprintf("p = %.3f\\n", p))), and copy each into the answer
+  exactly as printed: never round a printed figure again, and never work one out yourself.
+  Make every chart interactive, one per HTML
   file in the current folder: Python fig.write_html("name.html", include_plotlyjs=False) with
   plotly; R htmlwidgets::saveWidget(p, "name.html", selfcontained = TRUE) with plot_ly or
   ggplotly. A clear title and axis labels. Leave its size to the page: no width, and a height
@@ -3441,9 +3452,35 @@ def _stop_program(proc) -> None:
             pass
 
 
+def unchecked_line(bad: list[dict]) -> str:
+    """The line under an answer whose figures could not all be checked, even when asked again."""
+    names = [f["text"] for f in bad[:6]]
+    said = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+    one = len(bad) == 1
+    return (f"Ask could not check {said} against what its tools returned, so check "
+            f"{'it' if one else 'them'} before using {'it' if one else 'them'}.")
+
+
+def _figures_for_trace(figs: list[dict], trace) -> list[dict]:
+    """The figure check as the trace keeps it: each checked figure with the trace step behind it."""
+    out = []
+    for f in figs:
+        if not f.get("status"):
+            continue
+        src = f.get("source")
+        step = src if src in (None, "question", "earlier") else trace.step_for_call(src)
+        item = {"text": f["text"], "value": f["value"], "status": f["status"], "step": step,
+                "how": f.get("how"), "printed": f.get("printed"), "where": f.get("where")}
+        if f["status"] in figcheck.UNBACKED:
+            item["line"] = f.get("line")
+        out.append(item)
+    return out
+
+
 def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: dict,
                  inherited: dict | None = None, tid: str = "", trace=tracing.OFF,
-                 known: set | None = None, env: dict | None = None, model: str | None = None):
+                 known: set | None = None, env: dict | None = None, model: str | None = None,
+                 backing: figcheck.Backing | None = None, figure_mode: str | None = None):
     """One headless Claude run, translated into page events.
 
     `inherited` is the cohort behind the conversation's previous Query button. A
@@ -3463,6 +3500,12 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
 
     Every event is also fed to `trace`, which records the run step by step, and the
     steps it changes go to the page as "trace" events (see trace.py).
+
+    With `backing` (figcheck.Backing: the conversation's figures so far, which this run's tool
+    calls and results are added to), every figure the answer gives is checked against it
+    before the answer is shown. `figure_mode` "hold": an answer with a figure no tool gave is
+    held back (outcome["unchecked"] names them) for the caller to ask once more; "note": it is
+    shown, with a line saying which figures could not be checked.
     """
     import queue
     import time
@@ -3474,6 +3517,10 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
     )
     tracker = _CohortTracker()
     tool_numbers: set[int] = set()
+    if backing is not None and cmd and figure_mode != "note":
+        # the prompt: the question, the dataset's description, the conversation's groups (not
+        # the note asking for a checked answer, which names the figures that were not)
+        backing.add_text(cmd[-1], "question")
     outcome.update(answered=False, rc=None, stderr="")
     THREADS.started(tid, proc, outcome, username)
     lines: queue.Queue = queue.Queue()
@@ -3535,6 +3582,9 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
                         if not raw.startswith("mcp__chiron__"):
                             continue
                         tracker.tool_use(block)
+                        if backing is not None:
+                            # what a tool was asked (a lab's cut-off, a code's scale) may be said
+                            backing.add(json.dumps(block.get("input") or {}), block.get("id") or "tool")
                         step = raw.replace("mcp__chiron__chiron_", "")
                         if step == "run_code":
                             box_calls.add(block.get("id"))
@@ -3549,6 +3599,8 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
                                 yield "code_box", "done"    # it never got in (the wait ran out): no longer in line
                             at_box = ""
                         tracker.tool_result(block)
+                        if backing is not None:
+                            backing.add(block.get("content"), block.get("tool_use_id") or "tool")
                         if not block.get("is_error"):
                             tool_numbers.update(_numbers_in(block.get("content")))
             elif kind == "result":
@@ -3575,10 +3627,32 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
                 if named:
                     outcome["title"] = named
                 text, followups = split_followups(raw)
-                # The answer's lead figure must be one a tool returned (plan P7). When it is
-                # not, the answer is held back and the caller asks once for a checked one.
+                # Every figure the answer gives must be one a tool gave (figcheck): when one
+                # is not, the answer is held back and the caller asks once for a checked one;
+                # the answer to that is shown, saying which figures it still could not check.
+                caveat = ""
+                if backing is not None and figure_mode:
+                    figs = figcheck.figures(text, backing)
+                    bad = figcheck.unbacked(figs)
+                    trace.post("figure_check", _figures_for_trace(figs, trace))
+                    trace.carry(figcheck.carried(backing, figs, tracing.CARRY))
+                    if bad and figure_mode == "hold":
+                        outcome.update(answered=True, unchecked=bad)
+                        trace.note("Figures not from a tool",
+                                   f"The answer gave {figcheck.describe(bad)}, which no tool result gives; "
+                                   "it was not shown, and the model was asked to check them.", status="warn")
+                        yield from _drain(trace)
+                        continue
+                    if bad:
+                        caveat = unchecked_line(bad)
+                        trace.note("Figures still not from a tool",
+                                   f"Asked to check them, the model still gave {figcheck.describe(bad)}; "
+                                   "the answer is shown with a line saying so.", status="warn")
+                        yield from _drain(trace)
+                # The answer's lead figure must be one a tool returned (plan P7): the check of
+                # it alone, for an answer whose figures cannot all be checked (above).
                 lead = headline_figure(text)
-                if (known is not None and tracker.counted and lead is not None
+                if (figure_mode is None and known is not None and tracker.counted and lead is not None
                         and lead not in tool_numbers and lead not in known):
                     outcome.update(answered=True, unbacked=lead)
                     trace.note("Lead figure not from a tool",
@@ -3673,7 +3747,7 @@ def _claude_turn(cmd: list[str], username: str, allow_superuser: bool, outcome: 
                 trace.post("cohort", decision)
                 if followups:
                     yield "followups", followups
-                answer = tidy(text)
+                answer = tidy(text + ("\n\n" + caveat if caveat else ""))
                 trace.post("tidy", _tidy_audit(text, answer))
                 trace.answer(answer)
                 yield from _drain(trace)
@@ -4086,10 +4160,20 @@ def _ask_stream(
     named_title = None
     try:
         yield "thread", tid
+        prior = tracing.prior(_trace_root(), tid, participants) if (TRACE and resume) else []
+        # The figures this answer may give (figcheck): each must come from a tool, the question
+        # or an earlier answer. A follow-up is checked so only when every earlier answer kept its
+        # figures (in its trace; traces from before 2026-12-20 did not): else its lead figure is.
+        backing = None
+        if not resume or (prior and all(p.get("carried") for p in prior)
+                          and len(prior) >= int((THREADS.entry(tid) or {}).get("turns") or 0)):
+            backing = figcheck.Backing()
+            for p in prior:
+                backing.add_text(" ".join(p.get("numbers") or []), "earlier")
         if TRACE:
             trace = tracing.Trace(
                 question=question, dataset=dataset, user=username, thread=tid, followup=resume,
-                prior=tracing.prior(_trace_root(), tid, participants) if resume else [],
+                prior=prior,
                 inherited=THREADS.cohort(tid) if resume else None, redact=_redact,
                 groups=_groups_dict(tid) if resume else None, access_level=level, details=details,
                 scope=(group.get("scope") if group else scope_of(dataset, username)) if dataset else None)
@@ -4164,7 +4248,8 @@ def _ask_stream(
                 trace.launched(cmd, prompt, system, resume)
                 yield from _saving(_claude_turn(cmd, username, allow_superuser, outcome, inherited, tid, trace,
                                                 known=_numbers_in(question) | _group_counts(tid), env=env,
-                                                model=model), trace)
+                                                model=model, backing=backing,
+                                                figure_mode="hold" if backing is not None else None), trace)
                 named_title = named_title or outcome.get("title")
                 if outcome.get("answered") or not _thinking_flag_refused(outcome):
                     break
@@ -4218,10 +4303,19 @@ def _ask_stream(
                 trace.error(message)
                 yield "error", message
             break
-        if (outcome.get("unbacked") is not None or outcome.get("nodigits")) and not outcome.get("cancelled"):
-            # Held back: its lead figure came from no tool, or it states no figure in digits.
-            # Ask once for a checked answer, and show that one whatever it says.
-            if outcome.get("unbacked") is not None:
+        if ((outcome.get("unbacked") is not None or outcome.get("nodigits") or outcome.get("unchecked"))
+                and not outcome.get("cancelled")):
+            # Held back: a figure in it came from no tool, or it states no figure in digits.
+            # Ask once for a checked answer, and show that one, saying which figures it still
+            # could not check.
+            if outcome.get("unchecked"):
+                note = ("Check before answering: no tool result gives these figures in your answer: "
+                        f"{figcheck.describe(outcome['unchecked'])}. Take each figure exactly as a tool "
+                        "returned it, or get it with a tool. A percentage, sum or difference of two "
+                        "figures may be worked out only right beside both of them (\"445 of 841 "
+                        "(52.9%)\"); a chart or a table may then show it too. Then give the whole "
+                        "answer again.")
+            elif outcome.get("unbacked") is not None:
                 fig = outcome["unbacked"]
                 note = (f"Check before answering: your answer led with {fig:,}, but no tool returned "
                         "that figure. Every figure must come from a tool result: get it with a tool "
@@ -4234,7 +4328,9 @@ def _ask_stream(
             outcome = {}
             trace.launched(cmd, note, SYSTEM_PROMPT, True)
             yield from _saving(_claude_turn(cmd, username, allow_superuser, outcome,
-                                            THREADS.cohort(tid), tid, trace, env=env, model=model), trace)
+                                            THREADS.cohort(tid), tid, trace, env=env, model=model,
+                                            backing=backing,
+                                            figure_mode="note" if backing is not None else None), trace)
             named_title = named_title or outcome.get("title")
         if group and not groups.is_group(THREADS.entry(tid)):
             # The group chat was deleted while this answer was written: it is not brought

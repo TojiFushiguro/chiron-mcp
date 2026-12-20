@@ -129,6 +129,7 @@
     "library_checks",
     "starter_pool",
     "lead_figure_check",
+    "figure_check",
     "how_page",
     "query_parts",
     "within_clause",
@@ -280,6 +281,11 @@
   },
   "lead_figure_check": {
    "name": "A lead figure no tool gave is held back",
+   "where": "image",
+   "in": "quick"
+  },
+  "figure_check": {
+   "name": "Every figure in an answer comes from a tool, or is held back",
    "where": "image",
    "in": "quick"
   },

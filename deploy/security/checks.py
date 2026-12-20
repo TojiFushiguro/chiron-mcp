@@ -91,7 +91,7 @@ IMAGE_SUITES = (
     "cli_walls page_walls planted_text change_gate figures slow_patterns page_patterns table_cells "
     "gateway_person header_login login_page pins strict_tools group_chats keep_chats ask_trace "
     "trace_calls call_log usage short_mode reports library library_checks starter_pool "
-    "lead_figure_check how_page query_parts within_clause value_groups security_page").split()
+    "lead_figure_check figure_check how_page query_parts within_clause value_groups security_page").split()
 # the real-question suites: (suite, file, arguments, extra settings, minutes allowed)
 QUESTION_SUITES = (
     ("identity", "permissions_identity.py", ["--workers", "1"], {}, 60),

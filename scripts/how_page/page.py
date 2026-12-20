@@ -64,8 +64,8 @@ STEPS = [
     ("15", "model", "The AI writes the answer",
      "The result goes back to the model, which may call tools again. Then it writes the answer, with optional blocks for a chart, a PDF report and suggested follow-ups.", ""),
     ("16", "gate", "Answer checks",
-     "Before anything is shown: the figure the answer leads with must be one a tool returned; a count must be written in digits; a Query button is offered only when its cohort, counted again as you, gives the figure the answer leads with; links into Chiron, email addresses and server paths are removed.",
-     "The answer is held back and the model is asked once to check it."),
+     "Before anything is shown: every figure must be one a tool returned (or a percentage, sum or difference worked out again from two beside it); a count must be written in digits; a Query button is offered only when its cohort, counted again as you, gives the figure the answer leads with; links into Chiron, email addresses and server paths are removed.",
+     "The answer is held back and the model is asked once to check it. The answer that comes back is shown with a line naming any figure still not from a tool."),
     ("17", "plain", "The answer appears",
      "Events stream to the page as they happen: progress, trace steps, the Query button, suggested follow-ups, the answer. The page turns the answer's markdown into HTML through a sanitizer and draws charts and tables itself.", ""),
     ("18", "store", "Kept after the answer",
@@ -83,7 +83,7 @@ GATES = [
     ("Tool gates", "Workspace right. Patient-level needs `deid` or `phi`. Analysis-view switch. Identifying columns need your switch {P}.", "A refusal in words.", "`identity.require_*`, `server._require_concept_viewable`, `_withheld_columns`"),
     ("Chiron's engine", "PHI flags and de-identified forms. Permission groups: patients and variables. Small counts masked {P}.", "Refused, left out, or shown as \"<5\".", "Chiron: `Concept.user_can_*`, the permission clause of its query builder"),
     ("Database limits", "A time limit per query (240 seconds unless changed). Cancelled when you leave. Caps on lists and exports.", "An error the model reports.", "`django_settings.py`"),
-    ("Answer checks", "Lead figure from a tool. Count in digits. Query button counted again as you. Links and paths removed.", "Held back, checked once.", "`webapp.headline_figure`, `verify_cohort`, `tidy`"),
+    ("Answer checks", "Every figure from a tool. Count in digits. Query button counted again as you. Links and paths removed.", "Held back, checked once.", "`figcheck.figures`, `verify_cohort`, `tidy`"),
     ("Reading it later", "The trace: only the asker. A shared answer: only when the reader's level, switch and permission groups cover it {P}.", "A note in place of the answer.", "`webapp.gated_turns`, `may_view`, `scope_covers`"),
     ("Group chats", "Where switched on: one level per group, fixed when it is made. Every question runs as its asker, lowered to that level, names off unless the group shows names. Only people at or above the level are in it; asking needs exactly the group's permission groups {P}. Checked at every opening and every question.", "A refusal with the reason, or a notice instead of the group.", "`groups.standing`, `identity.capped`, `webapp.ask_stream`"),
     ("What the server remembers", "Variable lists, briefs and value lists are kept per set of rights, never per dataset alone {P}.", "", "`query._rights_key`, `_subject_key`"),
@@ -216,7 +216,7 @@ MODEL_RULES = [
 # The limits around the model.
 MODEL_LIMITS = [
     "240 seconds per answer. A busy provider is retried, and the page says so.",
-    "An answer whose lead figure no tool returned is held back and checked once.",
+    "An answer with a figure no tool returned is held back and checked once.",
     "If the provider refuses a model, Ask stops offering it and the next one answers.",
     "If the transcript of a conversation is gone, the question starts a new one instead of failing.",
 ]
