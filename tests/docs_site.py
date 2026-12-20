@@ -164,6 +164,29 @@ check(f"the review's ratings and its places each add up to the {inc.FOUND} probl
 sec = pages["security.html"]
 check("the Security page leads with that figure, and lists the 14 promises",
       f"<b>{inc.FOUND}</b>" in sec and len(inc.PROMISES) == 14 and sec.count('<span class="num">') == 14)
+# the checks at a glance, at the top of the Security page (the user's call, 20 Dec 2026): the parts add up
+ask_ok, ask_run = sum(p[2] for p in inc.PLACES), sum(p[3] for p in inc.PLACES)
+card_wrong = [c["title"] for c in inc.OUTSIDE + inc.DATA
+              if f"<b>{inc._card_checks(c):,}</b> checks" not in sec or ("promise" in c and not 1 <= c["promise"] <= len(inc.PROMISES))]
+check(f"the Security page opens with the checks at a glance, and they add up: {ask_ok:,} of {ask_run:,} in {len(inc.PLACES)} places, "
+      f"{inc.ADDON[1]:,} in the add-on's image",
+      'id="at-a-glance"' in sec and sec.index('id="at-a-glance"') < sec.index('id="promises"')
+      and f"<b>{ask_ok:,}<small> / {ask_run:,}</small></b>" in sec
+      and f"<b>{ask_run + inc.ADDON[1]:,}</b><span>automated checks ran" in sec
+      and f"<b>{len(inc.PLACES) + 1}</b><span>places" in sec
+      and f"<b>{inc.holds()}<small> / {len(inc.PROMISES)}</small></b><span>promises hold" in sec
+      and inc.ADDON[0] <= inc.ADDON[1] and all(p[2] <= p[3] for p in inc.PLACES)
+      and all(live <= everywhere for _, _, live, everywhere, _, _ in inc.PROMISES)
+      and not card_wrong and sec.count('class="sec-count"') == len(inc.OUTSIDE) + len(inc.DATA),
+      card_wrong)
+check("the first page's live figure is the Security page's", f"A live server passes {inc.live_checks()} security checks" in text(pages["index.html"]))
+
+# light unless the reader picks dark (the user's call, 20 Dec 2026): nothing follows the computer's own setting
+css = files["assets/docs.css"]
+check("the docs open light, and turn dark only when the reader picks it",
+      "prefers-color-scheme" not in css and "matchMedia" not in js and ":root[data-theme=\"dark\"] {" in css
+      and "root.dataset.theme === 'dark'" in js and all(build.THEME_BOOT in t for t in pages.values()))
+
 stale = [n for n, t in pages.items() if re.search(r"(?i)travels in the address|in the address of its request", text(t))]
 check("no page says a question travels in a request's address (it travels in the body)", not stale, stale)
 

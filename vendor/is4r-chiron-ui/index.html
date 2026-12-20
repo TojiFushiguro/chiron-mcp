@@ -5,6 +5,62 @@
     <link rel="icon" type="image/svg+xml" href="/header.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Chiron</title>
+    <script>
+      // Never a blank page. Without its own code and styling (the files under assets/) the
+      // page shows nothing at all. Behind a sign-on gateway that is what an expired sign-in
+      // does: the files are sent to the sign-in page and the browser blocks them. So the
+      // page goes through Chiron's login page once (it sends a signed-in person straight
+      // back here), and if the files still cannot load, it says so instead of staying blank.
+      // Inline on purpose: a file of its own would be blocked the same way.
+      (function () {
+        var KEY = "chiron-page-signin", WAIT = 120000, done = false;
+        function show(signin) {
+          if (!document.body) {
+            document.addEventListener("DOMContentLoaded", function () { show(signin); });
+            return;
+          }
+          var box = document.createElement("div");
+          box.setAttribute("role", "alert");
+          box.style.cssText = "max-width:460px;margin:15vh auto 0;padding:0 24px;font:15px/1.6 system-ui,-apple-system,'Segoe UI',sans-serif;color:#18181b";
+          var title = document.createElement("p");
+          title.style.cssText = "font-size:18px;font-weight:600;margin:0 0 8px";
+          title.textContent = "Chiron could not load";
+          var text = document.createElement("p");
+          text.style.cssText = "margin:0 0 20px";
+          text.textContent = "Your sign-in has probably expired.";
+          var link = document.createElement("a");
+          link.href = signin;
+          link.textContent = "Sign in again";
+          link.style.cssText = "display:inline-block;padding:8px 16px;border-radius:6px;background:#18181b;color:#fff;text-decoration:none;font-weight:500";
+          var hint = document.createElement("p");
+          hint.style.cssText = "margin:20px 0 0;color:#52525b;font-size:13px";
+          hint.textContent = "If this keeps happening, close every window of this browser and open Chiron again, or clear this site's cookies.";
+          box.append(title, text, link, hint);
+          (document.getElementById("root") || document.body).append(box);
+        }
+        window.addEventListener("error", function (e) {
+          var el = e.target, url, m;
+          if (done || !el || !(el.tagName === "SCRIPT" || (el.tagName === "LINK" && /(^|\s)stylesheet(\s|$)/i.test(el.rel)))) return;
+          try { url = new URL(el.src || el.href, location.href); } catch (x) { return; }
+          // only the page's own files: same site, under <base>assets/
+          m = url.origin === location.origin && /^(.*\/)assets\/[^/]+$/.exec(url.pathname);
+          if (!m) return;
+          done = true;
+          var signin = m[1] + "accounts/login/?next=" + encodeURIComponent(location.pathname + location.search);
+          var last;
+          // once in two minutes, so a sign-in that does not help cannot send the page round in a circle
+          try { last = Number(sessionStorage.getItem(KEY)) || 0; } catch (x) { last = Date.now(); }
+          if (Date.now() - last > WAIT) {
+            try {
+              sessionStorage.setItem(KEY, String(Date.now()));
+              location.replace(signin);
+              return;
+            } catch (x) { /* no way to remember it: say so instead */ }
+          }
+          show(signin);
+        }, true);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

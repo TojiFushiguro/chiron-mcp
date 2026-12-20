@@ -1001,7 +1001,7 @@ class Trace:
                 ms=int(round(self.data["ended"])), model_ms=int(round(st.get("model_ms") or 0)),
                 chiron_ms=int(round(st.get("chiron_ms") or 0)), rc=rc,
                 limited=1 if self.data.get("limited") else 0,
-                group_chat=self.data.get("group"))
+                group_chat=self.data.get("group"), **code_stats(self._order))
             calllog.write("answer", **row)
             started = self.data.get("started")
             usage.record(row, started=started,
@@ -1862,6 +1862,43 @@ def turns(root: Path, thread: str, user) -> list[dict]:
                       "warn": sum(1 for c in checks if c.get("level") == "warn")},
         })
     return sorted(out, key=lambda t: t["at"])
+
+
+def code_stats(steps) -> dict:
+    """The code tool's runs in one answer, for the usage ledger: how many ran in a box, how
+    many of those failed (an error, the time or memory limit), the seconds they took there and
+    the languages. A call refused before any box started (no patients match, a table this
+    account may not have, the runner's refusal) carries no seconds and is not a run. Counts
+    only: no code, no output, no data."""
+    runs = failed = 0
+    seconds, langs = 0.0, set()
+    for s in steps or []:
+        if s.get("kind") != "tool" or s.get("short") != "run_code":
+            continue
+        res = s.get("output") if isinstance(s.get("output"), dict) else None
+        if res is None:  # a result too long to keep whole: read its first fields
+            text = s.get("output_text") if isinstance(s.get("output_text"), str) else ""
+            secs = re.search(r'"seconds":\s*([0-9.]+)', text)
+            if not secs:
+                continue
+            ok = re.search(r'"ok":\s*(true|false)', text)
+            lang = re.search(r'"language":\s*"(\w+)"', text)
+            res = {"seconds": secs.group(1), "ok": bool(ok and ok.group(1) == "true"),
+                   "language": lang.group(1) if lang else None}
+        if res.get("seconds") is None:
+            continue
+        try:
+            took = float(res.get("seconds"))
+        except (TypeError, ValueError):
+            continue
+        runs += 1
+        failed += 0 if res.get("ok") is True else 1
+        seconds += max(0.0, took)
+        lang = str(res.get("language") or (s.get("input") or {}).get("language") or "").strip().lower()
+        if lang in ("python", "r"):
+            langs.add(lang)
+    return {"code_runs": runs, "code_failed": failed, "code_seconds": round(seconds, 2),
+            "code_langs": ",".join(sorted(langs)) or None}
 
 
 def code_runs(data: dict) -> list[dict]:

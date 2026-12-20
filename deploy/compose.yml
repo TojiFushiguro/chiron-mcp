@@ -160,12 +160,18 @@ services:
       # container's own limit if it has one.
       CHIRON_MCP_CODE_ROWS: ${ASK_CODE_ROWS:-}
       CHIRON_MCP_CODE_BUILD_MB: ${ASK_CODE_BUILD_MB:-}
+      CHIRON_MCP_SECURITY_DIR: /security
     volumes:
       # The Claude login (made once with: docker compose exec -it ask claude), the Ask
       # server's conversation state and the usage ledger live in this home directory.
       - ask-home:/home/app
       # The runner's socket. Ask can send it a run; it cannot put a socket of its own there.
       - runner-socket:/run/ask-runner:ro
+      # The Security tab: the server's own checks run outside Ask, from a timer
+      # (security/checks.py, security/README.md). Ask only reads what they found, and may
+      # leave a request for a run or a stop; nothing else of theirs is in reach.
+      - ./security-state/results:/security/results:ro
+      - ./security-state/requests:/security/requests
     depends_on:
       chiron:
         condition: service_healthy

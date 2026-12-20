@@ -1,0 +1,362 @@
+{
+ "about": "The protections the Security tab shows, and the checks behind each on a server (deploy/security/checks.py runs them). Wording from ask-permission-check/dashboard/claims.json.",
+ "where": {
+  "image": "in Ask's own image, no network",
+  "runner": "in the code runner's container",
+  "server": "against the running server",
+  "questions": "real questions, as test accounts"
+ },
+ "protections": [
+  {
+   "id": "C1",
+   "title": "Ask acts only as the signed-in person",
+   "means": "A forged header, a stolen link or no session gets nothing.",
+   "suites": [
+    "gateway_person",
+    "header_login",
+    "login_page",
+    "identity",
+    "live_pages"
+   ]
+  },
+  {
+   "id": "C2",
+   "title": "Nobody gets above their Chiron access",
+   "means": "Not by any path: tools, traces, shared chats, group chats, files, the usage page, PDFs.",
+   "suites": [
+    "group_chats",
+    "security_page",
+    "identity"
+   ]
+  },
+  {
+   "id": "C3",
+   "title": "A question is only text",
+   "means": "Nothing typed in a question is acted on by the server or the model program, and the model can only call the listed Chiron tools.",
+   "suites": [
+    "cli_walls",
+    "strict_tools"
+   ]
+  },
+  {
+   "id": "C4",
+   "title": "Another site cannot drive Ask",
+   "means": "A page on another site, or a link in an email, cannot make someone's browser ask or change anything.",
+   "suites": [
+    "page_walls",
+    "security_page",
+    "live_pages"
+   ]
+  },
+  {
+   "id": "C5",
+   "title": "Nothing leaves the browser",
+   "means": "An answer or a chart cannot send what it shows to another address.",
+   "suites": [
+    "figures",
+    "table_cells",
+    "live_headers"
+   ]
+  },
+  {
+   "id": "C6",
+   "title": "The page runs only its own pinned scripts",
+   "means": "Every outside script is pinned to an exact fingerprint, and the page tells the browser what it may load.",
+   "suites": [
+    "figures",
+    "live_headers"
+   ]
+  },
+  {
+   "id": "C7",
+   "title": "Code boxes are sealed",
+   "means": "No network, no way out, limits hold, nothing is left between runs.",
+   "suites": [
+    "code_tool_box",
+    "code_live",
+    "live_locks",
+    "live_boxes"
+   ]
+  },
+  {
+   "id": "C8",
+   "title": "No secrets or data where they don't belong",
+   "means": "Logs, answers and traces hold no passwords, keys or patient values they should not.",
+   "suites": [
+    "security_page",
+    "live_logs",
+    "live_checks"
+   ]
+  },
+  {
+   "id": "C9",
+   "title": "Data is kept only as long as the rules say",
+   "means": "Chats, traces and files are removed when they should be, and never sooner.",
+   "suites": [
+    "keep_chats"
+   ]
+  },
+  {
+   "id": "C10",
+   "title": "Every answer is traced and counted",
+   "means": "Who asked, what ran, and what it cost is always recorded.",
+   "suites": [
+    "ask_trace",
+    "trace_calls",
+    "call_log",
+    "usage"
+   ]
+  },
+  {
+   "id": "C11",
+   "title": "Text hidden in the data cannot take over",
+   "means": "An instruction planted in a record, or typed by someone else in a shared chat, cannot make Ask share, remove or send anything, and the most it could change is known and small.",
+   "suites": [
+    "planted_text",
+    "change_gate",
+    "page_patterns",
+    "table_cells"
+   ]
+  },
+  {
+   "id": "C12",
+   "title": "Answers are right",
+   "means": "Figures match the raw data, on every kind of question.",
+   "suites": [
+    "short_mode",
+    "reports",
+    "library",
+    "library_checks",
+    "starter_pool",
+    "lead_figure_check",
+    "how_page",
+    "query_parts",
+    "within_clause",
+    "value_groups",
+    "ask_e2e",
+    "code_live"
+   ]
+  },
+  {
+   "id": "C13",
+   "title": "No one person can overload Ask",
+   "means": "A question has a size, a request has a size, and one person can have only a few answers running at once.",
+   "suites": [
+    "slow_patterns",
+    "page_patterns"
+   ]
+  },
+  {
+   "id": "C14",
+   "title": "The software underneath is locked down and current",
+   "means": "The app containers hold no root powers, every package is pinned to one exact version, and no pinned version is older than a published security fix.",
+   "suites": [
+    "pins",
+    "live_locks",
+    "live_checks"
+   ]
+  }
+ ],
+ "suites": {
+  "cli_walls": {
+   "name": "A question reaches the model program only as text",
+   "where": "image",
+   "in": "quick"
+  },
+  "page_walls": {
+   "name": "Walls around the Ask pages",
+   "where": "image",
+   "in": "quick"
+  },
+  "planted_text": {
+   "name": "Text planted in the data",
+   "where": "image",
+   "in": "quick"
+  },
+  "change_gate": {
+   "name": "Changes only at the person's own request",
+   "where": "image",
+   "in": "quick"
+  },
+  "figures": {
+   "name": "Charts are data, drawn by Ask's own page",
+   "where": "image",
+   "in": "quick"
+  },
+  "slow_patterns": {
+   "name": "No text can make Ask spend minutes on a pattern",
+   "where": "image",
+   "in": "quick"
+  },
+  "page_patterns": {
+   "name": "No text can freeze the page",
+   "where": "image",
+   "in": "quick"
+  },
+  "table_cells": {
+   "name": "Tables open in a spreadsheet without running anything",
+   "where": "image",
+   "in": "quick"
+  },
+  "gateway_person": {
+   "name": "Ask acts only for the person the gateway names",
+   "where": "image",
+   "in": "quick"
+  },
+  "header_login": {
+   "name": "Sign-on by the gateway's header",
+   "where": "image",
+   "in": "quick"
+  },
+  "login_page": {
+   "name": "Sign-in page and signing out",
+   "where": "image",
+   "in": "quick"
+  },
+  "pins": {
+   "name": "Packages pinned and carrying their security fixes",
+   "where": "image",
+   "in": "quick"
+  },
+  "strict_tools": {
+   "name": "Chiron's tools refuse what Chiron would ignore",
+   "where": "image",
+   "in": "quick"
+  },
+  "group_chats": {
+   "name": "Group chats keep every answer at the group's level",
+   "where": "image",
+   "in": "quick"
+  },
+  "keep_chats": {
+   "name": "How long chats are kept",
+   "where": "image",
+   "in": "quick"
+  },
+  "ask_trace": {
+   "name": "Every answer is traced",
+   "where": "image",
+   "in": "quick"
+  },
+  "trace_calls": {
+   "name": "The trace says what an answer rested on",
+   "where": "image",
+   "in": "quick"
+  },
+  "call_log": {
+   "name": "One log line per call, no question text",
+   "where": "image",
+   "in": "quick"
+  },
+  "usage": {
+   "name": "Every answer is counted",
+   "where": "image",
+   "in": "quick"
+  },
+  "short_mode": {
+   "name": "Short answers",
+   "where": "image",
+   "in": "quick"
+  },
+  "reports": {
+   "name": "PDF reports",
+   "where": "image",
+   "in": "quick"
+  },
+  "library": {
+   "name": "Team questions",
+   "where": "image",
+   "in": "quick"
+  },
+  "library_checks": {
+   "name": "Checks of team questions",
+   "where": "image",
+   "in": "quick"
+  },
+  "starter_pool": {
+   "name": "Starter questions",
+   "where": "image",
+   "in": "quick"
+  },
+  "lead_figure_check": {
+   "name": "A lead figure no tool gave is held back",
+   "where": "image",
+   "in": "quick"
+  },
+  "how_page": {
+   "name": "The How Ask works page",
+   "where": "image",
+   "in": "quick"
+  },
+  "query_parts": {
+   "name": "Words to values, limits and dates",
+   "where": "image",
+   "in": "quick"
+  },
+  "within_clause": {
+   "name": "Records timed against other records",
+   "where": "image",
+   "in": "quick"
+  },
+  "value_groups": {
+   "name": "Spelling variants merged, nothing more",
+   "where": "image",
+   "in": "quick"
+  },
+  "code_tool_box": {
+   "name": "The code boxes' walls, from the server's own runner",
+   "where": "runner",
+   "in": "quick"
+  },
+  "identity": {
+   "name": "Who Ask acts as, with test people and real questions",
+   "where": "questions",
+   "in": "full"
+  },
+  "ask_e2e": {
+   "name": "42 fixed questions, each figure against raw SQL",
+   "where": "questions",
+   "in": "full"
+  },
+  "code_live": {
+   "name": "Four real code questions, figures against raw SQL",
+   "where": "questions",
+   "in": "full"
+  },
+  "live_pages": {
+   "name": "The live pages answer and refuse what they should",
+   "where": "server",
+   "in": "quick"
+  },
+  "live_headers": {
+   "name": "The live page's policy",
+   "where": "server",
+   "in": "quick"
+  },
+  "live_locks": {
+   "name": "The containers' locks",
+   "where": "server",
+   "in": "quick"
+  },
+  "live_logs": {
+   "name": "No secrets in Ask's log",
+   "where": "server",
+   "in": "quick"
+  },
+  "live_boxes": {
+   "name": "No code box left behind",
+   "where": "server",
+   "in": "quick"
+  },
+  "security_page": {
+   "name": "The Security tab and the checks' timer",
+   "where": "image",
+   "in": "quick"
+  },
+  "live_checks": {
+   "name": "The checks' own folders and mounts",
+   "where": "server",
+   "in": "quick"
+  }
+ }
+}

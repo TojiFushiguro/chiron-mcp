@@ -211,6 +211,7 @@ INTERNAL = {
     "CHIRON_MCP_CODE_ROOM": "set by the Ask server for each answer with the code tool: what the person may still keep of code files",
     "CHIRON_MCP_CODE_LOCK": "set by the Ask server: the one lock under which answers build their tables for code, one at a time",
     "CHIRON_MCP_CODE_SOCKET": "where Ask reaches the code runner; the full stack sets it (`/run/ask-runner/runner.sock`)",
+    "CHIRON_MCP_SECURITY_DIR": "where Ask reads what the server's security checks found; the full stack sets it (`/security`, deploy/security/README.md)",
     "CHIRON_MCP_OPERATOR": "the operations tools of the MCP server on its own, not offered through Ask (README)",
     "CHIRON_MCP_TRANSPORT": "the MCP server on its own, for other clients (README, HTTP endpoint)",
     "CHIRON_MCP_HTTP_AUTH": "the MCP server on its own (README, HTTP endpoint)",

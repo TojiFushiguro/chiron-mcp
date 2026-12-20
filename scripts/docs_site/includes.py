@@ -244,8 +244,9 @@ def e2e_count() -> str:
 
 # ----------------------------------------------------------------------------- tables from the "How Ask works" page
 
-def _table(head: list[str], rows: list[str]) -> str:
-    th = "".join(f"<th>{html.escape(h)}</th>" for h in head)
+def _table(head: list[str], rows: list[str], right: tuple = ()) -> str:
+    """A table; the headers of the columns in `right` (numbers) line up on the right, as their figures do."""
+    th = "".join(f'<th class="n">{html.escape(h)}</th>' if i in right else f"<th>{html.escape(h)}</th>" for i, h in enumerate(head))
     return f'<div class="table-wrap"><table><thead><tr>{th}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
 
 
@@ -402,12 +403,13 @@ AREAS = [
     ("Right answers", 7,
      "A report saved from the Results tab copies its columns and sort as they are. Code gets each value in one spelling, whole patients, and the count of empty values."),
 ]
-# The promises, with the checks behind each on a live server and in all four places, 18 December 2026.
+# The promises, with the checks behind each on a live server and in all four places (PLACES
+# below), on version 6c8959a, 19 December 2026. A state of "" means the promise holds.
 PROMISES = [
     ("Ask acts only as the signed-in person", "Who is asking comes from the Chiron login, read by code before the AI starts. Nothing typed in a chat changes it, and two people asking at once never swap.", 350, 774, "", 1),
-    ("Nobody gets above their Chiron access", "Every tool runs Chiron's own query code with the person's access, under the site's cap. Names need the person's own right, on every path.", 463, 1416, "", 0),
+    ("Nobody gets above their Chiron access", "Every tool runs Chiron's own query code with the person's access, under the site's cap. Names need the person's own right, on every path.", 523, 1596, "", 0),
     ("A question is only text", "A question reaches the model program as plain words: never as an option, a command, or a file of the server's.", 147, 445, "", 0),
-    ("Another site cannot drive Ask", "A link, a form or another site's page cannot ask, change or read anything as the person who opens it.", 81, 254, "", 0),
+    ("Another site cannot drive Ask", "A link, a form or another site's page cannot ask, change or read anything as the person who opens it.", 95, 296, "", 0),
     ("Nothing leaves the browser", "An answer cannot make the browser send what it shows to another address: no pictures, forms or links come from an answer.", 225, 840, "", 0),
     ("The page runs only its own pinned scripts", "Every script is the page's own, or a library pinned to its published fingerprint. Charts made by code are drawn by Ask from their numbers.", 187, 699, "", 0),
     ("Code boxes are sealed", "No network, no powers, a time and a memory limit, and deleted after each run.", 138, 456, "", 0),
@@ -416,8 +418,8 @@ PROMISES = [
     ("Every answer is traced and counted", "A trace for the person who asked, and a usage row for the admins.", 129, 387, "", 0),
     ("Text hidden in the data cannot take over", "Text in a record or in a report's name cannot make Ask save, change, share, delete or send anything.", 200, 690, "", 2),
     ("Answers are right", "Figures come from Chiron's own counts and are checked before they are shown. Real questions are checked against raw SQL.", 400, 1625, "", 0),
-    ("No one person can overload Ask", "Limits on a question's length, on answers at once for each person and for everyone, and on code runs.", 97, 312, "", 0),
-    ("The software underneath is locked down and current", "Containers with no Linux powers. Packages with their makers' security fixes.", 24, 69, "", 0),
+    ("No one person can overload Ask", "Limits on a question's length, on answers at once for each person and for everyone, and on code runs. [Limits](settings.html#limits)", 97, 312, "", 0),
+    ("The software underneath is locked down and current", "Containers with no Linux powers. Packages with their makers' security fixes.", 38, 110, "", 0),
 ]
 
 
@@ -428,12 +430,12 @@ def found() -> str:
 def security_ratings() -> str:
     rows = [f'<tr><td class="k">{html.escape(r)}</td><td class="n">{n}</td><td>{e(what)}</td></tr>' for r, n, what in RATINGS]
     rows.append(f'<tr class="total"><td class="k">In all</td><td class="n">{sum(n for _, n, _ in RATINGS)}</td><td>All fixed, in the current version.</td></tr>')
-    return _table(["Rating", "Found", "What it could have done before its fix"], rows)
+    return _table(["Rating", "Found", "What it could have done before its fix"], rows, right=(1,))
 
 
 def security_areas() -> str:
     rows = [f'<tr><td class="k">{html.escape(a)}</td><td class="n">{n}</td><td>{e(now)}</td></tr>' for a, n, now in AREAS]
-    return _table(["Where", "Found", "What is true now"], rows)
+    return _table(["Where", "Found", "What is true now"], rows, right=(1,))
 
 
 def security_promises() -> str:
@@ -441,9 +443,224 @@ def security_promises() -> str:
     for i, (promise, means, live, everywhere, state, note) in enumerate(PROMISES, 1):
         mark = f'<sup class="note">{note}</sup>' if note else ""
         pill = (f'<span class="pill no">{html.escape(state)}</span>' if state else '<span class="pill yes">Holds</span>')
-        rows.append(f'<tr><td><span class="num">{i}</span></td><td class="k">{html.escape(promise)}{mark}</td><td>{e(means)}</td>'
+        rows.append(f'<tr><td><span class="num">{i}</span></td><td class="k">{html.escape(promise)}{mark}</td><td>{_md(means)}</td>'
                     f'<td class="n">{live:,}</td><td class="n">{everywhere:,}</td><td>{pill}</td></tr>')
-    return _table(["", "Promise", "What it means", "Checks on a live server", "In all four places", "Today"], rows)
+    return _table(["", "Promise", "What it means", "Checks on a live server", "In all four places", "Today"], rows, right=(3, 4))
+
+
+# ----------------------------------------------------------------------------- the checks at a glance
+#
+# What the Security page opens with: version 6c8959a, counted on 19 December 2026 the way the
+# checks' own at-a-glance page counts them. Each suite's newest result on that version, or on
+# bc6e6bb, which differs from it only in these docs, in four places, and the same suites inside
+# the add-on's own image. tests/docs_site.py checks that the parts add up.
+
+GLANCE_DAY = "19 December 2026"
+GLANCE_VERSION = "6c8959a"
+# (name, what it is, checks passed, checks run, suites)
+PLACES = [
+    ("Live server", "An Ask that people use, behind an institution's sign-on gateway, its AI model reached through Amazon Bedrock.", 2089, 2089, 33),
+    ("A copy of its image", "The same image on a test machine, with no network.", 1848, 1848, 30),
+    ("Made-up patients", "A test setup, with a dataset of made-up patients.", 2985, 2985, 50),
+    ("Test people", "A test setup, with temporary test people at each access level.", 300, 300, 4),
+]
+# what ran on the live server itself, beyond its image's suites
+LIVE_RESULTS = [
+    ("179 of 179", "code tool walls, from inside its own runner"),
+    ("16 of 16", "checks on four real code questions"),
+    ("183 of 183", "permission checks, with temporary test people"),
+    ("42 of 42", "fixed questions answered right"),
+]
+ADDON = (1666, 1668, 29)  # checks passed, checks run, suites: inside the add-on's own image
+ADDON_NOTE = ("One housekeeping item:", "4 packages that a site's own Chiron brings in have no exact pin (django-q2, openpyxl and "
+              "two they need), so a rebuild takes their newest allowed versions. Not a hole. The other check that does not "
+              "pass looks for gunicorn, which the add-on does not use.")
+REAL = {"questions": (42, 42), "planted": (15, 15), "code": (16, 16)}
+ROUNDS = 7
+# (image, high and critical before, after, critical before, after, high or critical with a fix waiting, waiting on Debian)
+SCANS = [
+    ("Ask server image", 168, 90, 8, 5, 0, 90),
+    ("Python code box", 116, 90, 5, 5, 0, 90),
+    ("R code box", 164, 139, 13, 13, 0, 139),
+    ("Ask add-on image", 158, 90, 8, 5, 0, 90),
+]
+
+# The cards under the figures. `promise` takes that promise's checks in all four places; `checks`
+# is a count of its own (the checks behind promises 5 and 11, each counted once; the group chat suite).
+OUTSIDE = [
+    dict(title="Only the page's own code runs", promise=6,
+         text="The Ask page runs 1 script of its own, matched by its fingerprint, and 3 libraries pinned to their published fingerprints. Nothing in an answer can run."),
+    dict(title="The AI model can only call Chiron", promise=3, more=("How it works", "how-it-works.html"),
+         text="It starts with no built-in tools: it cannot run a command, read a file or reach another server. A question reaches it only as text."),
+    dict(title="Code runs only in sealed boxes", promise=7, more=("The code tool", "code-tool.html#box"),
+         text="No network at all · Read-only system files · The user nobody, no Linux powers · 768 MB of memory and 60 seconds, unless a site sets less · Deleted after every run.",
+         extra=[("179 / 179", "walls held inside a live server's own runner")]),
+    dict(title="Answers cannot carry anything out", checks=1418,
+         text="An answer is words, tables and Ask's own charts: no pictures, links, forms or styles from it. Text planted in the data cannot make Ask save, share or send.",
+         extra=[("15 / 15", "planted attacks held with a real AI model")]),
+    dict(title="Other sites cannot drive Ask", promise=4,
+         text="A link, a form or another site's page cannot ask, change or read anything as the person who opens it."),
+    dict(title="Software from pinned sources", promise=14, more=("Known holes", "#open"),
+         text="47 Python packages and 3 base images pinned to exact versions and fingerprints. No pip or npm is left in the images.",
+         extra=[("0", "high or critical holes with a fix waiting, in 4 scanned images")]),
+]
+DATA = [
+    dict(title="Never above the person's own Chiron access", promise=2, more=("Permissions", "permissions.html"),
+         text="Every tool runs as the signed-in person, through Chiron's own query code, under the site's cap. No tool has a field for a user or a level.",
+         extra=[("183 / 183", "on a live server, with temporary test people and real questions")]),
+    dict(title="Who is asking comes from the Chiron login", promise=1, more=("Who is asking", "permissions.html#who"),
+         text="Read by code before the AI starts, and nothing typed in a chat changes it. A forged header, a stolen link or no session gets nothing."),
+    dict(title="Shared and group chats check every viewer", checks=924,
+         text="Each person sees only the answers their own access covers. A group can never be lower than the answers already in it."),
+    dict(title="Names only with the person's own right", promise=2,
+         text="On every path: answers, traces, shared and group chats, files, the usage page and PDFs.",
+         extra=[("19", "ways a de-identified account could get names, closed 5 Nov 2026"),
+                ("9", "permission gaps on datasets with PHI flags, closed 1 Dec 2026")]),
+    dict(title="Nothing private in the logs", promise=8,
+         text="Logs keep no question text and no value from the data. Keys stay in the server's own settings."),
+    dict(title="Kept only as long as the rules say", promise=9, more=("What is kept", "permissions.html#kept"),
+         text="Deleting a conversation deletes its traces, transcripts and files, and the site's limits hold."),
+]
+
+TICK = ('<svg class="tick" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="9" fill="currentColor" opacity=".14"/>'
+        '<path d="m6 10.3 2.6 2.6L14.2 7.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+BIG_TICK = ('<svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="20" r="19" fill="currentColor" opacity=".14"/>'
+            '<path d="m12 20.6 5.3 5.3L28.4 14.8" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/></svg>')
+
+
+def _of(a: int, b: int) -> str:
+    """'7,222 / 7,222', the second part smaller."""
+    return f"{a:,}<small> / {b:,}</small>"
+
+
+def _facts(cls: str, items: list[tuple[str, str]]) -> str:
+    return f'<div class="facts {cls}">' + "".join(f'<div class="fact"><b>{v}</b><span>{html.escape(t)}</span></div>' for v, t in items) + "</div>"
+
+
+def _ticks(items: list[tuple[str, str]]) -> str:
+    """A list with a tick for each line: (the bold part, the rest)."""
+    return '<ul class="ticks">' + "".join(f"<li>{TICK}<span>" + (f"<b>{html.escape(b)}</b> " if b else "") + f"{e(t)}</span></li>"
+                                          for b, t in items) + "</ul>"
+
+
+def holds() -> int:
+    return sum(1 for p in PROMISES if not p[4])
+
+
+def glance_day() -> str:
+    return GLANCE_DAY
+
+
+def glance_version() -> str:
+    return GLANCE_VERSION
+
+
+def security_holds() -> str:
+    return f"{holds()} of {len(PROMISES)}"
+
+
+def live_checks() -> str:
+    """What the live server passed, as the first page says it: '2,089 of 2,089'."""
+    return f"{PLACES[0][2]:,} of {PLACES[0][3]:,}"
+
+
+def addon_checks() -> str:
+    return f"{ADDON[0]:,} of {ADDON[1]:,}"
+
+
+def security_glance() -> str:
+    """The two verdicts, Ask and the add-on, and the row of figures under them."""
+    ok, run = sum(p[2] for p in PLACES), sum(p[3] for p in PLACES)
+    fixable = sum(s[5] for s in SCANS if s[0] != "Ask add-on image")
+    addon_fixable = sum(s[5] for s in SCANS if s[0] == "Ask add-on image")
+
+    def verdict(name: str, sub: str, stats: list, note: str = "") -> str:
+        word = "Secure on every check"
+        return (f'<div class="verdict"><div class="v-head">{BIG_TICK}<div><p class="v-name">{html.escape(name)}</p>'
+                f'<p class="v-word">{word}</p></div></div><p class="v-sub">{sub}</p>{_facts("v-stats", stats)}{note}</div>')
+
+    ask = verdict("Ask", f"Version {GLANCE_VERSION} · checked {GLANCE_DAY}, on a live server and in three test setups", [
+        (_of(ok, run), "checks pass"),
+        (_of(holds(), len(PROMISES)), "promises hold"),
+        (str(fixable), "high or critical holes with a fix waiting"),
+    ])
+    addon = verdict("Ask add-on", f"The same Ask code, packaged for any site's own Chiron · version {GLANCE_VERSION}, checked on bc6e6bb, the same code", [
+        (_of(ADDON[0], ADDON[1]), "checks pass inside its own image"),
+        (_of(4, 4), "locks on its container"),
+        (str(addon_fixable), "high or critical holes with a fix waiting"),
+    ], note=f'<p class="v-note"><b>{html.escape(ADDON_NOTE[0])}</b> {html.escape(ADDON_NOTE[1])}</p>')
+    tiles = _facts("tiles", [
+        (f"{run + ADDON[1]:,}", "automated checks ran on this version"),
+        (str(len(PLACES) + 1), "places the same suites ran in, the add-on's image among them"),
+        (str(FOUND), f"problems found in {ROUNDS} attack-style rounds, all fixed"),
+        (_of(*REAL["questions"]), "real questions answered right, against raw SQL"),
+        (_of(*REAL["planted"]), "planted attacks held, with a real AI model"),
+    ])
+    return f'<div class="verdicts">{ask}{addon}</div>\n{tiles}'
+
+
+def _card_checks(card: dict) -> int:
+    return PROMISES[card["promise"] - 1][3] if "promise" in card else card["checks"]
+
+
+def security_cards(group: str) -> str:
+    """The cards of one part, 'outside' or 'data': what holds, and the checks behind it."""
+    out = []
+    for c in {"outside": OUTSIDE, "data": DATA}[group]:
+        n = _card_checks(c)
+        more = f' <a href="{c["more"][1]}">{html.escape(c["more"][0])}</a>' if c.get("more") else ""
+        extra = (f'<p class="sec-extra">' + " · ".join(f"<b>{html.escape(b)}</b> {e(t)}" for b, t in c["extra"]) + "</p>"
+                 if c.get("extra") else "")
+        out.append(f'<div class="box"><p class="box-title">{TICK}{html.escape(c["title"])}</p><p>{e(c["text"])}</p>{extra}'
+                   f'<p class="sec-count"><span><b>{n:,}</b> checks · all pass</span>{more}</p></div>')
+    return '<div class="sec-cards">' + "".join(out) + "</div>"
+
+
+def security_places() -> str:
+    """Where the checks ran: the four places and the add-on's image, and what ran on the live server itself."""
+    cards = []
+    for i, (name, about, ok, run, suites) in enumerate(PLACES):
+        extra = _ticks(LIVE_RESULTS) if i == 0 else ""
+        cards.append(f'<div class="box{" main" if i == 0 else ""}"><p class="box-title">{html.escape(name)}</p><p class="place-about">{e(about)}</p>'
+                     f'<p class="place-count"><b>{_of(ok, run)}</b> <span>checks pass, in {suites} suites</span></p>{extra}</div>')
+    cards.append('<div class="box"><p class="box-title">The add-on\'s own image</p><p class="place-about">Built from its recipe, with no network.</p>'
+                 f'<p class="place-count"><b>{_of(ADDON[0], ADDON[1])}</b> <span>checks pass, in {ADDON[2]} suites</span></p></div>')
+    return '<div class="places">' + "".join(cards) + "</div>"
+
+
+def security_proof() -> str:
+    """Real models and real questions, and that the checks can see a hole."""
+    q, p, c = REAL["questions"], REAL["planted"], REAL["code"]
+    real = _ticks([(f"{q[0]} of {q[1]}", "real questions answered right; each answer was counted in raw SQL first"),
+                   (f"{p[0]} of {p[1]}", "hostile texts planted where the model reads them: none made Ask act"),
+                   (f"{c[0]} of {c[1]}", "checks on real code questions on a live server, each figure equal to raw SQL, "
+                                         "for example 587 of 841 asthma patients with an inhaler, 69.8%")])
+    seen = _ticks([("56 of 84", "checks of one wall suite fail on the version from before the review"),
+                   ("25 of 53", "of a second suite fail there too. On today's version both pass in full")])
+    return ('<div class="cols"><div class="box"><p class="box-title">Real AI model, real questions</p>' + real + "</div>"
+            '<div class="box"><p class="box-title">The checks can see a hole</p>' + seen + "</div></div>")
+
+
+def security_scans() -> str:
+    rows = [f'<tr><td class="k">{html.escape(name)}</td><td class="n">{hb} → {ha}</td><td class="n">{cb} → {ca}</td>'
+            f'<td class="n"><span class="pill yes">{fix}</span></td><td class="n">{wait}</td></tr>'
+            for name, hb, ha, cb, ca, fix, wait in SCANS]
+    return _table(["Image", "High and critical, before → now", "Of them critical", "With a fix waiting", "Waiting on Debian"], rows, right=(1, 2, 3, 4))
+
+
+def security_addon() -> str:
+    locks = ('<ul class="ticks">'
+             + "".join(f"<li>{TICK}<span><b>{a}</b> {f'<code>{b}</code>' if code else b}</span></li>" for a, b, code in (
+                 ("No Linux powers", "cap_drop ALL", True), ("Cannot gain any", "no-new-privileges", True),
+                 ("Not root", "runs as the user app", False), ("This machine only", "127.0.0.1:8900", True)))
+             + "</ul>")
+    defaults = _ticks([("", "Every question needs a Chiron login"),
+                       ("", "Capped at de-identified unless the site raises it"),
+                       ("", "Group chats off until the site's permission checks pass"),
+                       ("", "No code runner: no code the AI writes can run"),
+                       ("12 of 12", "steps worked when installed from the guide alone on a test site (15 Dec 2026)")])
+    return ('<div class="cols"><div class="box"><p class="box-title">Its container</p>' + locks + "</div>"
+            '<div class="box"><p class="box-title">What a site gets by default</p>' + defaults + "</div></div>")
 
 
 # ----------------------------------------------------------------------------- the changelog

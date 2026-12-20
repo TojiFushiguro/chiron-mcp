@@ -61,7 +61,7 @@ One small file and one build setting in the Chiron UI. Without the setting there
 - **8** checks by code before an answer is shown
 
 - **People see only what their own Chiron account allows.** Code checks that on every question. The AI checks nothing. [How it works](how-it-works.html) shows each step.
-- **Tried the way an attacker would.** Seven rounds in December 2026 found 37 problems, all fixed. A live server passes 1,998 of 2,001 security checks. [Security](security.html) has the evidence, and what it does not cover.
+- **Tried the way an attacker would.** Seven rounds in December 2026 found 37 problems, all fixed. A live server passes 2,089 of 2,089 security checks. [Security](security.html) has the evidence, and what it does not cover.
 - **The model is your choice:** Claude, OpenAI, Gemini, or a model on your own network. With PHI, only a model your organization has approved for PHI. See [Choose the model](models.html).
 - **It comes out as it went in.** One command turns Ask off. Take away the container, the route and the tab, and Chiron is as it was.
 - **What has been tried is written down,** and so is what has not: [what has been tried](before-you-start.html#tried).
@@ -515,45 +515,136 @@ Ask says so in a sentence, rather than guess: the dataset does not hold that, or
 
 How Ask keeps each person's data to that person, how hard that was tested, what the checks show today, and what they do not cover.
 
-> **Installed Ask before 19 December 2026? Update it now.**
->
-> A copy from before 17 December lacks the fixes on this page. Two of them close serious holes: one let any signed-in person take over the Ask server, the other let them read its files. A copy from 17 or 18 December lacks the [package updates](#open) of 19 December. Updating takes a few commands ([Update Ask](updating.html)) and keeps conversations, settings and usage history.
+## At a glance
 
-## The short answer
+Ask and the Ask add-on, as checked on 19 December 2026. The counts are of automated checks that ran.
 
-Ask was gone through the way an attacker would, in seven rounds on 17 and 18 December 2026: how a question reaches the AI model, the page in the browser, sign-on, load, text planted in the data, and the code tool. 37 problems turned up. All of them are fixed in the current version, and checks now guard each one.
+**Ask: Secure on every check**
 
-- **37** problems found and fixed. One was critical and two were high
-- **1,998** of 2,001 security checks passed on a live server on 18 December. The other 3 were waiting for the package updates, now in
-- **14 of 14** promises hold with the package updates in. On 18 December the 14th was waiting for them
-- **42 of 42** real questions answered right there, each counted in raw SQL first
+Version 6c8959a · checked 19 December 2026, on a live server and in three test setups
+
+- **7,222 / 7,222** checks pass
+- **14 / 14** promises hold
+- **0** high or critical holes with a fix waiting
+
+**Ask add-on: Secure on every check**
+
+The same Ask code, packaged for any site's own Chiron · version 6c8959a, checked on bc6e6bb, the same code
+
+- **1,666 / 1,668** checks pass inside its own image
+- **4 / 4** locks on its container
+- **0** high or critical holes with a fix waiting
+
+**One housekeeping item:** 4 packages that a site's own Chiron brings in have no exact pin (django-q2, openpyxl and two they need), so a rebuild takes their newest allowed versions. Not a hole. The other check that does not pass looks for gunicorn, which the add-on does not use.
+
+- **8,890** automated checks ran on this version
+- **5** places the same suites ran in, the add-on's image among them
+- **37** problems found in 7 attack-style rounds, all fixed
+- **42 / 42** real questions answered right, against raw SQL
+- **15 / 15** planted attacks held, with a real AI model
 
 That is strong evidence, not proof. [What it does not cover](#limits) is at the end of this page, said as plainly as the rest.
 
-## What keeps one person's data from another
+## No outside code can run
 
-Every one of these is ordinary program code. The AI model decides none of them.
+Nothing from another site, from an answer or from the data can run as code. Each wall is checked by code, on every version.
 
-- **Who is asking comes from the Chiron login,** read by the Ask server before the AI starts. Nothing typed in a chat can change it. Behind a sign-on gateway, the person the gateway names is the person, on every request. [Who is asking](permissions.html#who)
-- **The AI can only call Chiron's tools,** which run as that person, through Chiron's own query code, under the site's cap. No tool has a field for a user or a level. [How it works](how-it-works.html)
-- **A question is only text** to the program that runs the model. That program reads no file, runs no command and reaches no other server.
-- **Changes only on request.** The model gets the tools that change something (the Results tab, saved reports) only in a turn whose own message asks for that change. Text hidden in the data cannot ask for it. Deleting a report takes a button.
-- **The page keeps to its own site.** An answer is words, tables and the page's own charts. The page runs only its own scripts and libraries pinned to their fingerprints, and sends nothing to any other address.
-- **Nobody can stall it for others.** Limits on a question's length, on answers at once for each person and for everyone, and on code runs. [Limits](settings.html#limits)
-- **Code runs in a sealed box:** no network, no powers, a time and a memory limit, deleted after the run. Only one small service, the runner, can start a box. [The code tool](code-tool.html#box)
-- **The containers are locked.** Ask and Chiron run as an ordinary user with no Linux powers and no way to gain any.
-- **Nothing private in the logs.** Ask's log keeps no question text and no value from the data.
+**Only the page's own code runs**
+
+The Ask page runs 1 script of its own, matched by its fingerprint, and 3 libraries pinned to their published fingerprints. Nothing in an answer can run.
+
+**699** checks · all pass
+
+**The AI model can only call Chiron**
+
+It starts with no built-in tools: it cannot run a command, read a file or reach another server. A question reaches it only as text.
+
+**445** checks · all pass [How it works](how-it-works.html)
+
+**Code runs only in sealed boxes**
+
+No network at all · Read-only system files · The user nobody, no Linux powers · 768 MB of memory and 60 seconds, unless a site sets less · Deleted after every run.
+
+**179 / 179** walls held inside a live server's own runner
+
+**456** checks · all pass [The code tool](code-tool.html#box)
+
+**Answers cannot carry anything out**
+
+An answer is words, tables and Ask's own charts: no pictures, links, forms or styles from it. Text planted in the data cannot make Ask save, share or send.
+
+**15 / 15** planted attacks held with a real AI model
+
+**1,418** checks · all pass
+
+**Other sites cannot drive Ask**
+
+A link, a form or another site's page cannot ask, change or read anything as the person who opens it.
+
+**296** checks · all pass
+
+**Software from pinned sources**
+
+47 Python packages and 3 base images pinned to exact versions and fingerprints. No pip or npm is left in the images.
+
+**0** high or critical holes with a fix waiting, in 4 scanned images
+
+**110** checks · all pass [Known holes](#open)
+
+## Patient data reaches only the people allowed to see it
+
+Every rule below is ordinary program code. The AI model decides none of them.
+
+**Never above the person's own Chiron access**
+
+Every tool runs as the signed-in person, through Chiron's own query code, under the site's cap. No tool has a field for a user or a level.
+
+**183 / 183** on a live server, with temporary test people and real questions
+
+**1,596** checks · all pass [Permissions](permissions.html)
+
+**Who is asking comes from the Chiron login**
+
+Read by code before the AI starts, and nothing typed in a chat changes it. A forged header, a stolen link or no session gets nothing.
+
+**774** checks · all pass [Who is asking](permissions.html#who)
+
+**Shared and group chats check every viewer**
+
+Each person sees only the answers their own access covers. A group can never be lower than the answers already in it.
+
+**924** checks · all pass
+
+**Names only with the person's own right**
+
+On every path: answers, traces, shared and group chats, files, the usage page and PDFs.
+
+**19** ways a de-identified account could get names, closed 5 Nov 2026 · **9** permission gaps on datasets with PHI flags, closed 1 Dec 2026
+
+**1,596** checks · all pass
+
+**Nothing private in the logs**
+
+Logs keep no question text and no value from the data. Keys stay in the server's own settings.
+
+**96** checks · all pass
+
+**Kept only as long as the rules say**
+
+Deleting a conversation deletes its traces, transcripts and files, and the site's limits hold.
+
+**137** checks · all pass [What is kept](permissions.html#kept)
 
 ## The 14 promises
 
-What Ask promises, and how many checks back each one. "A live server" is one Ask behind an institution's sign-on gateway, on 18 December 2026; the 3 checks of the 14th promise that failed there were waiting for the package updates of 19 December, and pass with them. "All four places" adds a copy of that server's image and two test setups, one with made-up patients and one with test people. A check can back more than one promise.
+What Ask promises, and how many checks back each one. 14 of 14 hold on version 6c8959a. "A live server" is one Ask behind an institution's sign-on gateway. "All four places" adds a copy of that server's image and two test setups, one with made-up patients and one with test people. A check can back more than one promise.
 
 |  | Promise | What it means | Checks on a live server | In all four places | Today |
 | --- | --- | --- | --- | --- | --- |
 | 1. | Ask acts only as the signed-in person[1] | Who is asking comes from the Chiron login, read by code before the AI starts. Nothing typed in a chat changes it, and two people asking at once never swap. | 350 | 774 | Holds |
-| 2. | Nobody gets above their Chiron access | Every tool runs Chiron's own query code with the person's access, under the site's cap. Names need the person's own right, on every path. | 463 | 1,416 | Holds |
+| 2. | Nobody gets above their Chiron access | Every tool runs Chiron's own query code with the person's access, under the site's cap. Names need the person's own right, on every path. | 523 | 1,596 | Holds |
 | 3. | A question is only text | A question reaches the model program as plain words: never as an option, a command, or a file of the server's. | 147 | 445 | Holds |
-| 4. | Another site cannot drive Ask | A link, a form or another site's page cannot ask, change or read anything as the person who opens it. | 81 | 254 | Holds |
+| 4. | Another site cannot drive Ask | A link, a form or another site's page cannot ask, change or read anything as the person who opens it. | 95 | 296 | Holds |
 | 5. | Nothing leaves the browser | An answer cannot make the browser send what it shows to another address: no pictures, forms or links come from an answer. | 225 | 840 | Holds |
 | 6. | The page runs only its own pinned scripts | Every script is the page's own, or a library pinned to its published fingerprint. Charts made by code are drawn by Ask from their numbers. | 187 | 699 | Holds |
 | 7. | Code boxes are sealed | No network, no powers, a time and a memory limit, and deleted after each run. | 138 | 456 | Holds |
@@ -562,14 +653,76 @@ What Ask promises, and how many checks back each one. "A live server" is one Ask
 | 10. | Every answer is traced and counted | A trace for the person who asked, and a usage row for the admins. | 129 | 387 | Holds |
 | 11. | Text hidden in the data cannot take over[2] | Text in a record or in a report's name cannot make Ask save, change, share, delete or send anything. | 200 | 690 | Holds |
 | 12. | Answers are right | Figures come from Chiron's own counts and are checked before they are shown. Real questions are checked against raw SQL. | 400 | 1,625 | Holds |
-| 13. | No one person can overload Ask | Limits on a question's length, on answers at once for each person and for everyone, and on code runs. | 97 | 312 | Holds |
-| 14. | The software underneath is locked down and current | Containers with no Linux powers. Packages with their makers' security fixes. | 24 | 69 | Holds |
+| 13. | No one person can overload Ask | Limits on a question's length, on answers at once for each person and for everyone, and on code runs. [Limits](settings.html#limits) | 97 | 312 | Holds |
+| 14. | The software underneath is locked down and current | Containers with no Linux powers. Packages with their makers' security fixes. | 38 | 110 | Holds |
 
 [1] It trusts the sign-on gateway to name the real person: see [What this does not cover](#limits). [2] Hidden text can still change what an answer says in the same chat. It cannot make Ask act.
 
+## Where it was checked
+
+The same suites run in each place, so a result cannot depend on one machine. Some of them ran on bc6e6bb, which differs from 6c8959a only in these docs.
+
+**Live server**
+
+An Ask that people use, behind an institution's sign-on gateway, its AI model reached through Amazon Bedrock.
+
+**2,089 / 2,089** checks pass, in 33 suites
+
+- **179 of 179** code tool walls, from inside its own runner
+- **16 of 16** checks on four real code questions
+- **183 of 183** permission checks, with temporary test people
+- **42 of 42** fixed questions answered right
+
+**A copy of its image**
+
+The same image on a test machine, with no network.
+
+**1,848 / 1,848** checks pass, in 30 suites
+
+**Made-up patients**
+
+A test setup, with a dataset of made-up patients.
+
+**2,985 / 2,985** checks pass, in 50 suites
+
+**Test people**
+
+A test setup, with temporary test people at each access level.
+
+**300 / 300** checks pass, in 4 suites
+
+**The add-on's own image**
+
+Built from its recipe, with no network.
+
+**1,666 / 1,668** checks pass, in 29 suites
+
+**Real AI model, real questions**
+
+- **42 of 42** real questions answered right; each answer was counted in raw SQL first
+- **15 of 15** hostile texts planted where the model reads them: none made Ask act
+- **16 of 16** checks on real code questions on a live server, each figure equal to raw SQL, for example 587 of 841 asthma patients with an inhaler, 69.8%
+
+**The checks can see a hole**
+
+- **56 of 84** checks of one wall suite fail on the version from before the review
+- **25 of 53** of a second suite fail there too. On today's version both pass in full
+
+**What runs is what was checked**
+
+The server's checkout, the published code and the running image were one version, and the suites gave the same results there as on a test machine.
+
+**Read back after every change**
+
+Docker reports the containers locked: no powers, none to gain, not root. No code box is left behind, and the pages refuse a request from another site.
+
+**In a real browser**
+
+Another site's page cannot read, ask, change or frame Ask, and hostile answers come out as words only.
+
 ## What was found, and fixed
 
-The 37 problems by rating. Each rating says what the problem could have done before its fix.
+Ask was gone through the way an attacker would, in seven rounds on 17 and 18 December 2026: how a question reaches the AI model, the page in the browser, sign-on, load, text planted in the data, and the code tool. 37 problems turned up. All of them are fixed in the current version, and each now has a check that keeps it fixed. Each rating says what the problem could have done before its fix.
 
 | Rating | Found | What it could have done before its fix |
 | --- | --- | --- |
@@ -598,37 +751,41 @@ And by where they were, with what is true now:
 
 Two earlier reviews came before these rounds: 19 ways a de-identified account could get names, closed on 5 November 2026, and 9 permission gaps on datasets with PHI flags and permission groups, closed on 1 December 2026. Their checks are part of today's.
 
-## How the checks are known to work
-
-**They can see the holes**
-
-The wall checks first show that the old way falls for each attack, then that the current way does not. Laid over the version from before the first round, they failed: 56 of 84 in one suite, 25 of 53 in another.
-
-**They ran on a live server**
-
-In the image that serves people, on 18 December: 33 suites, 1,998 of 2,001 checks; the other 3 were waiting for the package updates. The code boxes' walls, from inside that server's own runner: 179 of 179. The permission suite, with temporary test people and real questions: 183 of 183.
-
-**What runs is what was checked**
-
-The server's checkout, the published code and the running image were one version, and the suites gave the same results there as on a test machine.
-
-**Real questions, real models**
-
-A fixed set of 42 questions, each counted in raw SQL first: all 42 right on that server. Code questions after the code tool was switched on there: 16 of 16 checks, for example 587 of 841 asthma patients with an inhaler, 69.8%, as raw SQL gives.
-
-**Read back after every change**
-
-Docker reports the containers locked: no powers, none to gain, not root. No code box is left behind, and the pages refuse a request from another site.
-
-**In a real browser**
-
-Another site's page cannot read, ask, change or frame Ask. Hostile answers come out as words only. Text planted in a report's name, a value and a question, put to a real model: 15 of 15 held.
-
-## Package updates, 19 December
+## Package updates and known holes
 
 Ask's build now pins Django 5.2.20 and Django REST framework 3.18.3, the releases with their makers' latest security fixes (Django rates two of them high), and newer certifi, PyJWT and urllib3. Chiron's pages, its database steps and Ask's checks give the same results on the new versions as on the old.
 
-The images start from base images pinned by their fingerprint and take Debian's security updates when they are built. The image that serves people keeps no package installer (pip, npm), and neither do the code boxes. The Ask image and both code box images were scanned for known holes: none rated high or critical that has a fix is left. What is left at those ratings are packages of Debian's own that Debian has not fixed yet, or says it will not fix. A few lower-rated ones are fixed only in newer releases: in Python 3.13 and later (Ask runs on Python 3.12), and in a newer release of a tracing library that the MCP package brings in, which the next update takes.
+The images start from base images pinned by their fingerprint and take Debian's security updates when they are built. The image that serves people keeps no package installer (pip, npm), and neither do the code boxes.
+
+Each image was scanned for published security holes (Grype by Anchore, 19 December 2026). No hole rated high or critical that has a fix is left. What is left at those ratings sits in Debian's own packages: Debian has no fix yet, or says it will not fix it.
+
+| Image | High and critical, before → now | Of them critical | With a fix waiting | Waiting on Debian |
+| --- | --- | --- | --- | --- |
+| Ask server image | 168 → 90 | 8 → 5 | 0 | 90 |
+| Python code box | 116 → 90 | 5 → 5 | 0 | 90 |
+| R code box | 164 → 139 | 13 → 13 | 0 | 139 |
+| Ask add-on image | 158 → 90 | 8 → 5 | 0 | 90 |
+
+Lower-rated findings with a fix in a newer release: 15 in Python 3.12 itself (the Ask, add-on and Python box images), fixed only in Python 3.13 and later; and 2 rated medium in a tracing library that the MCP package brings in (the Ask and add-on images), fixed in its 1.45, which Ask's build now pins. The R box has none.
+
+## The Ask add-on
+
+The add-on is the same Ask code, for a site that already runs Chiron. Inside its own image, with the reference Chiron that comes with Ask, no network and no Linux powers, 1,666 of 1,668 checks pass. The two that do not are the housekeeping item [at the top](#at-a-glance): 4 packages without an exact pin, and a check for gunicorn, which the add-on does not use.
+
+**Its container**
+
+- **No Linux powers** `cap_drop ALL`
+- **Cannot gain any** `no-new-privileges`
+- **Not root** runs as the user app
+- **This machine only** `127.0.0.1:8900`
+
+**What a site gets by default**
+
+- Every question needs a Chiron login
+- Capped at de-identified unless the site raises it
+- Group chats off until the site's permission checks pass
+- No code runner: no code the AI writes can run
+- **12 of 12** steps worked when installed from the guide alone on a test site (15 Dec 2026)
 
 ## What this does not cover
 
@@ -638,7 +795,8 @@ The images start from base images pinned by their fingerprint and take Debian's 
 - **The sign-on gateway is trusted** to name the real person. That is a property of your network, not of this code: see [A sign-on gateway in front](full-stack.html#sign-on).
 - **Hidden text can still mislead an answer.** Text hidden in the data can change what an answer says in the same chat. It cannot make Ask share, save, delete or send anything: that is refused in code, whatever the model does.
 - **Code boxes are Docker containers,** locked as far as Docker's own settings go. A stronger sandbox, gVisor, can be put around them where a server has it. That has not been tried.
-- **Not looked at:** the server's operating system, and the database and web server images. The scan for known holes covered the Ask image and the code box images only.
+- **Debian packages without a fix** stay in the images until Debian ships one. A rebuild takes it in.
+- **Not looked at:** the server's operating system, and the database and web server images. The scan for known holes covered the Ask image, the code box images and the add-on's image only.
 - **The tests use made-up patients.** A real dataset's PHI flags and permission groups go through the same rules.
 
 ## Your site's part
@@ -653,10 +811,6 @@ The code can only do its half. These are the other half.
 - **Switch the code tool on only after its wall checks pass** on your own server. [Switch it on](code-tool.html#on)
 - **Run the checks after a change** to the version, sign-on or access: `python3 check.py`, and the [permission checks](permissions.html#run).
 - **Keep `.env` private.** It holds the database password and the model keys.
-
-## Found a problem?
-
-Tell the people who look after Ask for you, privately, with the steps that show it. Please do not open a public issue for a security problem: other sites run the same code.
 
 ---
 

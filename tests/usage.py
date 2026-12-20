@@ -178,6 +178,64 @@ check("running the backfill again keeps every row", out == {"answers": 4, "writt
 check("a line that is not an answer is ignored",
       usage.parse_line("garbage") is None and usage.parse_line("2026-11-03T15:40:14.010Z ask model answer=x call=1") is None)
 
+# --- the code tool's runs: counted, never the code ------------------------------------
+RUN = "mcp__chiron__chiron_run_code"
+CODE = [
+    INIT,
+    assistant("k-m1", tool_use("k1", {"dataset": DS, "language": "python", "code": "print(6 * 7)"}, name=RUN), stop="tool_use"),
+    result("k1", {"ok": True, "run": "r1", "language": "python", "exit": 0, "seconds": 0.8, "printed": "42", "patients": 10}),
+    assistant("k-m2", tool_use("k2", {"dataset": DS, "language": "r", "code": "while (TRUE) {}"}, name=RUN), stop="tool_use"),
+    result("k2", {"ok": False, "run": "r2", "language": "r", "exit": 137, "seconds": 6.3, "problem": "The code ran out of time."}),
+    assistant("k-m3", tool_use("k3", {"dataset": DS, "language": "python", "code": "print(1)"}, name=RUN), stop="tool_use"),
+    result("k3", {"ok": False, "patients": 0, "problem": "No patients match, so the code was not run."}),
+    assistant("k-m4", tool_use("k4", {"dataset": DS, "language": "python", "code": "print('x' * 450000)"}, name=RUN), stop="tool_use"),
+    result("k4", {"ok": True, "run": "r4", "language": "python", "exit": 0, "seconds": 1.2, "printed": "x" * (T.MAX_OUTPUT + 10)}),
+    assistant("k-m5", {"type": "text", "text": "The answer is 42."}, stop="end_turn"),
+    done("The answer is 42."),
+]
+coded = run(CODE, answer="The answer is 42.", user="carol", thread="t-300")
+plain = run(ONE_ANSWER, user="carol", thread="t-301")
+r = {x["id"]: x for x in rows()}
+c = r[coded.id]
+check("an answer's code runs are counted: runs in a box, failed, seconds, languages",
+      c["code_runs"] == 3 and c["code_failed"] == 1 and abs(c["code_seconds"] - 8.3) < 1e-9 and c["code_langs"] == "python,r",
+      {k: c[k] for k in ("code_runs", "code_failed", "code_seconds", "code_langs")})
+check("a call refused before any box started is not a run, and a result too long to keep whole still is",
+      c["code_runs"] == 3, c["code_runs"])
+check("an answer with no code has 0 runs", r[plain.id]["code_runs"] == 0 and r[plain.id]["code_failed"] == 0
+      and r[plain.id]["code_langs"] is None, r[plain.id])
+check("no code, output or problem text is in the row",
+      not any(x in json.dumps(c) for x in ("print(", "while (TRUE)", "ran out of time", "No patients match")), c)
+s = usage.summary()
+carol = next((u for u in s["per_user"] if u["user"] == "carol"), {})
+check("the summary adds them up, for everyone and per person",
+      s["totals"]["code_runs"] == 3 and s["totals"]["code_failed"] == 1 and s["totals"]["code_answers"] == 1
+      and carol.get("code_runs") == 3 and carol.get("code_answers") == 1 and carol.get("code_langs") == "python,r"
+      and carol.get("code_last") == c["ended"], (s["totals"].get("code_runs"), carol))
+check("the CSV download has the code columns", "code_runs,code_failed,code_seconds,code_langs" in usage.csv_text())
+# a ledger made before the code columns gets them, and keeps its rows
+OLD = os.path.join(TMP, "old.sqlite")
+import sqlite3  # noqa: E402
+con = sqlite3.connect(OLD)
+con.executescript("""CREATE TABLE answers (id TEXT PRIMARY KEY, thread TEXT, user TEXT, dataset TEXT, access_level TEXT,
+    started TEXT, ended TEXT, turn INTEGER, followup INTEGER, status TEXT, model TEXT, model_calls INTEGER,
+    chiron_calls INTEGER, chiron_errors INTEGER, retries INTEGER, tokens_in INTEGER, cache_read INTEGER,
+    cache_write INTEGER, tokens_out INTEGER, thinking INTEGER, cost_usd REAL, cost_total REAL, ms INTEGER,
+    model_ms INTEGER, chiron_ms INTEGER, rc INTEGER, source TEXT, limited INTEGER, group_chat TEXT);
+    INSERT INTO answers (id, user, dataset, status, ended) VALUES ('before-1', 'dave', 'synthea-10k', 'ok', '2026-12-01T10:00:00Z');""")
+con.commit()
+con.close()
+os.environ["CHIRON_MCP_USAGE_DB"] = OLD
+usage.reset()
+wrote = usage.record({"answer": "after-1", "user": "dave", "dataset": DS, "status": "ok", "code_runs": 2,
+                      "code_failed": 0, "code_seconds": 1.5, "code_langs": "r,python,perl"}, started=time.time() - 5, ended=time.time())
+got = {x["id"]: x for x in usage.summary(since="2026-01-01T00:00:00Z")["recent"]}
+check("an older ledger gets the code columns and keeps its rows; only Python and R are named",
+      wrote and "before-1" in got and got["before-1"]["code_runs"] is None and got["after-1"]["code_runs"] == 2
+      and got["after-1"]["code_langs"] == "python,r", (wrote, sorted(got)))
+os.environ["CHIRON_MCP_USAGE_DB"] = DB
+usage.reset()
+
 # --- retention, and the off switch ---------------------------------------------------
 os.environ["CHIRON_MCP_USAGE_RETENTION_DAYS"] = "1"
 old = time.time() - 3 * 86400

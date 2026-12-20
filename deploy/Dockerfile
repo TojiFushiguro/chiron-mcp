@@ -56,8 +56,9 @@ COPY tests /app/tests
 # Ask's docs, served at /ask/docs/ (the "Learn more about Ask" link); read-only to Ask
 COPY docs/site /app/docs/site
 COPY deploy/templates /app/deploy/templates
+COPY deploy/security/checks.py /app/deploy/security/checks.py
 COPY deploy/entrypoint-chiron.sh deploy/mint_session.py deploy/import_dataset.py \
-     deploy/count_subjects.py /app/deploy/
+     deploy/count_subjects.py deploy/settings_custom.py /app/deploy/
 # Chiron's settings.py ends with `from .settings_custom import *`; this is how the
 # deployment's database, secret key and host settings get in without forking Chiron.
 COPY deploy/settings_custom.py /app/vendor/is4r-chiron/test_project/project/settings_custom.py

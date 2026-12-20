@@ -36,6 +36,7 @@ from chiron_mcp import figure
 from chiron_mcp import gateway
 from chiron_mcp import groups
 from chiron_mcp import library
+from chiron_mcp import security
 from chiron_mcp import trace as tracing
 from chiron_mcp import usage
 from chiron_mcp.config import CONFIG
@@ -787,6 +788,9 @@ list or records, use chiron_query: it is faster and checked.
 - In the answer: the main figure first, the test or method and why, how many patients it
   covers, and any caveat (small groups, missing values). Never paste the code or long tables
   into the answer: the page shows the code, its output and its files under your answer.
+- A group a method made (a cluster) is described by what the code counted in it: its size,
+  and how many of its members have each trait. Call it "patients with no X" only when the code
+  shows that none of them has X; a method can put a few who have X with those who have none.
 - If the code fails, read `errors`, fix it and run it again (at most 3 runs in all). Running
   again is fine; the last run is the one shown open under your answer, so make it the
   complete, correct analysis: it prints every figure your answer gives and makes the final
@@ -4720,6 +4724,10 @@ class Handler(BaseHTTPRequestHandler):
             if not self._same_site():
                 return self.send_error(403, "cross-site request refused")
             return self._usage_groups()
+        if url.path == "/usage/security.json":
+            if not self._same_site():
+                return self.send_error(403, "cross-site request refused")
+            return self._security_json()
         if url.path in ("/usage.json", "/usage.csv", "/usage/access.json"):
             if not self._same_site():
                 return self.send_error(403, "cross-site request refused")
@@ -4803,6 +4811,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._usage_access_change()
         if url.path == "/usage/flag":
             return self._usage_flag()
+        if url.path in ("/usage/security/run", "/usage/security/stop"):
+            return self._security_post("stop" if url.path == "/usage/security/stop" else "run")
         if url.path.startswith("/questions/"):
             return self._questions_post(url.path[len("/questions/"):])
         self.send_error(404)
@@ -5006,6 +5016,8 @@ class Handler(BaseHTTPRequestHandler):
             "identity": who, "everyone": everyone, "period": scope["period"],
             "filter_user": scope["user"], "filter_dataset": scope["dataset"],
             "ceiling": CONFIG.max_access_level, "chiron": CONFIG.ui_url,
+            "code": coderun.enabled(),
+            "security": bool(info and info.get("superuser")),
             "user": {k: info.get(k) for k in ("username", "name", "email", "staff", "superuser")} if info else None,
             # names for the datasets this person may open, so the page shows names, not ids
             "dataset_names": {d["id"]: d["name"] for d in ((info or {}).get("datasets") or [])
@@ -5818,6 +5830,50 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"error": "id is a number."})
         ok = usage.set_flag(fid, str(body.get("status") or "handled"), who)
         return self._json({"ok": ok, "flags": usage.flags(200)})
+
+    # -- the Security tab (chiron_mcp/security.py) ---------------------------------------------------
+
+    @staticmethod
+    def _security_refusal(who, info) -> dict | None:
+        """None for a superuser (an admin), else the refusal to send."""
+        if not who:
+            return {"error": NOT_LOGGED_IN}
+        if not (info and info.get("superuser")):
+            return {"error": "Only an admin can see the security checks."}
+        return None
+
+    def _security_json(self):
+        """What the server's own security checks found (results the timer on the server
+        wrote; Ask only reads them): admins only."""
+        who, info, _everyone = self._usage_who()
+        refused = self._security_refusal(who, info)
+        if refused:
+            return self._json(refused)
+        try:
+            return self._json(security.view())
+        except Exception as exc:  # noqa: BLE001
+            return self._json({"error": fault("security", exc)})
+
+    def _security_post(self, action: str):
+        """POST {"kind": "quick" | "full"} to /usage/security/run, or {} to /usage/security/stop:
+        an admin's request, left for the timer on the server (security.request)."""
+        if not self._same_site() or not self._json_sent():
+            return self._json({"error": "Refused: request came from an untrusted origin."})
+        who, info, _everyone = self._usage_who()
+        refused = self._security_refusal(who, info)
+        if refused:
+            return self._json(refused)
+        body = self._body()
+        if body is None:
+            return self._json({"error": "Body must be JSON."})
+        kind = "stop" if action == "stop" else str(body.get("kind") or "")
+        try:
+            out = security.request(kind, who)
+        except Exception as exc:  # noqa: BLE001
+            return self._json({"error": fault("security", exc)})
+        calllog.write("change", user=who, what="security_" + (kind if kind in ("quick", "full", "stop") else "other"),
+                      status="ok" if out.get("ok") else "refused")
+        return self._json(dict(out, view=security.view()))
 
     # -- the question library (chiron_mcp/library.py) -------------------------------------------
 

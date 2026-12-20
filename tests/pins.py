@@ -53,6 +53,8 @@ FLOORS = [
      "https://github.com/advisories/GHSA-vxq7-64xx-v4gw"),
     ("PyJWT", "2", "2.15.0", "two fixes in reading signed tokens",
      "https://github.com/advisories/GHSA-42vr-xj54-vc7v"),
+    ("opentelemetry-api", "1", "1.45.2", "two fixes rated medium: slow parsing of a crafted trace header",
+     "https://github.com/advisories/GHSA-mf5v-w3w3-f6cg"),
 ]
 # Fixed in a newer version, in a part that is not used here: said, and the reason checked.
 NOT_USED_HERE = [
@@ -61,6 +63,13 @@ NOT_USED_HERE = [
 ]
 # installed by the image itself, not by the pins
 OWN = {"pip", "setuptools", "wheel", "chiron-mcp"}
+# pinned, but installed in one image only: the web server program runs Chiron in the server's
+# image (the add-on serves no Chiron of its own), and a site's own Chiron brings in its own
+# packages in the add-on's image, only when that Chiron asks for them
+SERVER_ONLY = {"gunicorn"}
+SITE_ONLY = {"django-picklefield", "django-q2", "et-xmlfile", "openpyxl"}
+# the add-on's image holds the site's Chiron at /srv/chiron (askpatch/Dockerfile); the server's does not
+ADDON_IMAGE = Path("/srv/chiron/requirements/base.txt").exists()
 
 FAILED = 0
 NOTES = 0
@@ -145,13 +154,22 @@ def part2(pins: dict) -> None:
     extra = sorted((n, v) for n, v in have.items() if n not in wanted and n not in OWN)
     check("[installed] every pinned package that is installed here is at the pinned version", not differ,
           differ or f"{len(wanted) - len(absent)} of {len(wanted)} installed")
+    check("[pinned] the packages pinned for one image only are in the pins file",
+          (SERVER_ONLY | SITE_ONLY) <= set(wanted), sorted((SERVER_ONLY | SITE_ONLY) - set(wanted)))
     if IN_IMAGE:
-        check("[installed] in the server's image every pinned package is there", not absent, absent)
+        # a site's packages are there only if its Chiron asks; the web server program only in the server's image
+        optional = SITE_ONLY | (SERVER_ONLY if ADDON_IMAGE else set())
+        missing = [n for n in absent if n not in optional]
+        check(f"[installed] in the {'add-on' if ADDON_IMAGE else 'server'}'s image every pinned package it uses is there",
+              not missing, missing or f"not used by this image: {', '.join(n for n in absent if n in optional) or 'none'}")
         check("[installed] and nothing is installed there that has no pin (a package another one "
               "brings in would otherwise change by itself at a rebuild)", not extra, extra)
     else:
-        if absent:
-            note(f"not installed on this computer (the server's image has them): {', '.join(absent)}")
+        rest = [n for n in absent if n not in SITE_ONLY]
+        if rest:
+            note(f"not installed on this computer (the server's image has them): {', '.join(rest)}")
+        if any(n in SITE_ONLY for n in absent):
+            note(f"pinned for a site's own Chiron (the add-on), not installed here: {', '.join(n for n in absent if n in SITE_ONLY)}")
         if extra:
             note(f"{len(extra)} package(s) on this computer have no pin; the check for that runs in the server's image")
 

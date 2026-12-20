@@ -68,6 +68,7 @@
   .btn.primary:hover { background: var(--accent-strong); }
   .btn.danger { border-color: var(--danger-line); background: var(--danger-bg); color: var(--danger); }
   .btn.small { padding: 3px 9px; font-size: 12px; }
+  .btn:disabled, .btn:disabled:hover { opacity: .45; cursor: default; background: var(--bg); color: var(--ink-2); border-color: var(--line); }
   .spacer { flex: 1; }
   .chip {
     display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; padding: 4px 10px;
@@ -157,9 +158,47 @@
   .msg.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn); }
   .hide { display: none !important; }
 
+  /* ---- security ------------------------------------------------------------------- */
+  .sec-head { display: flex; align-items: center; gap: 14px; }
+  .sec-headline { min-width: 0; }
+  .sec-headline h2 { margin: 0; font-size: 17px; font-weight: 600; }
+  .sec-sub { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  .sec-mark { flex: none; width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--line-2); color: var(--muted); }
+  .sec-mark svg { width: 12px; height: 12px; }
+  .sec-mark.ok { background: var(--accent-soft); color: var(--accent-strong); }
+  .sec-mark.bad { background: var(--danger-bg); color: var(--danger); }
+  .sec-mark.big { width: 36px; height: 36px; }
+  .sec-mark.big svg { width: 18px; height: 18px; }
+  .sec-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; margin: 16px 0 0; }
+  .sec-fact { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+  .sec-fact small { display: block; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .sec-fact b { display: block; font-weight: 500; font-size: 14px; margin-top: 2px; }
+  .sec-fact span { display: block; font-size: 12px; color: var(--muted); }
+  .sec-run { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line-2); display: flex; flex-wrap: wrap; gap: 12px 22px; align-items: flex-start; }
+  .sec-btn { display: flex; flex-direction: column; gap: 4px; max-width: 320px; }
+  .sec-btn small { color: var(--muted); font-size: 12px; line-height: 1.4; }
+  .sec-progress { flex: 1; min-width: 260px; }
+  .sec-progress .track { height: 6px; background: var(--line-2); border-radius: 3px; overflow: hidden; margin: 8px 0 6px; }
+  .sec-progress .fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width .4s; }
+  .sec-progress small { color: var(--muted); font-size: 12px; }
+  .sec-list { display: flex; flex-direction: column; }
+  .sec-p { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 6px; border: 0; border-bottom: 1px solid var(--line-2); background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; width: 100%; border-radius: 0; }
+  .sec-p:hover, .sec-p[aria-expanded="true"] { background: var(--panel); }
+  .sec-p b { font-weight: 500; display: block; }
+  .sec-p small { color: var(--muted); font-size: 12.5px; display: block; line-height: 1.4; }
+  .sec-p .meta { font-size: 12px; color: var(--muted); text-align: right; white-space: nowrap; }
+  .sec-p .meta.bad { color: var(--danger); }
+  .sec-detail { padding: 4px 6px 14px 38px; border-bottom: 1px solid var(--line-2); }
+  .sec-detail td { white-space: normal; }
+  .sec-detail .failed { color: var(--danger); font-size: 12.5px; margin: 2px 0 0; padding-left: 16px; }
+  .sec-detail .failed li { margin: 1px 0; }
+  @media (max-width: 820px) { .sec-p { grid-template-columns: auto minmax(0, 1fr); } .sec-p .meta { grid-column: 2; text-align: left; } .sec-detail { padding-left: 6px; } }
+
   @media (max-width: 820px) {
     .top { height: auto; padding: 8px 14px; flex-wrap: wrap; gap: 10px; }
-    .tabs { height: 36px; }
+    .tabs { height: 36px; order: 3; flex: 1 0 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .tabs button { white-space: nowrap; flex: none; }
     main { padding: 12px 14px 40px; }
     .grid-2 { grid-template-columns: 1fr; }
     .person { grid-template-columns: 1fr; gap: 8px; }
@@ -224,6 +263,7 @@
     <button type="button" role="tab" data-view="flags" aria-selected="false" class="hide" id="tab-flags">Reported answers</button>
     <button type="button" role="tab" data-view="questions" aria-selected="false" class="hide" id="tab-questions">Team questions</button>
     <button type="button" role="tab" data-view="groups" aria-selected="false" class="hide" id="tab-groups">Group chats</button>
+    <button type="button" role="tab" data-view="security" aria-selected="false" class="hide" id="tab-security">Security</button>
   </nav>
   <div class="who" id="who" hidden><b id="who-name"></b></div>
 </header>
@@ -264,6 +304,12 @@
     <section class="card hide" id="people-card">
       <h2>People</h2>
       <div class="scroll" id="people"></div>
+    </section>
+
+    <section class="card hide" id="code-card">
+      <h2>Code runs <span class="sub" id="code-sub"></span></h2>
+      <div class="scroll" id="code"></div>
+      <p class="note">A run is one program in a fresh locked box: no network, only the asker's own data, deleted after. Failed: an error in the code, or the time or memory limit. Counts only: no code, output or data is kept here.</p>
     </section>
 
     <section class="card">
@@ -322,6 +368,30 @@
   </section>
 
   <!-- ======================= People & access ======================= -->
+  <section class="view hide" id="view-security">
+    <div class="msg bad hide" id="sec-alerts" role="alert"></div>
+    <section class="card">
+      <div class="sec-head">
+        <span class="sec-mark big" id="sec-mark" aria-hidden="true"></span>
+        <div class="sec-headline">
+          <h2 id="sec-line">Security checks</h2>
+          <p class="sec-sub" id="sec-sub"></p>
+        </div>
+      </div>
+      <div class="sec-facts" id="sec-facts"></div>
+      <div class="sec-run" id="sec-run"></div>
+    </section>
+    <section class="card">
+      <h2>Protections <span class="sub" id="sec-prot-sub"></span></h2>
+      <div class="sec-list" id="sec-prot"></div>
+    </section>
+    <section class="card">
+      <h2>Runs <span class="sub" id="sec-runs-sub"></span></h2>
+      <div class="scroll" id="sec-runs"></div>
+      <p class="note">The checks run outside Ask: a timer on the server starts each one in a short-lived container of its own, with the test dataset and test accounts. Ask can only read what they found. This page shows counts and the names of checks, never an answer or a value from the data. Alerts show here only.</p>
+    </section>
+  </section>
+
   <section class="view hide" id="view-access">
     <div class="toolbar">
       <input class="search" id="search" type="search" placeholder="Find a person" aria-label="Find a person">
@@ -353,6 +423,7 @@ try {
   if (q.get('view') === 'access') VIEW = 'access';
   if (q.get('view') === 'flags') VIEW = 'flags';
   if (q.get('view') === 'questions') VIEW = 'questions';
+  if (q.get('view') === 'security') VIEW = 'security';
 } catch (_) {}
 
 // ---- helpers ------------------------------------------------------------------------
@@ -435,7 +506,12 @@ function showView(v) {
   $('view-flags').classList.toggle('hide', v !== 'flags');
   $('view-questions').classList.toggle('hide', v !== 'questions');
   $('view-groups').classList.toggle('hide', v !== 'groups');
+  $('view-security').classList.toggle('hide', v !== 'security');
+  securityPoll();
   document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === v)));
+  // on a narrow screen the tab row scrolls by itself: keep the selected tab in sight
+  const tabs = $('tabs'), on = tabs.querySelector('button[aria-selected="true"]');
+  if (on && tabs.scrollWidth > tabs.clientWidth) tabs.scrollLeft = Math.max(0, on.offsetLeft - tabs.offsetLeft - (tabs.clientWidth - on.offsetWidth) / 2);
 }
 document.querySelectorAll('#tabs button').forEach(b => b.onclick = () => showView(b.dataset.view));
 
@@ -449,6 +525,9 @@ function renderTiles(d) {
   tiles.push(['Answer time', t.answers ? secs(t.avg_ms) : '–', 'average']);
   tiles.push(['Errors', num(t.errors || 0), t.answers ? pct(t.errors || 0, t.answers) + ' of answers' : '']);
   tiles.push(['Said it could not', num(t.limited || 0), t.answers ? pct(t.limited || 0, t.answers) + ' of answers' : '']);
+  if (d.code || t.code_runs) tiles.push(['Code runs', num(t.code_runs || 0), t.code_runs
+    ? (t.code_failed ? num(t.code_failed) + ' failed' : 'none failed') + ', ' + boxTime(t.code_seconds) + ' in the box'
+    : 'none in this period']);
   tiles.forEach(([label, value, sub]) => {
     const tile = el('div', 'tile');
     tile.appendChild(el('small', '', label));
@@ -587,6 +666,44 @@ function renderPeople(d) {
                          { label: 'Avg time', n: 1 }, { label: 'Errors', n: 1 }, { label: 'Last asked' }], rows));
 }
 
+function boxTime(s) {
+  s = Number(s) || 0;
+  if (s < 60) return s.toFixed(1) + ' s';
+  const m = Math.floor(s / 60);
+  return m + ' min ' + Math.round(s - 60 * m) + ' s';
+}
+function langWords(v) {
+  const set = new Set(String(v || '').split(',').filter(x => x === 'python' || x === 'r'));
+  return [...set].sort().map(x => x === 'r' ? 'R' : 'Python').join(', ') || '–';
+}
+function renderCode(d) {
+  const t = d.totals || {}, card = $('code-card'), box = $('code');
+  const show = !!(d.code || t.code_runs);
+  card.classList.toggle('hide', !show);
+  if (!show) return;
+  box.textContent = '';
+  $('code-sub').textContent = t.code_runs
+    ? num(t.code_runs) + ' run' + (t.code_runs === 1 ? '' : 's') + ' in ' + num(t.code_answers) + ' answer' + (t.code_answers === 1 ? '' : 's')
+    : '';
+  const people = (d.per_user || []).filter(u => u.code_runs > 0).sort((a, b) => b.code_runs - a.code_runs || String(b.code_last).localeCompare(String(a.code_last)));
+  if (!people.length) { box.appendChild(el('div', 'empty', d.code ? 'No code ran in this period.' : 'The code tool is off on this server.')); return; }
+  box.appendChild(table([{ label: 'Person' }, { label: 'Runs', n: 1 }, { label: 'Answers', n: 1 }, { label: 'Failed', n: 1 },
+                         { label: 'Time in the box', n: 1 }, { label: 'Per run', n: 1 }, { label: 'Languages' }, { label: 'Last run' }],
+    people.map(u => {
+      const tr = el('tr', (d.everyone && !d.filter_user ? 'click' : '') + (u.user === d.identity ? ' me' : ''));
+      if (d.everyone && !d.filter_user) { tr.title = 'Only ' + person(u.user) + "'s answers"; tr.onclick = () => { FILTER_USER = u.user; load(); }; }
+      tr.appendChild(cell(nameBlock(u.user, true)));
+      tr.appendChild(cell(num(u.code_runs), 'n'));
+      tr.appendChild(cell(num(u.code_answers), 'n'));
+      tr.appendChild(cell(u.code_failed ? el('span', 'status error', num(u.code_failed)) : '0', 'n'));
+      tr.appendChild(cell(boxTime(u.code_seconds), 'n'));
+      tr.appendChild(cell(boxTime((u.code_seconds || 0) / u.code_runs), 'n'));
+      tr.appendChild(cell(langWords(u.code_langs)));
+      tr.appendChild(cell(when(u.code_last), 'dim'));
+      return tr;
+    })));
+}
+
 function renderRecent(d) {
   const box = $('recent'), rows = d.recent || [];
   box.textContent = '';
@@ -604,6 +721,11 @@ function renderRecent(d) {
     tr.appendChild(cell(shortModel(r.model)));
     const st = r.status || '–';
     const stCell = cell(el('span', 'status ' + st, st === 'ok' ? 'ok' : st), '');
+    if (r.code_runs) {
+      const tag = el('span', 'badge off', 'code');
+      tag.title = r.code_runs + ' code run' + (r.code_runs === 1 ? '' : 's') + (r.code_failed ? ', ' + r.code_failed + ' failed' : '') + ', ' + boxTime(r.code_seconds) + ' in the box';
+      stCell.appendChild(tag);
+    }
     if (r.source === 'check') {
       const tag = el('span', 'badge off', 'check');
       tag.title = 'A check of a team question, asked by the Ask server for the admin who pressed Check';
@@ -1191,6 +1313,250 @@ function renderGroups(superuser) {
     })));
 }
 
+// ---- security: what the server's own checks found (chiron_mcp/security.py) ------------------
+let SEC = null, SEC_TIMER = null, SEC_OPEN = null, SEC_CONFIRM = false, SEC_BUSY = false;
+const SEC_WHERE = { image: "in Ask's own image", runner: "in the code runner", server: 'on the live server', questions: 'real questions' };
+function svgMark(kind) {
+  const ns = 'http://www.w3.org/2000/svg', svg = document.createElementNS(ns, 'svg'), path = document.createElementNS(ns, 'path');
+  svg.setAttribute('viewBox', '0 0 16 16'); svg.setAttribute('fill', 'none');
+  path.setAttribute('stroke', 'currentColor'); path.setAttribute('stroke-width', '2.2'); path.setAttribute('stroke-linecap', 'round'); path.setAttribute('stroke-linejoin', 'round');
+  path.setAttribute('d', kind === 'ok' || kind === 'part' ? 'M3.5 8.5l3 3 6-7' : kind === 'bad' ? 'M4.5 4.5l7 7M11.5 4.5l-7 7' : 'M4.5 8h7');
+  svg.appendChild(path);
+  return svg;
+}
+function mark(kind, big) {
+  const m = el('span', 'sec-mark ' + (kind || '') + (big ? ' big' : ''));
+  m.appendChild(svgMark(kind));
+  return m;
+}
+function ago(iso) {
+  if (!iso) return 'never';
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (isNaN(s)) return '–';
+  if (s < 0) { const m = Math.round(-s / 60); return m < 90 ? 'in ' + m + ' min' : 'in ' + Math.round(m / 60) + ' hours'; }
+  if (s < 90) return 'just now';
+  if (s < 5400) return Math.round(s / 60) + ' minutes ago';
+  if (s < 129600) return Math.round(s / 3600) + ' hours ago';
+  return Math.round(s / 86400) + ' days ago';
+}
+function took(a, b) {
+  const s = (new Date(b) - new Date(a)) / 1000;
+  if (!a || !b || isNaN(s)) return '–';
+  return s < 90 ? Math.round(s) + ' s' : s < 5400 ? Math.round(s / 60) + ' min' : (s / 3600).toFixed(1) + ' h';
+}
+function kindName(k) { return k === 'full' ? 'Full checks' : 'Quick checks'; }
+function byName(b) { return !b || b === 'schedule' ? 'Schedule' : b === 'server' ? 'On the server' : person(b); }
+
+async function loadSecurity() {
+  let d;
+  try { d = await fetch('usage/security.json').then(r => r.json()); }
+  catch (_) { d = { error: 'The security checks could not be read.' }; }
+  SEC = d;
+  renderSecurity();
+}
+function securityPoll() {
+  clearTimeout(SEC_TIMER);
+  if (VIEW !== 'security' || !SEC) return;
+  const busy = SEC.current || SEC.pending;
+  SEC_TIMER = setTimeout(async () => { await loadSecurity(); securityPoll(); }, busy ? 5000 : 60000);
+}
+
+function renderSecurity() {
+  const d = SEC || {};
+  const alerts = $('sec-alerts');
+  alerts.textContent = '';
+  if (d.error) {
+    alerts.classList.remove('hide'); alerts.textContent = d.error;
+    return;
+  }
+  (d.alerts || []).forEach(a => alerts.appendChild(el('div', '', a)));
+  alerts.classList.toggle('hide', !(d.alerts || []).length);
+  const prots = d.protections || [];
+  const failed = prots.filter(p => p.state === 'failed'), seen = prots.filter(p => p.state !== 'unchecked');
+  const held = prots.filter(p => p.state === 'held'), partly = prots.filter(p => p.state === 'partly' || p.state === 'unchecked');
+  const head = $('sec-mark');
+  head.className = 'sec-mark big ' + (!d.enabled || !seen.length ? '' : failed.length ? 'bad' : 'ok');
+  head.textContent = ''; head.appendChild(svgMark(!d.enabled || !seen.length ? '' : failed.length ? 'bad' : 'ok'));
+  const lastAny = [d.last && d.last.quick, d.last && d.last.full].filter(Boolean)
+    .sort((a, b) => String(b.finished).localeCompare(String(a.finished)))[0];
+  if (!d.enabled) {
+    $('sec-line').textContent = 'The checks are not set up on this server';
+    $('sec-sub').textContent = 'Someone who can sign in to the server sets them up once (deploy/security/README.md). Until then nothing is checked from here.';
+  } else if (!seen.length) {
+    $('sec-line').textContent = d.current ? 'The first checks are running now' : 'No checks have run yet';
+    $('sec-sub').textContent = d.current ? 'Each protection shows its result as soon as its checks finish.'
+      : 'The first run starts at the next scheduled time, or now with a button below.';
+  } else if (failed.length) {
+    $('sec-line').textContent = failed.length + ' of ' + prots.length + ' protections failed at their last check';
+    $('sec-sub').textContent = failed.map(p => p.title).join(' · ');
+  } else if (partly.length) {
+    $('sec-line').textContent = held.length + ' of ' + prots.length + ' protections held every check, and nothing failed';
+    $('sec-sub').textContent = partly.length + ' still wait for some of their checks to run' + (d.timer && d.timer.next_full ? ' (the full checks, ' + when(d.timer.next_full) + ')' : '') + '.';
+  } else {
+    $('sec-line').textContent = 'All ' + prots.length + ' protections held at their last check';
+    $('sec-sub').textContent = num(seen.reduce((n, p) => n + p.pass, 0)) + ' checks passed' + (lastAny ? ', the latest ' + ago(lastAny.finished) : '') + '.';
+  }
+  renderSecFacts(d);
+  renderSecRun(d);
+  renderSecProtections(d);
+  renderSecRuns(d);
+  securityPoll();
+}
+
+function renderSecFacts(d) {
+  const box = $('sec-facts');
+  box.textContent = '';
+  if (!d.enabled) return;
+  const t = d.timer || {}, last = d.last || {};
+  const fact = (label, big, small) => {
+    const f = el('div', 'sec-fact');
+    f.appendChild(el('small', '', label)); f.appendChild(el('b', '', big)); f.appendChild(el('span', '', small || ''));
+    box.appendChild(f);
+  };
+  const lastLine = r => !r ? ['Not yet', ''] : [ago(r.finished),
+    r.outcome === 'passed' ? num(r.pass) + ' checks, all passed' : r.outcome === 'failed' ? num(r.fail) + ' failed of ' + num(r.pass + r.fail)
+    : r.outcome === 'stopped' ? 'Stopped before the end' : 'Could not finish'];
+  const q = lastLine(last.quick), f = lastLine(last.full);
+  fact('Last quick checks', q[0], q[1]);
+  fact('Last full checks', f[0], f[1]);
+  fact('Next run', t.next_quick && t.next_full ? when([t.next_quick, t.next_full].sort()[0]) : '–',
+       t.next_quick && t.next_full ? ([t.next_quick, t.next_full].sort()[0] === t.next_full ? 'the full checks' : 'the quick checks') : '');
+  fact('Timer on the server', t.ok ? 'Running' : 'Not running', t.at ? 'last ' + ago(t.at) : 'has not run');
+}
+
+function renderSecRun(d) {
+  const box = $('sec-run');
+  box.textContent = '';
+  if (!d.enabled) return;
+  const cur = d.current, pend = d.pending;
+  if (cur || (pend && pend.kind !== 'stop')) {
+    const p = el('div', 'sec-progress');
+    if (cur) {
+      const step = SEC_SUITE_NAME(cur.suite);
+      p.appendChild(el('b', '', (cur.stopping ? 'Stopping the ' : 'Running the ') + kindName(cur.kind).toLowerCase()));
+      const tr = el('div', 'track'), fill = el('div', 'fill');
+      fill.style.width = (cur.steps ? Math.round(100 * Math.max(0, cur.step - 1) / cur.steps) : 0) + '%';
+      tr.appendChild(fill); p.appendChild(tr);
+      p.appendChild(el('small', '', 'Step ' + cur.step + ' of ' + cur.steps + (step ? ': ' + step : '') + ' · started ' + ago(cur.started) + (!cur.by || cur.by === 'schedule' ? ' on schedule' : cur.by === 'server' ? ' on the server' : ' by ' + byName(cur.by))));
+    } else {
+      p.appendChild(el('b', '', kindName(pend.kind) + ' start within a minute'));
+      p.appendChild(el('small', '', ' Asked for by ' + byName(pend.by) + ' ' + ago(pend.at) + '.'));
+    }
+    box.appendChild(p);
+    if (!(cur && cur.stopping)) {
+      const stop = el('button', 'btn', cur ? 'Stop' : 'Cancel'); stop.type = 'button';
+      stop.disabled = SEC_BUSY;
+      stop.onclick = () => secPost('stop', {});
+      box.appendChild(stop);
+    }
+    return;
+  }
+  const can = d.can_run || {};
+  [['quick', 'Run quick checks', 'About 12 minutes. No AI questions and no cost: the walls, the locks and the live pages.'],
+   ['full', 'Run full checks', 'About 1½ hours. The quick checks, then 61 real questions as test accounts: about 60 cents.']].forEach(([k, label, sub]) => {
+    const wrap = el('div', 'sec-btn');
+    const b = el('button', 'btn' + (k === 'quick' ? ' primary' : ''), label); b.type = 'button';
+    const ok = can[k] && can[k].ok;
+    b.disabled = !ok || SEC_BUSY;
+    b.onclick = () => {
+      if (k === 'full') { SEC_CONFIRM = true; renderSecRun(SEC); return; }
+      secPost('run', { kind: k });
+    };
+    wrap.appendChild(b);
+    wrap.appendChild(el('small', '', ok ? sub : (can[k] && can[k].why) || sub));
+    if (k === 'full' && SEC_CONFIRM && ok) {
+      const c = el('span', 'confirm');
+      const yes = el('button', 'btn small primary', 'Run them, about 60 cents'); yes.type = 'button';
+      const no = el('button', 'btn small', 'Cancel'); no.type = 'button';
+      yes.onclick = () => { SEC_CONFIRM = false; secPost('run', { kind: 'full' }); };
+      no.onclick = () => { SEC_CONFIRM = false; renderSecRun(SEC); };
+      c.appendChild(yes); c.appendChild(no);
+      wrap.appendChild(c);
+    }
+    box.appendChild(wrap);
+  });
+}
+function SEC_SUITE_NAME(s) { const x = SEC && SEC.checks && SEC.checks.suites && SEC.checks.suites[s]; return x ? x.name : ''; }
+
+async function secPost(action, body) {
+  if (SEC_BUSY) return;
+  SEC_BUSY = true; renderSecRun(SEC);
+  let r;
+  try {
+    r = await fetch('usage/security/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(x => x.json());
+  } catch (_) { r = { error: 'The request could not be sent.' }; }
+  SEC_BUSY = false;
+  if (r && r.view) SEC = r.view;
+  renderSecurity();
+  if (r && r.error) {
+    const a = $('sec-alerts');
+    a.classList.remove('hide');
+    a.appendChild(el('div', '', r.error));
+  }
+}
+
+function renderSecProtections(d) {
+  const box = $('sec-prot'), prots = d.protections || [];
+  box.textContent = '';
+  const held = prots.filter(p => p.state === 'held').length;
+  $('sec-prot-sub').textContent = d.enabled ? held + ' of ' + prots.length + ' held every check' : '';
+  prots.forEach(p => {
+    const row = el('button', 'sec-p'); row.type = 'button';
+    row.setAttribute('aria-expanded', String(SEC_OPEN === p.id));
+    row.appendChild(mark(p.state === 'held' ? 'ok' : p.state === 'failed' ? 'bad' : p.state === 'partly' ? 'part' : ''));
+    const txt = el('div');
+    txt.appendChild(el('b', '', p.title)); txt.appendChild(el('small', '', p.means));
+    row.appendChild(txt);
+    const meta = el('div', 'meta' + (p.state === 'failed' ? ' bad' : ''),
+      p.state === 'unchecked' ? 'not checked yet' : p.state === 'failed' ? num(p.fail) + ' failed · ' + ago(p.checked)
+      : num(p.pass) + ' checks · ' + ago(p.checked) + (p.not_run ? ' · ' + p.not_run + ' not run yet' : ''));
+    row.appendChild(meta);
+    row.onclick = () => { SEC_OPEN = SEC_OPEN === p.id ? null : p.id; renderSecProtections(SEC); };
+    box.appendChild(row);
+    if (SEC_OPEN !== p.id) return;
+    const det = el('div', 'sec-detail');
+    det.appendChild(table([{ label: 'Check' }, { label: 'Where' }, { label: 'Passed', n: 1 }, { label: 'Failed', n: 1 }, { label: 'When' }],
+      (p.suites || []).map(s => {
+        const tr = el('tr');
+        const name = el('div');
+        name.appendChild(el('span', '', s.name));
+        if ((s.failed || []).length) {
+          const ul = el('ul', 'failed');
+          s.failed.forEach(f => ul.appendChild(el('li', '', f)));
+          name.appendChild(ul);
+        }
+        if (s.note) name.appendChild(el('div', 'note', s.note));
+        tr.appendChild(cell(name));
+        tr.appendChild(cell(SEC_WHERE[s.where] || s.where, 'dim'));
+        tr.appendChild(cell(s.at ? num(s.pass) : '–', 'n'));
+        tr.appendChild(cell(s.at ? num(s.fail) : '–', 'n'));
+        tr.appendChild(cell(s.at ? ago(s.at) : (s.in === 'full' ? 'with the full checks' : 'not yet'), 'dim'));
+        return tr;
+      })));
+    box.appendChild(det);
+  });
+}
+
+function renderSecRuns(d) {
+  const box = $('sec-runs'), runs = d.runs || [];
+  box.textContent = '';
+  $('sec-runs-sub').textContent = runs.length ? 'the last ' + runs.length : '';
+  if (!runs.length) { box.appendChild(el('div', 'empty', d.enabled ? 'No run yet.' : 'Nothing has run here.')); return; }
+  box.appendChild(table([{ label: 'Started' }, { label: 'Checks' }, { label: 'Asked by' }, { label: 'Result' }, { label: 'Took' }],
+    runs.map(r => {
+      const tr = el('tr');
+      tr.appendChild(cell(when(r.started)));
+      tr.appendChild(cell(kindName(r.kind)));
+      tr.appendChild(cell(byName(r.by)));
+      const res = el('span', 'status' + (r.outcome === 'passed' ? '' : r.outcome === 'failed' || r.outcome === 'error' ? ' error' : ' incomplete'),
+        r.outcome === 'passed' ? num(r.pass) + ' passed' : r.outcome === 'failed' ? num(r.fail) + ' failed of ' + num(r.pass + r.fail)
+        : r.outcome === 'stopped' ? 'Stopped · ' + num(r.pass) + ' passed' : 'Could not finish' + (r.note ? ': ' + r.note : ''));
+      tr.appendChild(cell(res));
+      tr.appendChild(cell(took(r.started, r.finished), 'dim'));
+      return tr;
+    })));
+}
+
 // ---- loading ----------------------------------------------------------------------------
 function renderError(msg) {
   const v = $('view-usage');
@@ -1215,6 +1581,7 @@ function render(d) {
   renderChart(d);
   renderBreakdown(d);
   renderPeople(d);
+  renderCode(d);
   renderRecent(d);
   renderFlags(d);
   $('tab-access').classList.toggle('hide', !d.everyone);
@@ -1236,8 +1603,11 @@ async function load() {
   render(d);
   if (d && d.user && d.user.superuser) await loadQuestions();
   if (d && d.everyone) await loadGroups(!!(d.user && d.user.superuser));
-  if (d && d.everyone) { renderPersons(); renderChanges(); showView(VIEW === 'questions' && !QDATA ? 'usage' : VIEW); }
-  else showView('usage');
+  $('tab-security').classList.toggle('hide', !(d && d.security));
+  if (d && d.security) await loadSecurity();
+  const can = v => v === 'questions' ? !!QDATA : v === 'security' ? !!(d && d.security) : true;
+  if (d && d.everyone) { renderPersons(); renderChanges(); showView(can(VIEW) ? VIEW : 'usage'); }
+  else showView(VIEW === 'security' && d && d.security ? 'security' : 'usage');
 }
 
 document.querySelectorAll('#periods button').forEach(b => b.onclick = () => {

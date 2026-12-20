@@ -16,4 +16,6 @@ chiron_mcp/.mcp-web*.json
 deploy/gate.caddy
 deploy/.gate-password
 deploy/data/
+# the security checks' results, requests and logs (deploy/security/checks.py)
+deploy/security-state/
 *.chiron.tar.gz

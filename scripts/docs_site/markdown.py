@@ -203,7 +203,7 @@ def squash_keep_breaks(s: str) -> str:
 
 
 SPECIAL = {"callout", "cards", "card-link", "facts", "tabs", "box", "cols", "mock", "timeline", "release",
-           "cl-month", "cl-kind", "announce", "actions", "checklist", "steps", "words", "table-wrap"}
+           "cl-month", "cl-kind", "announce", "actions", "checklist", "steps", "words", "table-wrap", "verdict"}
 
 
 def special(el: El) -> bool:
@@ -263,6 +263,12 @@ def block(el: El) -> list[str]:
     if "card-link" in c:
         b = el.find(lambda e: e.tag == "b")
         return [f"- [{plain(b) if b else ''}]({el.attrs.get('href', '')})"]
+    if "verdict" in c:  # the Security page's verdicts: "**Ask: Secure on every check**", then the rest
+        head = el.find(lambda e: e.has("v-head"))
+        name = el.find(lambda e: e.has("v-name"))
+        word = el.find(lambda e: e.has("v-word"))
+        lead = f"**{plain(name)}: {plain(word)}**" if name is not None and word is not None else ""
+        return ([lead] if lead else []) + blocks(el, leave_out=head)
     if "facts" in c:
         items = []
         for f in el.find_all(lambda e: e.has("fact")):

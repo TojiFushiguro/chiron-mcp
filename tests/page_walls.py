@@ -188,11 +188,11 @@ try:
         check(f"[site] nor by {label} with the question in the address", status in (403, 405) and not ran, (status, ran))
 
     GET_OPEN = {"/", "/index.html", "/pdf-sw.js", "/health", "/usage", "/how", "/docs", "/docs/"}
-    GET_GUARDED = {"/datasets", "/whoami", "/usage/groups.json", "/usage.json", "/usage.csv", "/usage/access.json",
+    GET_GUARDED = {"/datasets", "/whoami", "/usage/groups.json", "/usage.json", "/usage.csv", "/usage/access.json", "/usage/security.json",
                    "/ask", "/trace", "/code-file", "/code-figure", "/threads", "/typing", "/questions",
                    "/questions/admin.json", "/questions/expected"}
     POSTS = {"/load", "/forget", "/save", "/share", "/clone", "/group/", "/flag", "/usage/access", "/usage/flag",
-             "/questions/", "/report/delete", "/ask"}
+             "/usage/security/run", "/usage/security/stop", "/questions/", "/report/delete", "/ask"}
     found_get = set(re.findall(r'"(/[^"\s]*)"', inspect.getsource(W.Handler.do_GET)))
     found_post = set(re.findall(r'"(/[^"\s]*)"', inspect.getsource(W.Handler.do_POST)))
     # (an address on the list that this version of the server does not have yet is no hole:

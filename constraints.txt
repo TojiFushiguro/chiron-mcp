@@ -25,7 +25,7 @@ mcp==2.2.0
 mcp-types==2.2.0
 natsort==8.4.0
 numpy==2.5.3
-opentelemetry-api==1.44.0
+opentelemetry-api==1.45.2
 pandas==3.0.5
 psycopg2-binary==2.9.13
 pycparser==3.0
@@ -49,3 +49,9 @@ unicodecsv==0.14.1
 urllib3==2.8.0
 uvicorn==0.53.0
 gunicorn==26.2.0
+# Brought in only by a site's own Chiron when Ask is added to it (askpatch/), and only when
+# that Chiron asks for them: pinned so a rebuild of the add-on takes what was tested.
+django-picklefield==3.4.0
+django-q2==1.11.1
+et-xmlfile==2.0.0
+openpyxl==3.1.5

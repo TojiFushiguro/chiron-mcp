@@ -4,8 +4,9 @@ The trace under an answer is deleted with its conversation (it holds patient-lev
 data), and the call log lives wherever the container's log goes. This is the durable,
 privacy-safe copy of what each answer cost: who asked (the username), on which dataset
 and at what access level, which model answered, how many model and Chiron calls, the
-tokens, the cost, the time, and how it ended. No question text, no tool argument, no
-filter value, no result, so it may be kept indefinitely and shown to an administrator.
+tokens, the cost, the time, and how it ended, and the code tool's runs (how many, how many
+failed, the seconds in the box, the languages). No question text, no tool argument, no code,
+no filter value, no result, so it may be kept indefinitely and shown to an administrator.
 
 Written by the trace when an answer finishes (the same moment the call log's `answer`
 line goes out), and by scripts/usage_backfill.py from call-log lines for the answers
@@ -41,7 +42,7 @@ COLUMNS = (
     "followup", "status", "model", "model_calls", "chiron_calls", "chiron_errors",
     "retries", "tokens_in", "cache_read", "cache_write", "tokens_out", "thinking",
     "cost_usd", "cost_total", "ms", "model_ms", "chiron_ms", "rc", "source", "limited",
-    "group_chat",
+    "group_chat", "code_runs", "code_failed", "code_seconds", "code_langs",
 )
 
 _SCHEMA = """
@@ -61,7 +62,8 @@ CREATE TABLE IF NOT EXISTS answers (
     ms INTEGER, model_ms INTEGER, chiron_ms INTEGER, rc INTEGER,
     source TEXT,
     limited INTEGER,
-    group_chat TEXT
+    group_chat TEXT,
+    code_runs INTEGER, code_failed INTEGER, code_seconds REAL, code_langs TEXT
 );
 CREATE INDEX IF NOT EXISTS answers_ended ON answers (ended);
 CREATE INDEX IF NOT EXISTS answers_user ON answers (user, ended);
@@ -79,7 +81,8 @@ CREATE INDEX IF NOT EXISTS group_log_thread ON group_log (thread, id);
 """
 # Columns added after a ledger was first made: CREATE TABLE IF NOT EXISTS leaves an old
 # table as it was, so each is added when missing.
-_ADDED = {"answers": {"limited": "INTEGER", "group_chat": "TEXT"}}
+_ADDED = {"answers": {"limited": "INTEGER", "group_chat": "TEXT", "code_runs": "INTEGER",
+                       "code_failed": "INTEGER", "code_seconds": "REAL", "code_langs": "TEXT"}}
 
 # The call log's names for an answer's fields, where they differ from the columns.
 _FROM_LOG = {"answer": "id", "level": "access_level", "in": "tokens_in", "out": "tokens_out"}
@@ -175,10 +178,13 @@ def row_from(fields: dict, *, started: str | None = None, ended: str | None = No
         row[_FROM_LOG.get(k, k)] = v
     for c in ("turn", "followup", "model_calls", "chiron_calls", "chiron_errors", "retries",
               "tokens_in", "cache_read", "cache_write", "tokens_out", "thinking", "ms",
-              "model_ms", "chiron_ms", "rc", "limited"):
+              "model_ms", "chiron_ms", "rc", "limited", "code_runs", "code_failed"):
         row[c] = _int(row.get(c))
     row["cost_usd"] = _float(row.get("cost_usd"))
     row["cost_total"] = _float(row.get("cost_total"))
+    row["code_seconds"] = _float(row.get("code_seconds"))
+    langs = {x for x in str(row.get("code_langs") or "").split(",") if x in ("python", "r")}
+    row["code_langs"] = ",".join(sorted(langs)) or None
     row["started"] = started or row.get("started")
     row["ended"] = ended or row.get("ended")
     row["source"] = source
@@ -364,6 +370,11 @@ _AGG = ("COUNT(*) AS answers, "
         "COALESCE(SUM(tokens_out), 0) AS tokens_out, "
         "SUM(model_calls) AS model_calls, SUM(chiron_calls) AS chiron_calls, "
         "COALESCE(SUM(limited), 0) AS limited, "
+        "COALESCE(SUM(code_runs), 0) AS code_runs, "
+        "COALESCE(SUM(code_failed), 0) AS code_failed, "
+        "COALESCE(SUM(code_seconds), 0) AS code_seconds, "
+        "SUM(CASE WHEN code_runs > 0 THEN 1 ELSE 0 END) AS code_answers, "
+        "MAX(CASE WHEN code_runs > 0 THEN ended END) AS code_last, "
         "MAX(ended) AS last")
 
 
@@ -491,7 +502,8 @@ def summary(*, since: str | None = None, until: str | None = None, user: str | N
             out["totals"] = t
             out["per_user"] = rows(
                 f"SELECT user, {_AGG}, GROUP_CONCAT(DISTINCT dataset) AS datasets, "
-                f"GROUP_CONCAT(DISTINCT access_level) AS levels FROM answers{where} "
+                f"GROUP_CONCAT(DISTINCT access_level) AS levels, "
+                f"GROUP_CONCAT(DISTINCT code_langs) AS code_langs FROM answers{where} "
                 "GROUP BY user ORDER BY cost_usd DESC, answers DESC")
             out["per_model"] = rows(
                 f"SELECT model, {_AGG} FROM answers{where} GROUP BY model ORDER BY cost_usd DESC")
