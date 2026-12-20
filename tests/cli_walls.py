@@ -637,6 +637,21 @@ def part4() -> None:
         check("[container] the containers the model program and people's requests run in never hold Docker's socket", not model_side, model_side)
     published = sorted(name for name, text in services.items() if re.search(r"(?m)^    ports:", text))
     check("[container] only the front door (web) is published on the machine", published == ["web"], published)
+    # The front door's own header block runs as the answer is written, so a plain value there
+    # replaces the one Ask's pages send (same-origin): live it handed the site's name to other
+    # sites until 20 Dec 2026. Its own may only be a default ("?") or as strict as Ask's.
+    read, loose_ref = 0, []
+    for name in ("Caddyfile", "Caddyfile.subpath", "routes.caddy", "mcp-wellknown.caddy"):
+        if not (deploy / name).exists():
+            continue
+        read += 1
+        for line in (deploy / name).read_text().splitlines():
+            words = line.split("#", 1)[0].split()
+            field = next((w for w in words if w.lower().lstrip("?>+-").startswith("referrer-policy")), None)
+            if field and not field.startswith("?") and (words[-1] == field or words[-1].lower() not in ("same-origin", "no-referrer")):
+                loose_ref.append(f"{name}: {line.strip()}")
+    check("[container] the front door never swaps the referrer policy of Ask's pages (same-origin) for a looser one; "
+          "its own is only a default where an answer names none", read > 0 and not loose_ref, loose_ref)
     # the add-on (one container beside a Chiron that is already there): the same lock, and
     # its port on this machine only unless the operator says otherwise
     addon = ROOT / "askpatch" / "compose.yml"

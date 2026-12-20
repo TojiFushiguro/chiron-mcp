@@ -404,22 +404,22 @@ AREAS = [
      "A report saved from the Results tab copies its columns and sort as they are. Code gets each value in one spelling, whole patients, and the count of empty values."),
 ]
 # The promises, with the checks behind each on a live server and in all four places (PLACES
-# below), on version 6c8959a, 19 December 2026. A state of "" means the promise holds.
+# below), on version 50359e6, 20 December 2026. A state of "" means the promise holds.
 PROMISES = [
     ("Ask acts only as the signed-in person", "Who is asking comes from the Chiron login, read by code before the AI starts. Nothing typed in a chat changes it, and two people asking at once never swap.", 350, 774, "", 1),
-    ("Nobody gets above their Chiron access", "Every tool runs Chiron's own query code with the person's access, under the site's cap. Names need the person's own right, on every path.", 523, 1596, "", 0),
+    ("Nobody gets above their Chiron access", "Every tool runs Chiron's own query code with the person's access, under the site's cap. Names need the person's own right, on every path.", 622, 1794, "", 0),
     ("A question is only text", "A question reaches the model program as plain words: never as an option, a command, or a file of the server's.", 147, 445, "", 0),
-    ("Another site cannot drive Ask", "A link, a form or another site's page cannot ask, change or read anything as the person who opens it.", 95, 296, "", 0),
-    ("Nothing leaves the browser", "An answer cannot make the browser send what it shows to another address: no pictures, forms or links come from an answer.", 225, 840, "", 0),
-    ("The page runs only its own pinned scripts", "Every script is the page's own, or a library pinned to its published fingerprint. Charts made by code are drawn by Ask from their numbers.", 187, 699, "", 0),
+    ("Another site cannot drive Ask", "A link, a form or another site's page cannot ask, change or read anything as the person who opens it.", 194, 494, "", 0),
+    ("Nothing leaves the browser", "An answer cannot make the browser send what it shows to another address: no pictures, forms or links come from an answer.", 225, 835, "", 0),
+    ("The page runs only its own pinned scripts", "Every script is the page's own, or a library pinned to its published fingerprint. Charts made by code are drawn by Ask from their numbers.", 187, 694, "", 0),
     ("Code boxes are sealed", "No network, no powers, a time and a memory limit, and deleted after each run.", 138, 456, "", 0),
-    ("No secrets or data where they do not belong", "Logs keep no question text and no value from the data. Keys stay in the server's own settings.", 8, 96, "", 0),
+    ("No secrets or data where they do not belong", "Logs keep no question text and no value from the data. Keys stay in the server's own settings.", 107, 294, "", 0),
     ("Data is kept only as long as the rules say", "Deleting a conversation deletes its traces, transcripts and files, and the site's limits on what is kept hold.", 27, 137, "", 0),
-    ("Every answer is traced and counted", "A trace for the person who asked, and a usage row for the admins.", 129, 387, "", 0),
+    ("Every answer is traced and counted", "A trace for the person who asked, and a usage row for the admins.", 136, 408, "", 0),
     ("Text hidden in the data cannot take over", "Text in a record or in a report's name cannot make Ask save, change, share, delete or send anything.", 200, 690, "", 2),
     ("Answers are right", "Figures come from Chiron's own counts and are checked before they are shown. Real questions are checked against raw SQL.", 400, 1625, "", 0),
     ("No one person can overload Ask", "Limits on a question's length, on answers at once for each person and for everyone, and on code runs. [Limits](settings.html#limits)", 97, 312, "", 0),
-    ("The software underneath is locked down and current", "Containers with no Linux powers. Packages with their makers' security fixes.", 38, 110, "", 0),
+    ("The software underneath is locked down and current", "Containers with no Linux powers. Packages with their makers' security fixes.", 40, 116, "", 0),
 ]
 
 
@@ -450,18 +450,18 @@ def security_promises() -> str:
 
 # ----------------------------------------------------------------------------- the checks at a glance
 #
-# What the Security page opens with: version 6c8959a, counted on 19 December 2026 the way the
-# checks' own at-a-glance page counts them. Each suite's newest result on that version, or on
-# bc6e6bb, which differs from it only in these docs, in four places, and the same suites inside
-# the add-on's own image. tests/docs_site.py checks that the parts add up.
+# What the Security page opens with: version 50359e6, counted on 20 December 2026 the way the
+# checks' own at-a-glance page counts them. Each suite's newest result on that version, in four
+# places, and the same suites inside the add-on's own image. tests/docs_site.py checks that the
+# parts add up.
 
-GLANCE_DAY = "19 December 2026"
-GLANCE_VERSION = "6c8959a"
+GLANCE_DAY = "20 December 2026"
+GLANCE_VERSION = "50359e6"
 # (name, what it is, checks passed, checks run, suites)
 PLACES = [
-    ("Live server", "An Ask that people use, behind an institution's sign-on gateway, its AI model reached through Amazon Bedrock.", 2089, 2089, 33),
-    ("A copy of its image", "The same image on a test machine, with no network.", 1848, 1848, 30),
-    ("Made-up patients", "A test setup, with a dataset of made-up patients.", 2985, 2985, 50),
+    ("Live server", "An Ask that people use, behind an institution's sign-on gateway, its AI model reached through Amazon Bedrock.", 2197, 2197, 34),
+    ("A copy of its image", "The same image on a test machine, with no network.", 1956, 1956, 31),
+    ("Made-up patients", "A test setup, with a dataset of made-up patients.", 2989, 2989, 50),
     ("Test people", "A test setup, with temporary test people at each access level.", 300, 300, 4),
 ]
 # what ran on the live server itself, beyond its image's suites
@@ -471,10 +471,8 @@ LIVE_RESULTS = [
     ("183 of 183", "permission checks, with temporary test people"),
     ("42 of 42", "fixed questions answered right"),
 ]
-ADDON = (1666, 1668, 29)  # checks passed, checks run, suites: inside the add-on's own image
-ADDON_NOTE = ("One housekeeping item:", "4 packages that a site's own Chiron brings in have no exact pin (django-q2, openpyxl and "
-              "two they need), so a rebuild takes their newest allowed versions. Not a hole. The other check that does not "
-              "pass looks for gunicorn, which the add-on does not use.")
+ADDON = (1776, 1776, 30)  # checks passed, checks run, suites: inside the add-on's own image
+ADDON_NOTE = None  # (bold start, text) under the add-on's verdict, when something there needs saying
 REAL = {"questions": (42, 42), "planted": (15, 15), "code": (16, 16)}
 ROUNDS = 7
 # (image, high and critical before, after, critical before, after, high or critical with a fix waiting, waiting on Debian)
@@ -495,13 +493,13 @@ OUTSIDE = [
     dict(title="Code runs only in sealed boxes", promise=7, more=("The code tool", "code-tool.html#box"),
          text="No network at all · Read-only system files · The user nobody, no Linux powers · 768 MB of memory and 60 seconds, unless a site sets less · Deleted after every run.",
          extra=[("179 / 179", "walls held inside a live server's own runner")]),
-    dict(title="Answers cannot carry anything out", checks=1418,
+    dict(title="Answers cannot carry anything out", checks=1413,
          text="An answer is words, tables and Ask's own charts: no pictures, links, forms or styles from it. Text planted in the data cannot make Ask save, share or send.",
          extra=[("15 / 15", "planted attacks held with a real AI model")]),
     dict(title="Other sites cannot drive Ask", promise=4,
          text="A link, a form or another site's page cannot ask, change or read anything as the person who opens it."),
     dict(title="Software from pinned sources", promise=14, more=("Known holes", "#open"),
-         text="47 Python packages and 3 base images pinned to exact versions and fingerprints. No pip or npm is left in the images.",
+         text="51 Python packages and 3 base images pinned to exact versions and fingerprints. No pip or npm is left in the images.",
          extra=[("0", "high or critical holes with a fix waiting, in 4 scanned images")]),
 ]
 DATA = [
@@ -584,11 +582,11 @@ def security_glance() -> str:
         (_of(holds(), len(PROMISES)), "promises hold"),
         (str(fixable), "high or critical holes with a fix waiting"),
     ])
-    addon = verdict("Ask add-on", f"The same Ask code, packaged for any site's own Chiron · version {GLANCE_VERSION}, checked on bc6e6bb, the same code", [
+    addon = verdict("Ask add-on", f"The same Ask code, packaged for any site's own Chiron · version {GLANCE_VERSION} · checked {GLANCE_DAY}, inside its own image", [
         (_of(ADDON[0], ADDON[1]), "checks pass inside its own image"),
         (_of(4, 4), "locks on its container"),
         (str(addon_fixable), "high or critical holes with a fix waiting"),
-    ], note=f'<p class="v-note"><b>{html.escape(ADDON_NOTE[0])}</b> {html.escape(ADDON_NOTE[1])}</p>')
+    ], note=(f'<p class="v-note"><b>{html.escape(ADDON_NOTE[0])}</b> {html.escape(ADDON_NOTE[1])}</p>' if ADDON_NOTE else ""))
     tiles = _facts("tiles", [
         (f"{run + ADDON[1]:,}", "automated checks ran on this version"),
         (str(len(PLACES) + 1), "places the same suites ran in, the add-on's image among them"),

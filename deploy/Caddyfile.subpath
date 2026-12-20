@@ -32,7 +32,9 @@
 
 	header {
 		X-Content-Type-Options nosniff
-		Referrer-Policy strict-origin-when-cross-origin
+		# Only where the answer names none: Ask's pages ask for same-origin, and a plain
+		# value here would replace that (this block runs as the answer is written).
+		?Referrer-Policy strict-origin-when-cross-origin
 		-Server
 	}
 }

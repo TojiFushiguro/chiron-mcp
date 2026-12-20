@@ -22,7 +22,7 @@ lead: How Ask keeps each person's data to that person, how hard that was tested,
 <p class="muted small"><sup class="note">1</sup> It trusts the sign-on gateway to name the real person: see <a href="#limits">What this does not cover</a>. <sup class="note">2</sup> Hidden text can still change what an answer says in the same chat. It cannot make Ask act.</p>
 
 <h2 id="checked">Where it was checked</h2>
-<p>The same suites run in each place, so a result cannot depend on one machine. Some of them ran on bc6e6bb, which differs from {{glance_version}} only in these docs.</p>
+<p>The same suites run in each place, so a result cannot depend on one machine.</p>
 {{security_places}}
 {{security_proof}}
 <div class="cols three">
@@ -43,10 +43,10 @@ lead: How Ask keeps each person's data to that person, how hard that was tested,
 <p>The images start from base images pinned by their fingerprint and take Debian's security updates when they are built. The image that serves people keeps no package installer (pip, npm), and neither do the code boxes.</p>
 <p>Each image was scanned for published security holes (Grype by Anchore, {{glance_day}}). No hole rated high or critical that has a fix is left. What is left at those ratings sits in Debian's own packages: Debian has no fix yet, or says it will not fix it.</p>
 {{security_scans}}
-<p class="muted small">Lower-rated findings with a fix in a newer release: 15 in Python 3.12 itself (the Ask, add-on and Python box images), fixed only in Python 3.13 and later; and 2 rated medium in a tracing library that the MCP package brings in (the Ask and add-on images), fixed in its 1.45, which Ask's build now pins. The R box has none.</p>
+<p class="muted small">Lower-rated findings with a fix in a newer release: 15 in Python 3.12 itself (the Ask, add-on and Python box images), fixed only in Python 3.13 and later. The R box has none.</p>
 
 <h2 id="add-on">The Ask add-on</h2>
-<p>The add-on is the same Ask code, for a site that already runs Chiron. Inside its own image, with the reference Chiron that comes with Ask, no network and no Linux powers, {{addon_checks}} checks pass. The two that do not are the housekeeping item <a href="#at-a-glance">at the top</a>: 4 packages without an exact pin, and a check for gunicorn, which the add-on does not use.</p>
+<p>The add-on is the same Ask code, for a site that already runs Chiron. Inside its own image, with the reference Chiron that comes with Ask, no network and no Linux powers, {{addon_checks}} checks pass.</p>
 {{security_addon}}
 
 <h2 id="limits">What this does not cover</h2>

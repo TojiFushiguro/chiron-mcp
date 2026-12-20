@@ -61,7 +61,7 @@ One small file and one build setting in the Chiron UI. Without the setting there
 - **8** checks by code before an answer is shown
 
 - **People see only what their own Chiron account allows.** Code checks that on every question. The AI checks nothing. [How it works](how-it-works.html) shows each step.
-- **Tried the way an attacker would.** Seven rounds in December 2026 found 37 problems, all fixed. A live server passes 2,089 of 2,089 security checks. [Security](security.html) has the evidence, and what it does not cover.
+- **Tried the way an attacker would.** Seven rounds in December 2026 found 37 problems, all fixed. A live server passes 2,197 of 2,197 security checks. [Security](security.html) has the evidence, and what it does not cover.
 - **The model is your choice:** Claude, OpenAI, Gemini, or a model on your own network. With PHI, only a model your organization has approved for PHI. See [Choose the model](models.html).
 - **It comes out as it went in.** One command turns Ask off. Take away the container, the route and the tab, and Chiron is as it was.
 - **What has been tried is written down,** and so is what has not: [what has been tried](before-you-start.html#tried).
@@ -517,27 +517,25 @@ How Ask keeps each person's data to that person, how hard that was tested, what 
 
 ## At a glance
 
-Ask and the Ask add-on, as checked on 19 December 2026. The counts are of automated checks that ran.
+Ask and the Ask add-on, as checked on 20 December 2026. The counts are of automated checks that ran.
 
 **Ask: Secure on every check**
 
-Version 6c8959a · checked 19 December 2026, on a live server and in three test setups
+Version 50359e6 · checked 20 December 2026, on a live server and in three test setups
 
-- **7,222 / 7,222** checks pass
+- **7,442 / 7,442** checks pass
 - **14 / 14** promises hold
 - **0** high or critical holes with a fix waiting
 
 **Ask add-on: Secure on every check**
 
-The same Ask code, packaged for any site's own Chiron · version 6c8959a, checked on bc6e6bb, the same code
+The same Ask code, packaged for any site's own Chiron · version 50359e6 · checked 20 December 2026, inside its own image
 
-- **1,666 / 1,668** checks pass inside its own image
+- **1,776 / 1,776** checks pass inside its own image
 - **4 / 4** locks on its container
 - **0** high or critical holes with a fix waiting
 
-**One housekeeping item:** 4 packages that a site's own Chiron brings in have no exact pin (django-q2, openpyxl and two they need), so a rebuild takes their newest allowed versions. Not a hole. The other check that does not pass looks for gunicorn, which the add-on does not use.
-
-- **8,890** automated checks ran on this version
+- **9,218** automated checks ran on this version
 - **5** places the same suites ran in, the add-on's image among them
 - **37** problems found in 7 attack-style rounds, all fixed
 - **42 / 42** real questions answered right, against raw SQL
@@ -553,7 +551,7 @@ Nothing from another site, from an answer or from the data can run as code. Each
 
 The Ask page runs 1 script of its own, matched by its fingerprint, and 3 libraries pinned to their published fingerprints. Nothing in an answer can run.
 
-**699** checks · all pass
+**694** checks · all pass
 
 **The AI model can only call Chiron**
 
@@ -575,21 +573,21 @@ An answer is words, tables and Ask's own charts: no pictures, links, forms or st
 
 **15 / 15** planted attacks held with a real AI model
 
-**1,418** checks · all pass
+**1,413** checks · all pass
 
 **Other sites cannot drive Ask**
 
 A link, a form or another site's page cannot ask, change or read anything as the person who opens it.
 
-**296** checks · all pass
+**494** checks · all pass
 
 **Software from pinned sources**
 
-47 Python packages and 3 base images pinned to exact versions and fingerprints. No pip or npm is left in the images.
+51 Python packages and 3 base images pinned to exact versions and fingerprints. No pip or npm is left in the images.
 
 **0** high or critical holes with a fix waiting, in 4 scanned images
 
-**110** checks · all pass [Known holes](#open)
+**116** checks · all pass [Known holes](#open)
 
 ## Patient data reaches only the people allowed to see it
 
@@ -601,7 +599,7 @@ Every tool runs as the signed-in person, through Chiron's own query code, under 
 
 **183 / 183** on a live server, with temporary test people and real questions
 
-**1,596** checks · all pass [Permissions](permissions.html)
+**1,794** checks · all pass [Permissions](permissions.html)
 
 **Who is asking comes from the Chiron login**
 
@@ -621,13 +619,13 @@ On every path: answers, traces, shared and group chats, files, the usage page an
 
 **19** ways a de-identified account could get names, closed 5 Nov 2026 · **9** permission gaps on datasets with PHI flags, closed 1 Dec 2026
 
-**1,596** checks · all pass
+**1,794** checks · all pass
 
 **Nothing private in the logs**
 
 Logs keep no question text and no value from the data. Keys stay in the server's own settings.
 
-**96** checks · all pass
+**294** checks · all pass
 
 **Kept only as long as the rules say**
 
@@ -637,36 +635,36 @@ Deleting a conversation deletes its traces, transcripts and files, and the site'
 
 ## The 14 promises
 
-What Ask promises, and how many checks back each one. 14 of 14 hold on version 6c8959a. "A live server" is one Ask behind an institution's sign-on gateway. "All four places" adds a copy of that server's image and two test setups, one with made-up patients and one with test people. A check can back more than one promise.
+What Ask promises, and how many checks back each one. 14 of 14 hold on version 50359e6. "A live server" is one Ask behind an institution's sign-on gateway. "All four places" adds a copy of that server's image and two test setups, one with made-up patients and one with test people. A check can back more than one promise.
 
 |  | Promise | What it means | Checks on a live server | In all four places | Today |
 | --- | --- | --- | --- | --- | --- |
 | 1. | Ask acts only as the signed-in person[1] | Who is asking comes from the Chiron login, read by code before the AI starts. Nothing typed in a chat changes it, and two people asking at once never swap. | 350 | 774 | Holds |
-| 2. | Nobody gets above their Chiron access | Every tool runs Chiron's own query code with the person's access, under the site's cap. Names need the person's own right, on every path. | 523 | 1,596 | Holds |
+| 2. | Nobody gets above their Chiron access | Every tool runs Chiron's own query code with the person's access, under the site's cap. Names need the person's own right, on every path. | 622 | 1,794 | Holds |
 | 3. | A question is only text | A question reaches the model program as plain words: never as an option, a command, or a file of the server's. | 147 | 445 | Holds |
-| 4. | Another site cannot drive Ask | A link, a form or another site's page cannot ask, change or read anything as the person who opens it. | 95 | 296 | Holds |
-| 5. | Nothing leaves the browser | An answer cannot make the browser send what it shows to another address: no pictures, forms or links come from an answer. | 225 | 840 | Holds |
-| 6. | The page runs only its own pinned scripts | Every script is the page's own, or a library pinned to its published fingerprint. Charts made by code are drawn by Ask from their numbers. | 187 | 699 | Holds |
+| 4. | Another site cannot drive Ask | A link, a form or another site's page cannot ask, change or read anything as the person who opens it. | 194 | 494 | Holds |
+| 5. | Nothing leaves the browser | An answer cannot make the browser send what it shows to another address: no pictures, forms or links come from an answer. | 225 | 835 | Holds |
+| 6. | The page runs only its own pinned scripts | Every script is the page's own, or a library pinned to its published fingerprint. Charts made by code are drawn by Ask from their numbers. | 187 | 694 | Holds |
 | 7. | Code boxes are sealed | No network, no powers, a time and a memory limit, and deleted after each run. | 138 | 456 | Holds |
-| 8. | No secrets or data where they do not belong | Logs keep no question text and no value from the data. Keys stay in the server's own settings. | 8 | 96 | Holds |
+| 8. | No secrets or data where they do not belong | Logs keep no question text and no value from the data. Keys stay in the server's own settings. | 107 | 294 | Holds |
 | 9. | Data is kept only as long as the rules say | Deleting a conversation deletes its traces, transcripts and files, and the site's limits on what is kept hold. | 27 | 137 | Holds |
-| 10. | Every answer is traced and counted | A trace for the person who asked, and a usage row for the admins. | 129 | 387 | Holds |
+| 10. | Every answer is traced and counted | A trace for the person who asked, and a usage row for the admins. | 136 | 408 | Holds |
 | 11. | Text hidden in the data cannot take over[2] | Text in a record or in a report's name cannot make Ask save, change, share, delete or send anything. | 200 | 690 | Holds |
 | 12. | Answers are right | Figures come from Chiron's own counts and are checked before they are shown. Real questions are checked against raw SQL. | 400 | 1,625 | Holds |
 | 13. | No one person can overload Ask | Limits on a question's length, on answers at once for each person and for everyone, and on code runs. [Limits](settings.html#limits) | 97 | 312 | Holds |
-| 14. | The software underneath is locked down and current | Containers with no Linux powers. Packages with their makers' security fixes. | 38 | 110 | Holds |
+| 14. | The software underneath is locked down and current | Containers with no Linux powers. Packages with their makers' security fixes. | 40 | 116 | Holds |
 
 [1] It trusts the sign-on gateway to name the real person: see [What this does not cover](#limits). [2] Hidden text can still change what an answer says in the same chat. It cannot make Ask act.
 
 ## Where it was checked
 
-The same suites run in each place, so a result cannot depend on one machine. Some of them ran on bc6e6bb, which differs from 6c8959a only in these docs.
+The same suites run in each place, so a result cannot depend on one machine.
 
 **Live server**
 
 An Ask that people use, behind an institution's sign-on gateway, its AI model reached through Amazon Bedrock.
 
-**2,089 / 2,089** checks pass, in 33 suites
+**2,197 / 2,197** checks pass, in 34 suites
 
 - **179 of 179** code tool walls, from inside its own runner
 - **16 of 16** checks on four real code questions
@@ -677,13 +675,13 @@ An Ask that people use, behind an institution's sign-on gateway, its AI model re
 
 The same image on a test machine, with no network.
 
-**1,848 / 1,848** checks pass, in 30 suites
+**1,956 / 1,956** checks pass, in 31 suites
 
 **Made-up patients**
 
 A test setup, with a dataset of made-up patients.
 
-**2,985 / 2,985** checks pass, in 50 suites
+**2,989 / 2,989** checks pass, in 50 suites
 
 **Test people**
 
@@ -695,7 +693,7 @@ A test setup, with temporary test people at each access level.
 
 Built from its recipe, with no network.
 
-**1,666 / 1,668** checks pass, in 29 suites
+**1,776 / 1,776** checks pass, in 30 suites
 
 **Real AI model, real questions**
 
@@ -757,7 +755,7 @@ Ask's build now pins Django 5.2.20 and Django REST framework 3.18.3, the release
 
 The images start from base images pinned by their fingerprint and take Debian's security updates when they are built. The image that serves people keeps no package installer (pip, npm), and neither do the code boxes.
 
-Each image was scanned for published security holes (Grype by Anchore, 19 December 2026). No hole rated high or critical that has a fix is left. What is left at those ratings sits in Debian's own packages: Debian has no fix yet, or says it will not fix it.
+Each image was scanned for published security holes (Grype by Anchore, 20 December 2026). No hole rated high or critical that has a fix is left. What is left at those ratings sits in Debian's own packages: Debian has no fix yet, or says it will not fix it.
 
 | Image | High and critical, before → now | Of them critical | With a fix waiting | Waiting on Debian |
 | --- | --- | --- | --- | --- |
@@ -766,11 +764,11 @@ Each image was scanned for published security holes (Grype by Anchore, 19 Decemb
 | R code box | 164 → 139 | 13 → 13 | 0 | 139 |
 | Ask add-on image | 158 → 90 | 8 → 5 | 0 | 90 |
 
-Lower-rated findings with a fix in a newer release: 15 in Python 3.12 itself (the Ask, add-on and Python box images), fixed only in Python 3.13 and later; and 2 rated medium in a tracing library that the MCP package brings in (the Ask and add-on images), fixed in its 1.45, which Ask's build now pins. The R box has none.
+Lower-rated findings with a fix in a newer release: 15 in Python 3.12 itself (the Ask, add-on and Python box images), fixed only in Python 3.13 and later. The R box has none.
 
 ## The Ask add-on
 
-The add-on is the same Ask code, for a site that already runs Chiron. Inside its own image, with the reference Chiron that comes with Ask, no network and no Linux powers, 1,666 of 1,668 checks pass. The two that do not are the housekeeping item [at the top](#at-a-glance): 4 packages without an exact pin, and a check for gunicorn, which the add-on does not use.
+The add-on is the same Ask code, for a site that already runs Chiron. Inside its own image, with the reference Chiron that comes with Ask, no network and no Linux powers, 1,776 of 1,776 checks pass.
 
 **Its container**
 
