@@ -39,22 +39,22 @@
     width: 272px; flex: none; display: flex; flex-direction: column;
     background: var(--panel); border-right: 1px solid var(--line);
   }
-  .side-head { padding: 14px 14px 8px; display: flex; flex-direction: column; gap: 10px; }
+  .side-head { padding: 14px 12px 6px; display: flex; flex-direction: column; gap: 8px; }
   .new-chat {
-    width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px;
-    padding: 9px 12px; border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 500;
+    width: 100%; height: 38px; display: flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 0 12px; border-radius: 10px; cursor: pointer; font-size: 14px; font-weight: 500;
     background: var(--bg); color: var(--ink); border: 1px solid var(--line);
     transition: border-color .15s, background .15s;
   }
-  .new-chat:hover { border-color: var(--accent-line); background: var(--accent-soft); }
+  .new-chat:hover { border-color: #cfd6db; background: #fbfbfc; }
   .search { display: block; position: relative; }
   .search input {
-    width: 100%; font: inherit; font-size: 13px; padding: 7px 10px 7px 32px;
+    width: 100%; height: 34px; font: inherit; font-size: 13px; padding: 0 10px 0 32px;
     border: 1px solid var(--line); border-radius: 9px; background: var(--bg); color: var(--ink);
   }
   .search svg { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--faint); }
 
-  .chats { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 8px 12px; }
+  .chats { flex: 1; min-height: 0; overflow-y: auto; padding: 0 8px 12px; }
   /* The list's scroll bar: thin, and seen only while the pointer is over the list (or a chat
      in it has the keyboard's focus). Chrome, Edge and Firefox use the standard properties;
      Safari, which lacks scrollbar-color, its own. */
@@ -69,58 +69,50 @@
     .chats:hover::-webkit-scrollbar-thumb, .chats:focus-within::-webkit-scrollbar-thumb { background: rgba(29, 35, 40, .24); }
   }
   .side-foot {
-    padding: 8px 14px 12px; border-top: 1px solid var(--line-2);
+    padding: 10px 14px 12px; border-top: 1px solid var(--line-2);
     display: flex; align-items: center; justify-content: space-between; gap: 10px;
   }
-  .side-foot .mine { font-size: 12px; color: var(--muted); white-space: nowrap; }
+  .side-foot .mine { font-size: 12px; color: var(--meta); white-space: nowrap; }
   .side-foot a {
-    font-size: 12.5px; color: var(--muted); text-decoration: none;
+    font-size: 12.5px; font-weight: 500; color: var(--meta); text-decoration: none;
     display: inline-flex; align-items: center; gap: 6px;
   }
   .side-foot a:hover { color: var(--ink); }
-  .group-label {
-    font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase;
-    color: var(--meta); padding: 14px 8px 6px;
-  }
-  .chat-item {
-    position: relative; display: flex; align-items: center; gap: 8px;
-    border-radius: 9px; margin: 1px 0;
-  }
+  .group-label { font-size: 12px; font-weight: 600; color: var(--meta); padding: 14px 10px 4px; }
+  /* A chat in the list: one line, its name. A starred chat shows a teal star, the one the
+     limit deletes next says so, and on hover (or while open) come its star and delete. */
+  .chat-item { position: relative; display: flex; align-items: center; border-radius: 8px; margin: 1px 0; }
   .chat-item > button.open {
-    flex: 1; min-width: 0; text-align: left; background: none; border: 0; cursor: pointer;
-    padding: 8px 34px 8px 10px; border-radius: 9px; color: var(--ink-2);
+    flex: 1; min-width: 0; min-height: 34px; display: flex; align-items: center; gap: 8px; text-align: left;
+    background: none; border: 0; cursor: pointer; padding: 0 10px; border-radius: 8px;
+    font: inherit; font-size: 13.5px; line-height: 1.4; color: var(--ink-2);
   }
-  .chat-item .title {
-    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-    font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere;
-  }
-  .chat-item .meta { display: block; font-size: 11.5px; color: var(--meta); }
+  .chat-item .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; line-height: 1.4; }
   .chat-item.expired .title { color: var(--muted); }
-  .chat-item.expired .meta { color: var(--warn, #8a5300); }
   .chat-item:hover > button.open { background: #eceff1; }
-  .chat-item.active > button.open { background: var(--accent-soft); color: var(--ink); }
-  .chat-item.active .title { font-weight: 500; }
-  .chat-item .del {
-    position: absolute; right: 6px; top: 50%; transform: translateY(-50%);
+  .chat-item.active > button.open { background: #e9ecef; color: var(--ink); }
+  .chat-item.active:hover > button.open { background: #e6e9ec; }
+  .chat-item.active .title { font-weight: 600; }
+  .chat-item .tag { flex: none; font-size: 11.5px; font-weight: 500; color: var(--warn, #8a5300); white-space: nowrap; }
+  .chat-item .tag.exp { color: var(--muted); }
+  .chat-item .tag.star { display: flex; color: var(--accent); }
+  .chat-item .tag.star svg { fill: currentColor; }
+  /* Star (a starred chat is kept whatever the number of chats, KEEP_CHATS) and delete */
+  .chat-item .acts { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); display: none; }
+  .chat-item:hover .acts, .chat-item.active .acts, .chat-item:focus-within .acts { display: flex; }
+  .chat-item.has-acts:hover .tag, .chat-item.has-acts.active .tag, .chat-item.has-acts:focus-within .tag { display: none; }
+  .chat-item.has-acts:hover > button.open, .chat-item.has-acts.active > button.open,
+  .chat-item.has-acts:focus-within > button.open { padding-right: 62px; }
+  .chat-item .acts button {
     width: 26px; height: 26px; border-radius: 7px; border: 0; background: none; cursor: pointer;
-    color: var(--faint); display: grid; place-items: center; opacity: 0; transition: opacity .12s;
+    color: var(--meta); display: grid; place-items: center;
   }
-  .chat-item:hover .del, .chat-item.active .del, .chat-item .del:focus-visible { opacity: 1; }
-  .chat-item .del:hover { background: #e2e6e9; color: var(--danger); }
-  /* Save: a saved chat is kept whatever the number of chats (KEEP_CHATS) */
-  .chat-item .save {
-    position: absolute; right: 34px; top: 50%; transform: translateY(-50%);
-    width: 26px; height: 26px; border-radius: 7px; border: 0; background: none; cursor: pointer;
-    color: var(--faint); display: grid; place-items: center; opacity: 0; transition: opacity .12s;
-  }
-  .chat-item:hover .save, .chat-item.active .save, .chat-item .save:focus-visible, .chat-item .save.on { opacity: 1; }
-  .chat-item .save:hover { background: #e2e6e9; color: var(--accent-strong); }
-  .chat-item .save.on { color: var(--accent); }
-  .chat-item .save.on svg { fill: currentColor; }
-  .chat-item.has-save > button.open { padding-right: 62px; }
-  .chat-item.goes-next .save { opacity: 1; }
-  .chat-item .meta .goes { color: var(--warn, #8a5300); }
-  .keep-note { font-size: 11.5px; color: var(--meta); padding: 14px 10px 6px; line-height: 1.45; }
+  .chat-item .acts button:hover { background: #dfe3e6; color: var(--ink); }
+  .chat-item .acts .del:hover { color: var(--danger); }
+  .chat-item .acts .save.on { color: var(--accent); }
+  .chat-item .acts .save.on svg { fill: currentColor; }
+  .vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .keep-note { margin: 14px 10px 4px; font-size: 12px; line-height: 1.45; color: var(--meta); }
   .removed-note {
     display: flex; align-items: flex-start; gap: 8px; margin: 6px 4px 4px; padding: 8px 8px 8px 10px;
     border-radius: 9px; background: var(--warn-bg, #fff6e5); color: var(--ink-2); font-size: 12.5px; line-height: 1.45;
@@ -129,8 +121,8 @@
   .removed-note button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; line-height: 1; padding: 2px 4px; border-radius: 6px; }
   .removed-note button:hover { background: rgba(0, 0, 0, .06); color: var(--ink); }
   .chat-item .live {
-    position: absolute; right: 12px; top: 50%; width: 8px; height: 8px; margin-top: -4px;
-    border-radius: 50%; background: var(--accent); animation: pulse 1.1s ease-in-out infinite;
+    flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+    animation: pulse 1.1s ease-in-out infinite;
   }
   .confirm {
     display: flex; align-items: center; gap: 6px; width: 100%;
@@ -144,6 +136,18 @@
   }
   .confirm button.yes { background: var(--danger); color: #fff; border-color: var(--danger); }
   .no-chats { font-size: 13px; color: var(--muted); padding: 18px 10px; line-height: 1.5; }
+  /* "Delete this chat?" in place of the chat */
+  .chat-item .confirm {
+    display: flex; align-items: center; gap: 6px; width: 100%; min-height: 34px; margin: 0;
+    padding: 4px 6px 4px 10px; border: 0; border-radius: 8px; background: var(--danger-bg);
+    font-size: 12.5px; color: var(--danger);
+  }
+  .chat-item .confirm span { flex: 1; }
+  .chat-item .confirm button {
+    border: 1px solid var(--danger-line); background: #fff; color: var(--danger);
+    font-size: 12px; padding: 3px 9px; border-radius: 7px; cursor: pointer;
+  }
+  .chat-item .confirm button.yes { background: var(--danger); color: #fff; border-color: var(--danger); }
 
 
   /* ------------------------------------------------------------ main pane */
@@ -213,35 +217,40 @@
   .popover label.cont input { margin: 0; }
   /* reporting an answer */
   .feedback { font-size: 12px; color: var(--faint); }
+  .trace-slot .feedback { font-size: 13px; color: var(--meta); padding: 0 10px; line-height: 30px; }
   .flag-form {
-    margin-top: 2px; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 14px; background: var(--panel);
+    margin-top: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; background: var(--bg);
     font-size: 13px; display: flex; flex-direction: column; gap: 10px; max-width: 560px;
   }
-  .flag-form > b { font-size: 13.5px; font-weight: 600; color: var(--ink); }
+  .flag-form > b { font-size: 14px; font-weight: 600; color: var(--ink); }
   .flag-form .kinds { display: flex; flex-wrap: wrap; gap: 8px; }
   .flag-form .kinds button {
     height: 30px; padding: 0 12px; border-radius: 15px; border: 1px solid var(--line); background: var(--bg);
     font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer;
   }
   .flag-form .kinds button:hover { border-color: #cfd6db; }
-  .flag-form .kinds button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent-strong); font-weight: 500; }
+  .flag-form .kinds button[aria-pressed="true"] { background: #e9ecef; border-color: #cfd6db; color: var(--ink); font-weight: 600; }
   .flag-form label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
   .flag-form textarea {
-    font: inherit; font-size: 13.5px; border: 1px solid var(--line); border-radius: 10px; padding: 8px 11px;
-    resize: none; min-height: 64px; background: var(--bg); color: var(--ink); outline: 0;
+    font: inherit; font-size: 14px; line-height: 1.5; border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px;
+    resize: vertical; min-height: 64px; background: var(--bg); color: var(--ink); outline: 0;
   }
   .flag-form textarea:focus { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
   .flag-form small { color: var(--muted); font-size: 11.5px; }
   .flag-form .row { display: flex; gap: 8px; align-items: center; }
+  .flag-form .row .mini-btn { height: 34px; padding: 0 14px; border-radius: 9px; font-size: 14px; }
+  .flag-form .row > span { font-size: 12.5px; color: var(--meta); }
+  .flag-form .fine { margin: 0; font-size: 12px; color: var(--meta); }
   .chat-item .meta .by { color: var(--accent-strong); }
   /* read-only view of one conversation (Export PDF, shared links) */
   body.view-mode .sidebar, body.view-mode .composer-wrap, body.view-mode .menu-btn,
-  body.view-mode .top-tools, body.view-mode .to-bottom, body.view-mode .feedback, body.view-mode .followups { display: none !important; }
+  body.view-mode .top-tools, body.view-mode .to-bottom, body.view-mode .feedback, body.view-mode .followups,
+  body.view-mode .lib-pop, body.view-mode #members-pop { display: none !important; }
   body.view-mode .topbar h1 { font-size: 16px; }
   @media print {
     html, body { height: auto; overflow: visible; display: block; background: #fff; }
     .sidebar, .composer-wrap, .menu-btn, .top-tools, .to-bottom, .feedback, .followups, .actions,
-    .trace-slot, .scrim, .who { display: none !important; }
+    .trace-slot, .scrim, .who, .lib-pop, #members-pop { display: none !important; }
     .pane { display: block; }
     main { overflow: visible; }
     .thread { max-width: none; padding: 12px 0; gap: 22px; }
@@ -255,40 +264,45 @@
   }
 
   main { flex: 1; min-height: 0; overflow-y: auto; scroll-behavior: smooth; }
-  .thread { max-width: 800px; margin: 0 auto; padding: 28px 24px 24px; display: flex; flex-direction: column; gap: 36px; }
-  .turn { display: flex; flex-direction: column; gap: 18px; }
+  .thread { max-width: 808px; margin: 0 auto; padding: 28px 24px 18px; display: flex; flex-direction: column; gap: 30px; }
+  .turn { display: flex; flex-direction: column; gap: 14px; }
 
   /* empty state */
-  .hero { text-align: center; padding: 8vh 0 0; }
+  .hero { display: flex; flex-direction: column; gap: 30px; padding: 2px 0 0; }
+  .hero-head { text-align: center; }
   .hero h2 { margin: 0 0 6px; font-size: 22px; font-weight: 500; color: var(--ink); letter-spacing: -.01em; }
-  .hero p { margin: 0 auto; max-width: 520px; color: var(--muted); font-size: 14.5px; }
-  .hero p.how { margin: 26px auto 0; max-width: 640px; font-size: 13px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 7px; }
-  .hero p.how svg { flex: none; color: var(--accent); }
-  .hero p.how a { color: var(--accent-strong); font-weight: 500; text-decoration: none; white-space: nowrap; }
-  .hero p.how a:hover { text-decoration: underline; }
-  .caps { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 18px 0 22px; }
+  .hero-head p { margin: 0 auto; max-width: 520px; color: var(--meta); font-size: 14.5px; line-height: 1.6; }
+  /* "Try": the topics, then the cards */
+  .hero .try, .lib-group { display: flex; flex-direction: column; gap: 10px; }
+  .caps { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 4px; }
   .cap {
     height: 30px; padding: 0 13px; border-radius: 15px; border: 1px solid var(--line); background: var(--bg);
     font: inherit; font-size: 13px; color: var(--ink-2); cursor: pointer; transition: border-color .15s, background .15s;
   }
   .cap:hover { border-color: #cfd6db; }
-  .cap[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-strong); }
-  .lib-label + .caps { justify-content: flex-start; margin: 0 0 12px; }
+  .cap[aria-pressed="true"] { background: #e9ecef; border-color: #cfd6db; color: var(--ink); font-weight: 600; }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; text-align: left; }
   .card {
-    border: 1px solid var(--line); background: var(--bg); border-radius: var(--radius);
-    padding: 12px 14px; cursor: pointer; font-size: 14px; color: var(--ink-2); line-height: 1.45;
-    transition: border-color .15s, box-shadow .15s, transform .15s; text-align: left;
+    display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+    border: 1px solid var(--line); background: var(--bg); border-radius: 12px;
+    padding: 13px 15px; cursor: pointer; font: inherit; font-size: 14px; color: var(--ink); line-height: 1.45;
+    transition: border-color .15s, box-shadow .15s; text-align: left;
   }
-  .card:hover { border-color: var(--accent-line); box-shadow: var(--shadow); transform: translateY(-1px); }
-  .card small { display: block; color: var(--accent-strong); font-size: 11px; font-weight: 600;
-                letter-spacing: .03em; text-transform: uppercase; margin-bottom: 3px; }
+  .card:hover { border-color: var(--accent-line); box-shadow: 0 2px 10px rgba(16, 24, 32, .08); }
+  .card small { display: block; color: var(--accent-strong); font-size: 11px; font-weight: 600; line-height: 1.45;
+                letter-spacing: .04em; text-transform: uppercase; }
+  /* the two quiet lines at the foot: a group chat, and how Ask works */
+  .hero .lines { display: flex; flex-direction: column; align-items: center; gap: 8px; font-size: 13px; color: var(--meta); }
+  .hero .lines p { margin: 0; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 8px; }
+  .hero .lines svg { flex: none; color: var(--accent); }
+  .hero p.how a { color: var(--accent-strong); font-weight: 500; text-decoration: none; white-space: nowrap; }
+  .hero p.how a:hover { text-decoration: underline; }
 
   /* messages */
   .msg.user { display: flex; justify-content: flex-end; }
   .msg.user .bubble {
-    background: var(--accent); color: #fff; padding: 10px 15px; border-radius: 18px 18px 4px 18px;
-    max-width: 78%; white-space: pre-wrap; word-wrap: break-word;
+    background: #eef1f3; color: var(--ink); padding: 10px 16px; border-radius: 18px 18px 6px 18px;
+    font-size: 15px; line-height: 1.5; max-width: 78%; white-space: pre-wrap; word-wrap: break-word;
   }
   .msg.bot .body { min-width: 0; }
   /* Who asked: in a group chat every question carries its asker's name, and Ask's answers
@@ -299,30 +313,29 @@
   .msg.user.other { justify-content: flex-start; align-items: flex-start; gap: 10px; }
   .msg.user.other .qcol { align-items: flex-start; }
   .msg.user.other .bubble {
-    background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 4px 18px 18px 18px;
+    background: var(--bg); color: var(--ink); border: 1px solid var(--line); border-radius: 6px 18px 18px 18px;
   }
   .asker { font-size: 12.5px; line-height: 18px; color: var(--muted); margin-bottom: 4px; }
   .asker b { font-weight: 500; color: var(--ink); }
-  .asker .when { margin-left: 6px; }
+  .asker .when { margin-left: 4px; }
   .av {
     width: 32px; height: 32px; flex: none; border-radius: 50%; color: #fff; display: grid; place-items: center;
     font-size: 13px; font-weight: 500; line-height: 1; background: var(--ink-2);
   }
-  /* "Answering Dana": first on the line of steps while Ask answers in a group chat */
-  .steps .answering { display: inline-flex; align-items: center; gap: 7px; margin-right: 2px; font-size: 12.5px; font-weight: 500; color: var(--ink-2); }
-  .steps .answering::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
   .msg.bot .asking { color: var(--muted); font-size: 14px; margin-bottom: 6px; }
 
-  .steps { display: flex; flex-wrap: wrap; gap: 6px; padding-top: 3px; }
-  .step {
-    display: inline-flex; align-items: center; gap: 7px;
-    font-size: 12.5px; color: var(--ink-2); background: var(--panel);
-    border: 1px solid var(--line); padding: 3px 11px 3px 9px; border-radius: 999px; white-space: nowrap;
-  }
-  .step::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent-line); }
-  .step.working::before { background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
+  /* While Ask answers: what it is doing now and for how long ("Answering Dana" first in a group
+     chat), and the steps it has done under it */
+  .steps { display: flex; flex-direction: column; gap: 4px; padding-top: 2px; }
+  .steps .now { display: flex; align-items: center; gap: 9px; font-size: 14px; line-height: 1.5; color: var(--ink); }
+  .steps .now .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
+  .steps .answering { font-weight: 500; }
+  .steps .sep, .steps .secs { color: var(--meta); }
+  .steps .secs { font-variant-numeric: tabular-nums; }
+  .steps .done { padding-left: 17px; font-size: 12.5px; line-height: 1.5; color: var(--meta); }
   @keyframes pulse { 0%, 100% { opacity: .35; transform: scale(.85); } 50% { opacity: 1; transform: scale(1.1); } }
 
+  .answer { font-size: 15px; line-height: 1.65; }
   .answer h1, .answer h2, .answer h3 { font-size: 1.05rem; margin: 18px 0 6px; font-weight: 600; }
   .answer p { margin: 0 0 10px; }
   .answer > :last-child { margin-bottom: 0; }
@@ -349,6 +362,13 @@
   }
   .code-run .cr-head b { color: var(--ink-2); font-weight: 600; }
   .code-run .cr-head .sp { flex: 1; }
+  .code-run .cr-head .cr-btn {
+    display: inline-flex; align-items: center; gap: 5px; height: 28px; padding: 0 8px; border: 0; border-radius: 8px;
+    background: none; font: inherit; font-size: 12.5px; font-weight: 500; color: var(--meta); cursor: pointer;
+  }
+  .code-run .cr-head .cr-btn:hover, .code-run .cr-head .cr-btn[aria-expanded="true"] { background: #eef1f3; color: var(--ink); }
+  .code-run .cr-head .cr-btn .chev { transition: transform .15s; }
+  .code-run .cr-head .cr-btn[aria-expanded="true"] .chev { transform: rotate(180deg); }
   .code-run .cr-fail { color: var(--danger); font-weight: 500; }
   .code-run .cr-body { padding: 10px 12px 12px; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
   .code-run img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line-2); border-radius: 8px; background: #fff; }
@@ -371,14 +391,15 @@
   .table-wrap {
     overflow-x: auto; margin: 2px 0 12px; border: 1px solid var(--line); border-radius: 10px;
   }
-  .answer table { border-collapse: collapse; font-size: 14px; width: 100%; min-width: 320px; }
+  .answer table { border-collapse: collapse; font-size: 13.5px; line-height: 1.45; width: 100%; min-width: 320px; }
   .answer th {
-    text-align: left; background: var(--panel); color: var(--ink-2); font-weight: 600;
-    font-size: 12.5px; padding: 9px 14px; white-space: nowrap; border-bottom: 1px solid var(--line);
+    text-align: left; vertical-align: top; background: var(--panel); color: var(--ink-2); font-weight: 600;
+    font-size: 12px; padding: 8px 12px; white-space: nowrap; border-bottom: 1px solid var(--line);
   }
   .answer td {
-    padding: 8px 14px; border-bottom: 1px solid var(--line-2); font-variant-numeric: tabular-nums;
+    padding: 8px 12px; vertical-align: top; border-bottom: 1px solid var(--line-2); font-variant-numeric: tabular-nums;
   }
+  .answer th.n, .answer td.n { text-align: right; white-space: nowrap; }
   .answer tbody tr:last-child td { border-bottom: 0; }
   .answer tbody tr:hover td { background: #fafbfb; }
 
@@ -494,7 +515,7 @@
     transition: background .15s, border-color .15s;
   }
   .chiron-link:hover { background: var(--accent-strong); border-color: var(--accent-strong); }
-  .chiron-link.load { background: #fff; color: var(--accent-strong); border-color: var(--accent-line); }
+  .chiron-link.load { background: #fff; color: var(--accent-strong); border-color: var(--accent-line); padding: 0 13px; }
   .chiron-link.load:hover { background: var(--accent-soft); }
   .chiron-link:disabled { opacity: .6; cursor: default; }
   .chiron-link.gone { background: var(--panel); color: var(--faint); border-color: var(--line); cursor: default; }
@@ -513,15 +534,16 @@
   .note { font-size: 12.5px; color: var(--muted); margin: 0 0 8px; }
   .reopened { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 12px; color: var(--faint); cursor: default; }
   .reopened svg { flex: none; }
-  .followups { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  /* "Ask next": the suggested follow-ups, one per line, under the last answer */
+  .followups { display: flex; flex-direction: column; margin-top: 14px; }
+  .followups .fu-label { font-size: 12px; font-weight: 600; color: var(--meta); margin: 0 0 2px 10px; }
   .followup {
-    display: inline-flex; align-items: center; gap: 6px; cursor: pointer; text-align: left;
-    font-size: 13.5px; color: var(--ink-2); background: var(--bg); border: 1px solid var(--line);
-    padding: 7px 13px; border-radius: 999px; line-height: 1.35;
-    transition: border-color .15s, background .15s, color .15s;
+    display: flex; align-items: center; gap: 10px; width: 100%; cursor: pointer; text-align: left;
+    font: inherit; font-size: 14px; line-height: 1.45; color: var(--ink-2); background: transparent; border: 0;
+    padding: 7px 10px; border-radius: 9px; transition: background .15s, color .15s;
   }
-  .followup::before { content: "\21B3"; color: var(--accent); font-size: 13px; }
-  .followup:hover { border-color: var(--accent-line); background: var(--accent-soft); color: var(--ink); }
+  .followup svg { flex: none; color: var(--accent); }
+  .followup:hover { background: #f1f3f5; color: var(--ink); }
   .err {
     background: var(--danger-bg); color: var(--danger); border: 1px solid var(--danger-line);
     padding: 10px 14px; border-radius: 10px; font-size: 14px;
@@ -529,147 +551,154 @@
 
   .to-bottom {
     /* beside the column, clear of the text, where there is room; at its edge where not */
-    position: absolute; right: max(24px, calc(50% - 422px)); top: -44px;
+    position: absolute; right: max(24px, calc(50% - 426px)); top: -44px;
     width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--line);
     background: #fff; box-shadow: var(--shadow); cursor: pointer; color: var(--ink-2);
     display: grid; place-items: center;
   }
 
-  /* composer */
-  .composer-wrap { flex: none; padding: 8px 24px 18px; background: var(--bg); position: relative; }
-  /* the question on top; the model and send below it, on one line whatever its length */
+  /* The box where the question is typed: round, a soft glow once one types in it, the model
+     as a pill that opens a short menu, a round send button that lights up as one types, and
+     Stop with a turning ring while Ask answers. A white fade above it, over the thread. */
+  .composer-wrap { flex: none; padding: 4px 24px 20px; background: var(--bg); position: relative; }
+  .composer-wrap::before {
+    content: ""; position: absolute; left: 0; right: 0; top: -32px; height: 32px; pointer-events: none;
+    background: linear-gradient(rgba(255, 255, 255, 0), #fff);
+  }
   .composer {
-    max-width: 752px; margin: 0 auto; display: flex; flex-direction: column; gap: 6px;
-    background: #fff; border: 1px solid var(--line); border-radius: 16px;
-    padding: 12px 10px 10px 16px; box-shadow: var(--shadow);
+    max-width: 760px; margin: 0 auto; position: relative; display: flex; flex-direction: column;
+    background: #fff; border: 1px solid #e1e5e8; border-radius: 24px; padding: 14px 12px 12px;
+    box-shadow: 0 1px 2px rgba(16, 24, 32, .04), 0 10px 30px rgba(16, 24, 32, .08);
     transition: border-color .15s, box-shadow .15s;
   }
-  .composer-bar { display: flex; align-items: center; gap: 8px; }
+  .composer:focus-within { border-color: #a8d5cd; box-shadow: 0 0 0 4px rgba(0, 121, 107, .10), 0 10px 30px rgba(16, 24, 32, .08); }
+  .composer-bar { display: flex; align-items: center; gap: 8px; margin-top: 10px; }
   .composer-bar .gap { flex: 1; }
-  .composer:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft), var(--shadow); }
   .composer textarea {
-    width: 100%; min-width: 0; font: inherit; font-size: 15px; line-height: 1.5;
+    display: block; width: 100%; min-width: 0; font: inherit; font-size: 16px; line-height: 1.5;
     border: 0; outline: 0; resize: none; background: transparent; color: var(--ink);
-    padding: 2px 6px 2px 0; margin: 0; max-height: 200px; min-height: 22px;
+    padding: 2px 8px; margin: 0; max-height: 200px; min-height: 26px;
   }
+  .composer textarea::placeholder { color: #8a949c; opacity: 1; }
   .composer textarea:focus-visible { outline: 0; }
+  .composer textarea:disabled { cursor: default; }
   .send {
-    width: 36px; height: 36px; flex: none; border-radius: 10px; border: 0; cursor: pointer;
-    background: var(--accent); color: #fff; display: grid; place-items: center;
-    transition: background .15s, opacity .15s;
+    position: relative; width: 36px; height: 36px; flex: none; border-radius: 50%; border: 0; cursor: pointer;
+    background: var(--accent); color: #fff; display: grid; place-items: center; transition: background .15s;
   }
   .send:hover { background: var(--accent-strong); }
-  .send:disabled { background: #cfd6db; cursor: default; }
-  .send.stop { background: var(--ink, #1f2a30); }
+  .send:disabled { background: #d5dadd; cursor: default; }
+  .send.stop { background: var(--ink); }
   .send.stop:hover { background: #000; }
-  /* the model that answers, when the server offers a choice: a real select (keyboard, screen
-     readers, the system's own list), drawn with Ask's own arrow */
-  .model {
-    flex: none; height: 32px; max-width: 220px; margin-left: -10px; cursor: pointer;
-    appearance: none; -webkit-appearance: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--ink-2);
-    border: 1px solid transparent; border-radius: 9px; padding: 0 28px 0 10px;
-    background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%236b7780' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center / 14px 14px;
-    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    transition: background-color .15s, border-color .15s, color .15s;
+  .send .ring {
+    position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
+    border: 2px solid rgba(0, 121, 107, .16); border-top-color: var(--accent); animation: ring-turn 1s linear infinite;
   }
-  .model:hover { background-color: var(--panel); border-color: var(--line); color: var(--ink); }
-  .model:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+  @keyframes ring-turn { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .send .ring { animation: none; } }
+  /* The model that answers, when the server offers a choice: a pill, and its menu with a line
+     on what each model is for. The select behind it (never shown) keeps the choice. */
+  .model-pick { position: relative; flex: none; display: flex; }
+  .model-btn {
+    display: inline-flex; align-items: center; gap: 5px; height: 32px; max-width: 240px; padding: 0 10px 0 13px;
+    border-radius: 999px; border: 1px solid var(--line); background: #fff; color: var(--ink-2);
+    font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  }
+  .model-btn span { overflow: hidden; text-overflow: ellipsis; }
+  .model-btn svg { flex: none; transition: transform .15s; }
+  .model-btn:hover { background: #f4f6f7; }
+  .model-btn[aria-expanded="true"] { background: #eef1f3; border-color: #dfe3e6; color: var(--ink); font-weight: 600; }
+  .model-btn[aria-expanded="true"] svg { transform: rotate(180deg); }
+  .model-menu {
+    position: absolute; left: -6px; bottom: calc(100% + 10px); z-index: 6; width: 300px; max-width: calc(100vw - 48px);
+    padding: 6px; display: flex; flex-direction: column; gap: 2px; background: #fff; border: 1px solid var(--line);
+    border-radius: 14px; box-shadow: 0 12px 32px rgba(16, 24, 32, .14);
+  }
+  .model-menu button {
+    display: block; width: 100%; text-align: left; padding: 9px 12px; border: 0; border-radius: 10px;
+    background: transparent; font: inherit; cursor: pointer;
+  }
+  .model-menu button:hover { background: #f4f6f7; }
+  .model-menu button[aria-selected="true"] { background: #eef1f3; }
+  .model-menu b { display: block; font-size: 14px; font-weight: 500; line-height: 1.4; color: var(--ink); }
+  .model-menu button[aria-selected="true"] b { font-weight: 600; }
+  .model-menu small { display: block; font-size: 12.5px; line-height: 1.45; color: var(--meta); }
+  /* small round buttons: the Opus offer's, and Clone on a chat one can only read */
+  .pill-btn {
+    flex: none; height: 30px; padding: 0 14px; border-radius: 999px; border: 1px solid #dfe3e6; background: #fff;
+    color: var(--ink); font: inherit; font-size: 13px; font-weight: 500; white-space: nowrap; cursor: pointer;
+  }
+  .pill-btn.primary { border-color: var(--accent); background: var(--accent); color: #fff; }
+  .pill-btn:hover { filter: brightness(.97); }
+  .pill-btn:disabled { opacity: .6; cursor: default; }
+  /* a chat one can only read: no box to type in, Ask's words, and Clone where a copy can be made */
+  .ro-bar {
+    max-width: 760px; margin: 0 auto; display: flex; align-items: center; gap: 12px; min-height: 54px;
+    padding: 8px 8px 8px 20px; border-radius: 24px; background: #f4f6f7; border: 1px solid #e9ecef;
+  }
+  .ro-bar > span { flex: 1; min-width: 0; font-size: 14.5px; line-height: 1.45; color: var(--ink-2); }
+  .ro-bar .pill-btn { height: 36px; padding: 0 16px; }
 
-  /* the question library: the Questions button in the top bar (beside Share and Export
-     PDF), the panel it opens, the new chat page's groups, and Save question under an answer */
+  /* The Questions sheet, opened from the top bar: the team questions an admin picked for this
+     dataset, a search box and their topics; a click puts a question in the box. */
   .lib-pop {
-    position: absolute; top: 58px; right: 16px; z-index: 30;
-    width: min(880px, calc(100% - 32px)); max-height: min(640px, calc(100% - 140px));
-    display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line);
-    border-radius: 14px; box-shadow: 0 16px 48px rgba(16, 24, 32, .2); overflow: hidden;
+    position: absolute; top: 52px; right: 0; bottom: 0; z-index: 30; width: 460px; max-width: 100%;
+    display: flex; flex-direction: column; background: var(--bg); border-left: 1px solid var(--line);
+    box-shadow: -8px 0 24px rgba(16, 24, 32, .08);
   }
-  .lib-top { display: flex; align-items: center; gap: 10px; padding: 12px 12px 10px 16px; }
-  .lib-top h3 { margin: 0; font-size: 15px; font-weight: 600; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .lib-top h3 small { font-weight: 400; color: var(--muted); font-size: 12.5px; margin-left: 8px; }
-  .lib-tabs { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; flex: none; }
-  .lib-tabs button { border: 0; background: none; padding: 5px 12px; font: inherit; font-size: 12.5px; color: var(--ink-2); cursor: pointer; white-space: nowrap; }
-  .lib-tabs button + button { border-left: 1px solid var(--line); }
-  .lib-tabs button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 500; }
-  .lib-x { width: 30px; height: 30px; border-radius: 8px; border: 0; background: none; cursor: pointer; color: var(--muted); display: grid; place-items: center; flex: none; }
+  .lib-top { display: flex; align-items: center; gap: 10px; padding: 14px 12px 10px 18px; }
+  .lib-top h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--ink); }
+  .lib-top .ds { flex: 1; min-width: 0; font-size: 12.5px; color: var(--meta); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lib-x { width: 32px; height: 32px; border-radius: 8px; border: 0; background: none; cursor: pointer; color: var(--meta); display: grid; place-items: center; flex: none; }
   .lib-x:hover { background: var(--panel); color: var(--ink); }
-  .lib-search { padding: 0 16px 12px; border-bottom: 1px solid var(--line-2); }
-  .lib-find {
-    width: 100%; font: inherit; font-size: 13.5px; padding: 8px 12px;
-    border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink);
+  .lib-search { padding: 0 18px 12px; display: flex; flex-direction: column; gap: 10px; }
+  .lib-find-box {
+    display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 11px;
+    border: 1px solid var(--line); border-radius: 9px; color: var(--muted);
   }
-  .lib-main { flex: 1; min-height: 0; display: flex; }
-  .lib-nav { width: 214px; flex: none; overflow-y: auto; padding: 10px 8px; background: var(--panel); border-right: 1px solid var(--line-2); }
-  .lib-nav button {
-    display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%;
-    border: 0; background: none; cursor: pointer; text-align: left; font: inherit; font-size: 13px;
-    color: var(--ink-2); padding: 7px 10px; border-radius: 8px;
+  .lib-find-box:focus-within { border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft); }
+  .lib-find { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 13.5px; color: var(--ink); }
+  .lib-find:focus-visible { outline: 0; }
+  .lib-topics { display: flex; flex-wrap: wrap; gap: 6px; }
+  .lib-topics button {
+    height: 28px; padding: 0 11px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg);
+    font: inherit; font-size: 12.5px; color: var(--ink-2); cursor: pointer;
   }
-  .lib-nav button:hover { background: #eceff1; }
-  .lib-nav button[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-strong); font-weight: 500; }
-  .lib-nav .n { font-size: 11.5px; color: var(--faint); font-weight: 400; }
-  .lib-list { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 16px 18px; }
-  .lib-sec { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 2px 2px 8px; }
-  .lib-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 18px; }
-  .lib-card {
-    border: 1px solid var(--line); border-radius: 11px; background: var(--bg); display: flex; flex-direction: column;
-    min-width: 0; transition: border-color .15s, box-shadow .15s;
+  .lib-topics button:hover { border-color: #cfd6db; }
+  .lib-topics button[aria-pressed="true"] { background: #e9ecef; border-color: #cfd6db; color: var(--ink); font-weight: 600; }
+  .lib-list { flex: 1; min-height: 0; overflow-y: auto; border-top: 1px solid var(--line-2); padding: 2px 8px; }
+  .lq {
+    display: flex; flex-direction: column; align-items: stretch; gap: 3px; width: 100%; text-align: left;
+    padding: 11px 10px; border: 0; border-bottom: 1px solid var(--line-2); border-radius: 0; background: transparent;
+    font: inherit; cursor: pointer;
   }
-  .lib-card:hover { border-color: var(--accent-line); box-shadow: var(--shadow); }
-  .lib-card > button.pick {
-    flex: 1; display: block; width: 100%; text-align: left; border: 0; background: none; cursor: pointer;
-    padding: 10px 12px; font: inherit; color: var(--ink); border-radius: 11px;
+  .lq:hover { background: #f4f6f7; }
+  .lq:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .lq .hd { display: flex; align-items: flex-start; gap: 8px; }
+  .lq .nm { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; line-height: 1.4; color: var(--ink); }
+  .lq .tx { font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+  .lq .hd .tx { flex: 1; min-width: 0; }
+  .lq .tag {
+    flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto;
+    font-size: 11.5px; line-height: 1.7; color: var(--meta); white-space: nowrap;
   }
-  .lib-card > button.pick:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-  .lib-card .nm { display: block; font-size: 13.5px; font-weight: 500; margin-bottom: 2px; }
-  .lib-card .tx { display: block; font-size: 13px; color: var(--ink-2); line-height: 1.4; }
-  .lib-card .mt { display: block; font-size: 11.5px; color: var(--faint); margin-top: 6px; }
-  .lib-card .mt .ok { color: var(--pass); }
-  .lib-card .mt.review { color: var(--warn); }
-  .lib-acts, .lib-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 0 12px 10px; }
-  .lib-confirm span { font-size: 12.5px; color: var(--danger); }
-  .lib-edit { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; background: var(--panel); border-radius: 11px; grid-column: 1 / -1; }
-  .lib-edit input, .lib-edit textarea, .save-form input[type=text], .save-form textarea {
-    font: inherit; font-size: 13.5px; border: 1px solid var(--line); border-radius: 10px; padding: 7px 11px;
-    background: var(--bg); color: var(--ink); resize: none; width: 100%; outline: 0;
-  }
-  .lib-edit input:focus, .lib-edit textarea:focus, .save-form input[type=text]:focus, .save-form textarea:focus {
-    border-color: var(--accent-line); box-shadow: 0 0 0 3px var(--accent-soft);
-  }
-  .lib-edit .row { display: flex; gap: 6px; align-items: center; }
-  .lib-msg { font-size: 12px; color: var(--danger); }
-  .lib-empty { padding: 44px 16px; font-size: 13.5px; color: var(--muted); line-height: 1.5; text-align: center; }
-  .lib-empty svg { display: block; margin: 0 auto 8px; color: var(--faint); }
+  .lq .tag.ok { color: #1b5e20; }
+  .lq .tag.review { color: var(--warn); }
+  .lib-empty { padding: 40px 16px; font-size: 13.5px; color: var(--muted); line-height: 1.5; text-align: center; }
   .lib-empty b { display: block; color: var(--ink-2); font-size: 14.5px; font-weight: 500; margin-bottom: 2px; }
-  .lib-foot { display: flex; align-items: center; gap: 14px; padding: 9px 16px; font-size: 12px; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line-2); }
-  .lib-foot span { flex: 1; }
-  .lib-foot.err span { color: var(--danger); }
-  .lib-foot a { color: var(--accent-strong); text-decoration: none; white-space: nowrap; }
-  .lib-foot a:hover { text-decoration: underline; }
-  @media (max-width: 760px) {
-    .lib-nav { display: none; }
-    .lib-grid { grid-template-columns: 1fr; }
-    .lib-pop { right: 8px; width: calc(100% - 16px); }
+  .lib-foot {
+    display: flex; align-items: center; gap: 12px; padding: 10px 18px; font-size: 12px; line-height: 1.45;
+    color: var(--meta); background: var(--panel); border-top: 1px solid var(--line-2);
   }
+  .lib-foot span { flex: 1; min-width: 0; }
+  .lib-foot.err span { color: var(--danger); }
+  .lib-foot a { flex: none; color: var(--accent-strong); font-weight: 500; text-decoration: none; white-space: nowrap; }
+  .lib-foot a:hover { text-decoration: underline; }
   .lib-label {
-    font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--muted);
-    text-align: left; margin: 18px 0 8px;
+    font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--meta);
+    text-align: left; margin: 0;
   }
   .card small.ok { color: var(--pass); }
-  .save-form label.field { display: flex; flex-direction: column; align-items: stretch; gap: 3px; cursor: default; }
-  .save-form label.field small { color: var(--muted); font-size: 11.5px; }
-  .save-form .admin-box {
-    border: 1px solid var(--accent-line); background: var(--bg); border-radius: 9px; padding: 8px 10px;
-    display: flex; flex-direction: column; gap: 6px;
-  }
-  .save-form .admin-box .who-tag { font-size: 10.5px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; color: var(--accent-strong); }
-  .save-form .admin-box label { align-items: flex-start; }
-  .save-form .admin-box label.field { padding-left: 21px; max-width: 360px; }
-  .save-form .admin-box input[type=checkbox] { margin: 3px 0 0; accent-color: var(--accent); }
-  .save-form .exp { font-size: 12.5px; color: var(--ink-2); padding-left: 21px; }
-  .warnbox {
-    background: var(--warn-bg); border: 1px solid #f0dc9c; color: var(--warn); border-radius: 9px;
-    padding: 8px 11px; font-size: 12.5px; line-height: 1.45;
-  }
   .scrim { display: none; }
 
   /* ---------------------------------------------------------------- trace */
@@ -693,19 +722,23 @@
   .who small { font-size: 11px; color: var(--muted); white-space: nowrap; }
   .who.out b { color: var(--danger); }
 
-  .trace-slot { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  /* One row under an answer: its own buttons (Query, a report to open), then Trace and
+     Report a problem as words. An open report form, then the open trace, come under the
+     row, never inside it. */
+  .trace-slot { margin-top: 12px; display: flex; flex-wrap: wrap; gap: 2px; align-items: center; }
   .trace-slot:empty { display: none; }
-  .trace-slot > .trace, .trace-slot > .flag-form { flex: 1 1 100%; }
-  /* an open form, then the open trace, come under the row of buttons, never inside it */
-  .trace-slot > .flag-form { max-width: none; order: 2; }
+  .trace-slot > .actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 8px 0 0; }
+  .report-wrap { display: contents; }
+  .trace-slot > .trace, .trace-slot .flag-form { flex: 1 1 100%; }
+  .trace-slot .flag-form { max-width: none; order: 2; }
   .trace-slot > .trace { order: 3; }
   .trace-bar {
-    display: inline-flex; align-items: center; flex-wrap: wrap; gap: 6px; cursor: pointer; min-height: 28px;
-    font-size: 12.5px; font-weight: 500; color: var(--muted); background: var(--bg); border: 1px solid var(--line-2);
-    padding: 3px 10px 3px 8px; border-radius: 8px; text-align: left;
+    display: inline-flex; align-items: center; gap: 5px; cursor: pointer; height: 30px; white-space: nowrap;
+    font: inherit; font-size: 13px; font-weight: 500; color: var(--meta); background: transparent; border: 0;
+    padding: 0 10px; border-radius: 8px; text-align: left;
   }
   .trace-bar .lbl-short { display: none; }
-  .trace-bar:hover, .trace-bar[aria-expanded="true"] { border-color: var(--line); color: var(--ink-2); background: var(--panel); }
+  .trace-bar:hover, .trace-bar[aria-expanded="true"] { background: #eef1f3; color: var(--ink); }
   .trace-bar .chev { transition: transform .15s; }
   .trace-bar[aria-expanded="true"] .chev { transform: rotate(180deg); }
   .live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: pulse 1.1s ease-in-out infinite; }
@@ -866,8 +899,17 @@
     .topbar { padding: 0 12px; }
     .thread { padding: 20px 14px 16px; }
     .composer-wrap { padding: 6px 12px 12px; }
+    .composer { border-radius: 22px; padding: 12px 10px 10px; }
+    .composer-bar { margin-top: 8px; }
+    .send { width: 34px; height: 34px; }
+    .ro-bar { border-radius: 22px; padding-left: 16px; }
     .typing { left: 12px; right: 12px; }
     .cards { grid-template-columns: 1fr; }
+    .hero h2 { font-size: 20px; }
+    .hero-head p { font-size: 14px; line-height: 1.55; }
+    .hero .caps { flex-wrap: nowrap; overflow-x: auto; margin: 0 -14px 4px; padding: 0 14px; scrollbar-width: none; }
+    .hero .caps::-webkit-scrollbar { display: none; }
+    .hero .cap { flex: none; }
     .msg.user .bubble { max-width: 88%; }
     .msg.user .qcol { max-width: 88%; }
     :root { --tl-label: 128px; }
@@ -891,38 +933,25 @@
   }
 
   /* ------------------------------------------------------------ group chats */
-  /* the quiet line on the new chat page, under the starter questions */
-  .hero p.grp-line {
-    margin: 22px auto 0; max-width: 640px; font-size: 13px; color: var(--muted);
-    display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px;
-  }
-  .hero p.grp-line svg { flex: none; color: var(--accent); width: 14px; height: 14px; }
-  .hero p.grp-line + p.how { margin-top: 8px; }
+  /* "New group chat", in the quiet line on the new chat page */
   .gbtn {
-    height: 28px; padding: 0 12px; border-radius: 14px; border: 1px solid var(--accent-line); background: var(--bg);
-    font: inherit; font-size: 12.5px; font-weight: 500; color: var(--accent-strong); cursor: pointer; white-space: nowrap;
+    height: 26px; padding: 0 11px; border-radius: 13px; border: 1px solid var(--line); background: var(--bg);
+    font: inherit; font-size: 12.5px; font-weight: 500; color: var(--ink-2); cursor: pointer; white-space: nowrap;
     transition: border-color .15s, background .15s;
   }
-  .gbtn:hover { border-color: var(--accent); background: var(--accent-soft); }
-  /* the sidebar's Group chats */
-  .chat-item .gdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); margin-right: 6px; vertical-align: 1px; }
-  .chat-item .meta .gno { color: #8a5300; }
-  /* a group's newest question, under its name: "Dana: Top 5 medications among them" */
-  .chat-item .gpreview { display: block; font-size: 12px; line-height: 1.35; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin: 1px 0 2px; }
-  .chat-item .gpreview.held { color: var(--muted); font-style: italic; }
+  .gbtn:hover { border-color: #cfd6db; background: #fbfbfc; color: var(--ink); }
   /* the Shared section: group chats, chats shared with this person and their own chats they
-     shared, newest first, each with a mark of its kind */
-  .chat-item.with-kind > button.open { display: flex; align-items: flex-start; gap: 10px; padding-left: 8px; }
-  .chat-item .txt { flex: 1; min-width: 0; display: block; }
-  .chat-item .kind {
-    flex: none; width: 26px; height: 26px; box-sizing: border-box; margin-top: 1px;
-    display: grid; place-items: center; font-size: 12px; font-weight: 500; line-height: 1;
-  }
-  .chat-item .kind.group { border-radius: 8px; background: var(--bg); border: 1px solid var(--accent-line); color: var(--accent); }
-  .chat-item .kind.person { border-radius: 50%; color: #fff; }
-  .chat-item .kind.mine { border-radius: 50%; background: var(--bg); border: 1px solid #d5dbe0; color: var(--ink-2); }
-  .chat-item.unread .title { font-weight: 500; color: var(--ink); }
-  .chat-item .meta .new { color: var(--accent-strong); font-weight: 500; }
+     shared, newest first: a mark of its kind, its name, one line under it, a dot when new */
+  .chat-item.with-kind > button.open { align-items: flex-start; gap: 9px; padding: 7px 10px; }
+  .chat-item .kind { flex: none; display: flex; margin-top: 2px; color: var(--meta); }
+  .chat-item .txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+  .chat-item.with-kind .title { font-weight: 500; }
+  .chat-item.with-kind.active .title { font-weight: 600; }
+  .chat-item .sub { font-size: 12px; line-height: 1.4; color: var(--meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-item .sub.warn { color: var(--warn, #8a5300); }
+  .chat-item .sub.held { font-style: italic; }
+  .chat-item .udot { flex: none; width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--accent); }
+  .chat-item.with-kind .live { margin-top: 7px; }
   .shared-more {
     display: inline-flex; align-items: center; gap: 4px; margin: 2px 0 0; padding: 6px 10px; border: 0; border-radius: 8px;
     background: none; color: var(--accent-strong); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
@@ -930,15 +959,14 @@
   .shared-more:hover { background: #eceff1; }
   .shared-more svg { transition: transform .15s; }
   .shared-more[aria-expanded="true"] svg { transform: rotate(180deg); }
-  .side-divider { height: 1px; background: var(--line); margin: 10px 8px 2px; }
   /* "Sam is typing": just above the question box in a group chat, over the end of the thread */
-  .typing { position: absolute; left: 24px; right: 24px; top: -24px; max-width: 752px; margin: 0 auto; display: flex; pointer-events: none; }
+  .typing { position: absolute; left: 24px; right: 24px; top: -24px; max-width: 760px; margin: 0 auto; display: flex; pointer-events: none; }
   .typing .box { display: inline-flex; align-items: center; gap: 8px; padding: 2px 8px 2px 4px; border-radius: 99px; background: var(--bg); font-size: 12.5px; color: var(--meta); }
   .typing .dots { display: inline-flex; gap: 3px; }
   .typing .dots i { width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: pulse 1.1s ease-in-out infinite; }
   .typing .dots i:nth-child(2) { animation-delay: .18s; }
   .typing .dots i:nth-child(3) { animation-delay: .36s; }
-  @media (prefers-reduced-motion: reduce) { .typing .dots i, .steps .answering::before { animation: none; } }
+  @media (prefers-reduced-motion: reduce) { .typing .dots i, .steps .now .dot { animation: none; } }
   .popover .people li .state { flex: 0 0 auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
   /* the top bar of an open group */
   .group-badge {
@@ -957,17 +985,15 @@
   .group-people .person .av { width: 22px; height: 22px; font-size: 11px; }
   .group-people .person.more { padding: 0 10px; color: var(--ink-2); }
   /* a colleague's answer in flight: the box stays open, Send waits, this line says why */
-  .composer-note { max-width: 752px; margin: 6px auto 0; font-size: 12px; color: var(--muted); text-align: center; }
+  .composer-note { max-width: 760px; margin: 8px auto 0; font-size: 12px; color: var(--meta); text-align: center; }
   /* "Switch to Opus 5.5?" before a PDF or code question goes to another model */
   .opus-offer {
-    max-width: 752px; margin: 0 auto 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px;
-    padding: 10px 12px; border: 1px solid var(--accent-line); background: var(--accent-soft); border-radius: var(--radius);
-    font-size: 13.5px; color: var(--ink-2);
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: -4px -2px 12px;
+    padding: 10px 10px 10px 14px; border-radius: 16px; background: #f4f6f7;
   }
-  .opus-offer .txt { flex: 1 1 260px; min-width: 0; }
-  .opus-offer .btns { display: flex; gap: 6px; flex: none; }
+  .opus-offer .txt { flex: 1 1 240px; min-width: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink); }
+  .opus-offer .btns { display: flex; gap: 8px; flex: none; }
   .turn .switched { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
-  .hero.group-hero .cards { margin-top: 18px; }
   /* a member who may not read the group now: one card in place of the chat */
   .group-locked { width: 100%; }
   .group-locked .gl-card {
@@ -1023,64 +1049,72 @@
   .popover .gsec .tickrow input { height: auto; flex: none; margin-top: 3px; }
   .popover .confirm-row { display: flex; flex-direction: column; gap: 8px; background: var(--danger-bg); border: 1px solid var(--danger-line); border-radius: 10px; padding: 8px 10px; color: var(--danger); font-size: 12.5px; }
   .popover .confirm-row .row { justify-content: flex-end; }
-  /* The members panel on one grid: avatar, name, role (a menu, or the role as plain text in
-     the same column), remove. Every control is 32px high, so names, menus and buttons line
-     up row by row; the group's settings are a section of their own, and Delete or Leave
-     sits at the foot with a line saying what it does. */
-  .popover.members { padding: 16px; }
-  .popover.members h3 { margin: 0; font-size: 15px; font-weight: 500; }
-  .popover.members > p { margin: 2px 0 0; }
-  .popover.members .sec-label {
-    display: block; margin: 14px 0 0; font-size: 11px; font-weight: 500; letter-spacing: .06em;
-    text-transform: uppercase; color: #5f6b73;
+  /* The People sheet of a group chat, like the Questions sheet: at the right under the top
+     bar, with the group's level line at the top; then the people (avatar, name, what each can
+     do now, their role and Remove on one row), the group's settings, Delete or Leave with a
+     line on what it does, and a grey foot. Where there is room it pushes the chat aside, so
+     nobody's question hides under it. */
+  .popover.members {
+    top: 52px; right: 0; bottom: 0; width: 460px; max-width: 100%; max-height: none; overflow: hidden;
+    display: flex; flex-direction: column; padding: 0; font-size: 13.5px;
+    border: 0; border-left: 1px solid var(--line); border-radius: 0; box-shadow: -8px 0 24px rgba(16, 24, 32, .08);
   }
-  .popover.members .gsec > .sec-label { margin: 0 0 2px; font-size: 11px; color: #5f6b73; }
-  .popover.members .people { margin: 6px 0 0; gap: 0; }
+  .popover.members .sh-head { flex: none; display: flex; align-items: flex-start; gap: 10px; padding: 14px 12px 4px 18px; }
+  .popover.members .sh-head > div { flex: 1; min-width: 0; }
+  .popover.members h3 { margin: 0; font-size: 16px; font-weight: 600; line-height: 1.5; color: var(--ink); }
+  .popover.members .sh-head p { margin: 3px 0 0; font-size: 13px; line-height: 1.5; color: var(--meta); }
+  .popover.members .sh-body {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 8px 18px 16px; display: flex; flex-direction: column; gap: 18px;
+  }
+  .popover.members .people { margin: 0; gap: 0; }
   .popover.members .people li {
-    display: grid; grid-template-columns: 28px minmax(0, 1fr) 104px 32px; gap: 10px; align-items: center;
-    padding: 8px 0; border-top: 1px solid var(--line-2);
+    display: grid; grid-template-columns: 32px minmax(0, 1fr) 128px 28px; gap: 10px; align-items: center;
+    padding: 8px 0; border-top: 0; border-bottom: 1px solid var(--line-2);
   }
-  .popover.members .people li:first-child { border-top: 0; }
-  .popover.members .people li .av { width: 28px; height: 28px; font-size: 12px; }
-  .popover.members .people li > span.who-col { overflow: hidden; }
-  .popover.members .who-col b { display: block; }
-  .popover.members .who-col small { font-size: 12px; }
-  .popover.members .you-tag {
-    font-size: 11px; font-weight: 500; color: var(--accent-strong); background: var(--accent-soft);
-    border-radius: 999px; padding: 1px 7px; margin-left: 6px;
+  .popover.members .people li .av { width: 32px; height: 32px; font-size: 13px; margin: 0; }
+  .popover.members .people li > span.who-col { display: flex; flex-direction: column; overflow: hidden; white-space: normal; }
+  .popover.members .who-col b {
+    display: block; font-size: 14px; font-weight: 500; line-height: 1.45; color: var(--ink);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .popover.members .people li > span.role-txt { border: 0; border-radius: 0; padding: 0 0 0 9px; font-size: 13px; color: var(--ink-2); }
-  .popover.members select, .popover.members input { height: 32px; border-radius: 8px; font-size: 13px; }
-  .popover.members select { width: 104px; color: var(--ink); }
-  .popover.members select.grow { flex: 1; width: auto; min-width: 0; }
-  .popover.members .row { gap: 6px; }
-  .popover.members .row .mini-btn { height: 32px; border-radius: 8px; font-size: 13px; padding: 0 14px; flex: none; }
-  .popover.members .row .mini-btn.wide { width: 96px; padding: 0; }
-  .popover.members .x-btn { width: 32px; height: 32px; border-radius: 8px; color: var(--muted); }
-  .popover.members .gsec { margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); gap: 6px; }
-  .popover.members .gsec > label:not(.sec-label) { margin-top: 6px; }
-  .popover.members .gsec.end { flex-direction: row; align-items: center; justify-content: space-between; gap: 10px; }
-  .popover.members .gsec.end > span { font-size: 12px; color: var(--muted); }
-  .popover.members .gsec.end .mini-btn { height: 32px; border-radius: 8px; font-size: 13px; font-weight: 500; flex: none; padding: 0 12px; }
-  .popover.members .foot { margin: 14px 0 0; font-size: 11.5px; }
-  .popover.members .people li { align-items: start; }
-  .popover.members .people li > span.role-txt { line-height: 32px; }
-  .popover.members .people li .av { margin-top: 2px; }
-  .popover.members .who-col .pst { font-size: 12px; }
-  .popover.members .who-col .pst.ok { color: var(--accent-strong); }
+  .popover.members .who-col .pst { font-size: 12.5px; line-height: 1.45; }
+  .popover.members .who-col .pst.ok { color: #1b5e20; }
   .popover.members .who-col .pst.bad { color: var(--danger); }
-  .popover.members .who-col .pst.plain { color: var(--ink-2); }
-  .popover.members .who-col .why { font-size: 12px; line-height: 1.45; color: var(--meta); white-space: normal; }
-  .popover.members .gsec > label.fl, .popover.members .gsec > .fl { font-size: 12.5px; font-weight: 500; color: var(--ink-2); margin: 0; }
-  .popover.members .gsec .fl.sp { margin-top: 8px; }
-  .popover.members .gsec .note { font-size: 12px; line-height: 1.45; color: var(--meta); }
+  .popover.members .who-col .pst.plain { color: var(--meta); }
+  .popover.members .who-col .why { font-size: 12.5px; line-height: 1.45; color: var(--meta); white-space: normal; }
+  .popover.members .people li > span.role-txt { border: 0; border-radius: 0; padding: 0 0 0 1px; font-size: 13px; color: var(--meta); }
+  .popover.members select, .popover.members input { height: 36px; border-radius: 9px; font-size: 14px; color: var(--ink); }
+  .popover.members input { padding: 0 11px; }
+  .popover.members .people select { height: 32px; width: 128px; border-radius: 8px; font-size: 13px; }
+  .popover.members .row select { width: 112px; flex: none; font-size: 13px; }
+  .popover.members .row select.grow { flex: 1; width: auto; min-width: 0; font-size: 14px; }
+  .popover.members .row { gap: 8px; }
+  .popover.members .row .mini-btn { height: 36px; border-radius: 9px; font-size: 14px; font-weight: 500; padding: 0 16px; flex: none; }
+  .popover.members .row .mini-btn.plain { color: var(--ink); padding: 0 14px; }
+  .popover.members .x-btn { width: 28px; height: 28px; border-radius: 8px; color: var(--meta); }
+  .popover.members .gsec { margin: 0; padding: 0; border: 0; gap: 6px; }
+  .popover.members .gsec > label.fl, .popover.members .gsec > .fl { font-size: 12.5px; font-weight: 600; color: var(--ink-2); margin: 0; }
+  .popover.members .gsec .fl.sp { margin-top: 12px; }
+  .popover.members .gsec .note { font-size: 12.5px; line-height: 1.45; color: var(--meta); }
+  .popover.members .gsec .tickrow { font-size: 13px; line-height: 1.45; margin-top: 4px; }
+  .popover.members .gsec.end { flex-direction: row; align-items: center; gap: 12px; padding-top: 14px; border-top: 1px solid var(--line-2); }
+  .popover.members .gsec.end > span { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.45; color: var(--meta); }
+  .popover.members .gsec.end .mini-btn { height: 34px; border-radius: 9px; font-size: 14px; font-weight: 500; flex: none; padding: 0 14px; background: var(--bg); }
+  .popover.members .gsec.end .mini-btn.red { border-color: #f3c9c5; }
+  .popover.members .gsec.end .mini-btn.red:hover { background: var(--danger-bg); border-color: var(--danger); }
+  .popover.members .sh-body > .msg { margin: -8px 0 0; font-size: 12.5px; }
   .popover .confirm-row { color: var(--ink); font-size: 13px; line-height: 1.45; padding: 10px 12px; }
   .popover .confirm-row b { font-weight: 600; }
   .popover .shield-foot {
-    display: flex; gap: 8px; align-items: flex-start; margin-top: 14px; padding: 9px 11px; background: var(--panel);
-    border-radius: 10px; font-size: 12px; line-height: 1.45; color: var(--ink-2);
+    flex: none; display: block; margin: 0; padding: 10px 18px 12px; border-top: 1px solid var(--line-2);
+    background: var(--panel); font-size: 12px; line-height: 1.45; color: var(--meta);
   }
-  .popover .shield-foot svg { flex: none; color: var(--accent); margin-top: 1px; }
+  /* with People open, the chat moves aside where there is room for both */
+  @media (min-width: 1180px) {
+    .pane.with-sheet #scroller { padding-right: 460px; }
+    .pane.with-sheet .composer-wrap { padding-right: 484px; }
+    .pane.with-sheet .to-bottom { right: max(484px, calc(50% - 196px)); }
+  }
   /* the New group chat window */
   .modal-scrim {
     position: fixed; inset: 0; z-index: 50; background: rgba(16, 24, 32, .36); display: grid; place-items: center;
@@ -1132,18 +1166,17 @@
     display: flex; flex-direction: column; gap: 8px;
   }
   .chat-card .cc-top { display: flex; align-items: center; gap: 12px; min-width: 0; }
-  .chat-card .cc-ic { flex: none; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; }
-  .chat-card .cc-ic.grp { background: var(--accent-soft); color: var(--accent); }
-  .chat-card .cc-ic.plain { background: var(--line-2); color: var(--ink-2); }
+  .chat-card .cc-ic { flex: none; width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 14px; }
+  .chat-card .cc-ic.grp, .chat-card .cc-ic.plain { background: var(--line-2); color: var(--accent); }
   .chat-card .cc-txt { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-  .chat-card .cc-title { font-size: 15px; font-weight: 500; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chat-card .cc-meta { font-size: 12.5px; color: var(--meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .chat-card .cc-line { padding-left: 46px; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+  .chat-card .cc-title { font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-card .cc-meta { font-size: 12.5px; line-height: 1.5; color: var(--meta); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .chat-card .cc-line { padding-left: 48px; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
   .chat-card .cc-btn {
-    flex: none; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--accent-line); background: var(--bg);
-    color: var(--accent-strong); font: inherit; font-size: 12.5px; font-weight: 500; cursor: pointer;
+    flex: none; height: 32px; padding: 0 14px; border-radius: 9px; border: 1px solid var(--line); background: var(--bg);
+    color: var(--ink); font: inherit; font-size: 14px; font-weight: 500; cursor: pointer; white-space: nowrap;
   }
-  .chat-card .cc-btn:hover { background: var(--accent-soft); }
+  .chat-card .cc-btn:hover { border-color: #cfd6db; background: #fbfbfc; }
   .chip {
     flex: none; display: inline-flex; align-items: center; height: 24px; padding: 0 11px; border-radius: 999px;
     font-size: 12.5px; font-weight: 500; white-space: nowrap; color: var(--ink-2); background: var(--line-2);
@@ -1153,40 +1186,53 @@
   .chip.bad { color: var(--danger); background: var(--danger-bg); }
   .withheld { display: flex; align-items: center; gap: 10px; }
   .withheld svg { flex: none; color: var(--meta); }
-  .composer-hint { max-width: 752px; margin: 6px auto 0; padding: 0 4px; font-size: 12px; color: var(--muted); }
-  /* the Share panel */
-  .popover.share { width: 420px; padding: 16px; max-height: min(82vh, 720px); overflow-y: auto; }
-  .popover .p-head { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
-  .popover .p-head > div { flex: 1; min-width: 0; }
-  .popover .p-head h3 { margin: 0; font-size: 15px; font-weight: 500; overflow-wrap: anywhere; }
-  .popover .p-head p { margin: 2px 0 0; font-size: 12.5px; color: var(--meta); }
-  .popover .p-head .x-btn { width: 30px; height: 30px; margin: -5px -6px 0 0; }
-  .popover.share input { height: 34px; border-radius: 8px; }
-  .popover.share .row .mini-btn { height: 34px; border-radius: 8px; padding: 0 14px; }
-  .popover.share .people { margin: 10px 0 0; gap: 0; }
-  .popover.share .people li {
-    display: grid; grid-template-columns: 28px minmax(0, 1fr) auto 30px; gap: 10px; align-items: start;
-    padding: 10px 0; border-top: 1px solid var(--line-2);
+  .composer-hint { max-width: 760px; margin: 8px auto 0; padding: 0 4px; font-size: 12px; color: var(--meta); text-align: center; }
+  /* the Share panel: its name, the box to add someone, the people it is shared with (avatar,
+     name, a line on what they can do, their access and Take off on one row), a grey foot */
+  .popover.share {
+    top: 48px; width: 460px; padding: 0; border-radius: 14px; box-shadow: 0 12px 32px rgba(16, 24, 32, .14);
+    max-height: min(82vh, 720px); overflow-y: auto; font-size: 13.5px;
   }
-  .popover.share .people li:first-child { border-top: 0; }
-  .popover.share .people li.empty { display: block; color: var(--muted); font-size: 12.5px; }
-  .popover.share .people li .av { width: 28px; height: 28px; font-size: 12px; margin-top: 1px; }
-  .popover.share .people li > .who-col { display: flex; flex-direction: column; gap: 2px; white-space: normal; overflow: visible; }
-  .popover.share .who-col b { font-weight: 500; line-height: 30px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .popover.share .who-col small { font-size: 12px; line-height: 1.45; color: var(--meta); margin-top: -4px; }
-  .popover.share select { height: 30px; width: 128px; color: var(--ink); }
-  .popover.share .state { font-size: 13px; color: var(--ink-2); line-height: 30px; white-space: nowrap; }
-  .popover.share .state.ok { color: var(--accent-strong); }
-  .popover.share .x-btn { width: 30px; height: 30px; }
+  .popover .p-head { display: flex; align-items: flex-start; gap: 8px; padding: 14px 10px 10px 16px; }
+  .popover .p-head > div { flex: 1; min-width: 0; }
+  .popover .p-head h3 { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+  .popover .p-head p { margin: 2px 0 0; font-size: 12.5px; color: var(--meta); }
+  .popover .p-head .x-btn { width: 30px; height: 30px; margin: -4px 0 0; color: var(--meta); }
+  .popover .p-head .x-btn:hover { background: var(--panel); color: var(--ink); }
+  .popover.share > .row { gap: 8px; padding: 0 16px 12px; }
+  .popover.share input { height: 36px; border-radius: 9px; font-size: 14px; padding: 0 11px; }
+  .popover.share .row .mini-btn { height: 36px; border-radius: 9px; padding: 0 16px; font-size: 14px; font-weight: 500; }
+  .popover.share .people { margin: 0; padding: 6px 8px; gap: 0; border-top: 1px solid var(--line-2); }
+  .popover.share .people li {
+    display: grid; grid-template-columns: 32px minmax(0, 1fr) auto 28px; gap: 10px; align-items: center;
+    padding: 10px 8px; border-radius: 10px;
+  }
+  .popover.share .people li.empty { display: block; color: var(--meta); font-size: 13px; }
+  .popover.share .people li .av { width: 32px; height: 32px; font-size: 13px; }
+  .popover.share .people li > .who-col { display: flex; flex-direction: column; gap: 1px; white-space: normal; overflow: visible; }
+  .popover.share .who-col b {
+    font-size: 14px; font-weight: 500; line-height: 1.4; color: var(--ink);
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .popover.share .who-col small { font-size: 12.5px; line-height: 1.45; color: var(--meta); }
+  .popover.share select { height: 32px; width: 132px; font-size: 13px; color: var(--ink); }
+  .popover.share .state { font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+  .popover.share .state.ok { color: #1b5e20; }
+  .popover.share .x-btn { width: 28px; height: 28px; color: var(--meta); }
+  .popover.share > .msg { margin: 0; padding: 0 16px 10px; }
   .popover.share .sh-foot {
-    display: flex; align-items: center; gap: 12px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line);
-    font-size: 12.5px; color: var(--ink-2);
+    display: flex; align-items: center; gap: 10px; margin: 0; padding: 10px 12px 10px 16px;
+    background: var(--panel); border-top: 1px solid var(--line-2); font-size: 12.5px; line-height: 1.45; color: var(--meta);
   }
   .popover.share .sh-foot span { flex: 1; min-width: 0; }
-  .popover.share .sh-foot .mini-btn { flex: none; height: 32px; border-radius: 8px; color: var(--accent-strong); border-color: var(--accent-line); }
+  .popover.share .sh-foot .mini-btn {
+    flex: none; height: 30px; padding: 0 8px; border: 0; border-radius: 8px; background: none;
+    font-size: 13px; font-weight: 500; color: var(--accent-strong);
+  }
+  .popover.share .sh-foot .mini-btn:hover { background: var(--accent-soft); }
   .popover .you-tag {
-    font-size: 11px; font-weight: 500; color: var(--accent-strong); background: var(--accent-soft);
-    border-radius: 999px; padding: 1px 7px; margin-left: 6px;
+    font-size: 11.5px; font-weight: 500; color: var(--meta); background: #eef1f3;
+    border-radius: 99px; padding: 1px 7px; margin-left: 4px;
   }
   /* the New group chat window */
   .gdlg { width: min(580px, calc(100vw - 32px)); }
@@ -1244,15 +1290,79 @@
   .gdlg .acts .own { flex: 1; min-width: 0; font-size: 12.5px; color: var(--meta); }
   @media (max-width: 560px) {
     .gdlg .two { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-    .gdlg .ppl li { grid-template-columns: 28px minmax(0, 1fr) 26px; }
+    .gdlg .ppl li { grid-template-columns: 28px minmax(0, 1fr) 28px; }
+    .gdlg .ppl .sp { display: none; }
     .gdlg .ppl li .who-col { grid-column: 2; }
     .gdlg .ppl li .chip, .gdlg .ppl li select, .gdlg .ppl li .sp { grid-column: 2; justify-self: start; }
     .gdlg .ppl li .x-btn { grid-column: 3; grid-row: 1; }
     .gdlg .acts { flex-wrap: wrap; }
     .gdlg .acts .own { flex-basis: 100%; }
-    .popover.share .people li { grid-template-columns: 28px minmax(0, 1fr) 30px; }
-    .popover.share .people li > select, .popover.share .people li > .state { grid-column: 2; }
+    .popover.share .people li { grid-template-columns: 32px minmax(0, 1fr) 28px; }
+    .popover.share .people li > select, .popover.share .people li > .state { grid-column: 2; justify-self: start; }
     .popover.share .people li > .x-btn { grid-column: 3; grid-row: 1; }
+  }
+  /* The window and the card, as in the sketch (20 Dec 2026). */
+  .gdlg {
+    width: min(620px, calc(100vw - 32px)); border-radius: 16px; box-shadow: 0 24px 64px rgba(16, 24, 32, .24);
+    padding: 20px 24px; gap: 16px;
+  }
+  .gdlg h2 { font-size: 18px; font-weight: 600; color: var(--ink); }
+  .gdlg .sub { margin: -10px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--meta); }
+  .gdlg .g-head .x-btn { color: var(--meta); }
+  .gdlg .g-head .x-btn:hover { background: var(--panel); color: var(--ink); }
+  .gdlg .fld > label, .gdlg .fld > .lab { font-size: 12.5px; font-weight: 600; color: var(--ink-2); margin-bottom: 6px; }
+  .gdlg input[type="text"] { border-radius: 9px; }
+  .gdlg .ro { border-radius: 9px; border-color: var(--line-2); background: var(--panel); color: var(--ink-2); }
+  .gdlg .two { grid-template-columns: minmax(0, 1fr) 180px; gap: 12px; }
+  .gdlg .lvls { gap: 6px; }
+  .gdlg .lvl { border-radius: 10px; }
+  .gdlg .lvl.on { border-color: #cfd6db; background: var(--panel); box-shadow: none; }
+  .gdlg .lvl.on .t b { font-weight: 600; }
+  .gdlg .lvl .t span { color: var(--meta); }
+  .gdlg .lvl input {
+    appearance: none; -webkit-appearance: none; width: 18px; height: 18px; margin: 1px 0 0; flex: none;
+    border-radius: 50%; border: 2px solid #c9d0d5; background: var(--bg); cursor: pointer;
+  }
+  .gdlg .lvl input:checked { border-color: var(--accent); background: radial-gradient(circle at center, var(--accent) 0 4px, var(--bg) 4.5px); }
+  .gdlg .lvl input:disabled { border-color: var(--line); background: var(--panel); cursor: not-allowed; }
+  .gdlg .lvl .tag { font-size: 12px; color: var(--ink-2); border: 0; background: var(--line-2); padding: 2px 10px; }
+  .gdlg .shield { display: block; margin-top: 8px; font-size: 12.5px; line-height: 1.5; color: var(--meta); }
+  .gdlg .help { margin-top: 6px; font-size: 12.5px; line-height: 1.5; color: var(--meta); }
+  .gdlg .addrow { gap: 8px; }
+  .gdlg .addrow select { height: 36px; width: 112px; border-radius: 9px; font-size: 13px; color: var(--ink); }
+  .gdlg .addrow .mini-btn { height: 36px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--ink); padding: 0 14px; }
+  .gdlg .ppl { margin: 6px 0 0; padding: 0; border: 0; border-radius: 0; }
+  .gdlg .ppl li {
+    grid-template-columns: 28px minmax(0, 1fr) auto 112px 28px; align-items: center;
+    padding: 7px 0; border-top: 0; border-bottom: 1px solid var(--line-2);
+  }
+  .gdlg .ppl li:first-child { border-top: 0; }
+  .gdlg .ppl .who-col b { font-size: 14px; line-height: 1.45; color: var(--ink); }
+  .gdlg .ppl .who-col small { margin-top: 0; font-size: 12.5px; }
+  .gdlg .ppl .who-col small.bad { color: var(--danger); }
+  .gdlg .ppl .chip { margin-top: 0; }
+  .gdlg .ppl select { height: 32px; width: 112px; font-size: 13px; color: var(--ink); }
+  .gdlg .ppl .sp { width: 112px; }
+  .gdlg .ppl .x-btn { width: 28px; height: 28px; margin-top: 0; color: var(--meta); }
+  .gdlg .err { display: block; border: 0; }
+  .gdlg .acts { border-top: 0; padding-top: 4px; gap: 10px; }
+  .gdlg .acts .mini-btn.plain { height: 36px; border-radius: 9px; font-size: 14px; font-weight: 500; color: var(--ink); }
+  .gdlg .pri { border-radius: 9px; }
+  /* pills, in the card and the window only (the trace panel keeps its own) */
+  .chat-card .chip, .gdlg .chip {
+    height: 22px; padding: 0 10px; font-size: 12px; font-weight: 500; border: 0; border-radius: 99px;
+    color: var(--ink-2); background: var(--line-2);
+  }
+  .chat-card .chip.ok, .gdlg .chip.ok { color: #1b5e20; background: #e8f3ea; }
+  .chat-card .chip.warn, .gdlg .chip.warn { color: #8a5300; background: #fff4e2; }
+  .chat-card .chip.bad, .gdlg .chip.bad { color: #b3261e; background: #fdf0ef; }
+  @media (max-width: 760px) {
+    .gdlg { padding: 16px 16px 14px; }
+  }
+  @media (max-width: 560px) {
+    .gdlg .two { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .gdlg .ppl li { grid-template-columns: 28px minmax(0, 1fr) 28px; }
+    .gdlg .ppl .sp { display: none; }
   }
 </style>
 </head>
@@ -1273,10 +1383,7 @@
   <div class="side-foot">
     <span class="mine" id="my-usage" hidden title="Your own total: questions asked through Ask and what they cost"></span>
     <a href="usage" target="_blank" rel="noopener" id="usage-link" hidden
-       title="Usage and costs, people and access, reported answers">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-      Admin
-    </a>
+       title="Usage and costs, people and access, reported answers">Admin</a>
   </div>
 </aside>
 <div class="scrim" id="scrim"></div>
@@ -1296,7 +1403,7 @@
       </button>
       <div class="top-menu" id="top-menu">
       <button class="top-btn" id="lib-btn" type="button" hidden aria-haspopup="dialog" aria-expanded="false"
-              title="Saved questions, and the team questions for this dataset">
+              title="The team questions for this dataset">
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
         Questions
       </button>
@@ -1320,11 +1427,11 @@
       </button>
       </div>
       <div class="popover" id="share-pop" role="dialog" aria-label="Share this conversation" hidden></div>
-      <div class="popover members" id="members-pop" role="dialog" aria-label="People in this group chat" hidden></div>
     </div>
     <div class="who" id="who" hidden><b id="who-name"></b><small id="who-level"></small></div>
   </div>
-  <div class="lib-pop" id="lib-pop" role="dialog" aria-label="Questions: saved and team questions" hidden></div>
+  <div class="lib-pop" id="lib-pop" role="dialog" aria-label="Team questions" hidden></div>
+  <div class="popover members" id="members-pop" role="dialog" aria-label="People in this group chat" hidden></div>
 
   <main id="scroller">
     <div class="thread" id="thread"></div>
@@ -1335,24 +1442,29 @@
     <button class="to-bottom" id="to-bottom" type="button" aria-label="Scroll to the latest answer" hidden>
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg>
     </button>
-    <div class="opus-offer" id="opus-offer" role="group" aria-label="Switch to Opus 5.5" hidden>
-      <span class="txt" id="opus-offer-text"></span>
-      <span class="btns">
-        <button type="button" class="mini-btn primary" id="opus-yes">Switch to Opus 5.5</button>
-        <button type="button" class="mini-btn" id="opus-no">Keep</button>
-      </span>
-    </div>
     <div class="typing" id="typing" role="status" aria-live="polite"><span class="box" id="typing-box" hidden><span class="dots" aria-hidden="true"><i></i><i></i><i></i></span><span id="typing-text"></span></span></div>
     <form class="composer" id="composer">
+      <div class="opus-offer" id="opus-offer" role="group" aria-label="Switch to Opus 5.5" hidden>
+        <span class="txt" id="opus-offer-text"></span>
+        <span class="btns">
+          <button type="button" class="pill-btn primary" id="opus-yes">Switch to Opus 5.5</button>
+          <button type="button" class="pill-btn" id="opus-no">Keep</button>
+        </span>
+      </div>
       <textarea id="q" rows="1" placeholder="Ask about this dataset…" aria-label="Your question"></textarea>
       <div class="composer-bar">
-      <select id="model" class="model" aria-label="The model that answers" title="The model that answers" hidden></select>
+      <select id="model" aria-label="The model that answers" tabindex="-1" hidden></select>
+      <div class="model-pick" id="model-pick" hidden>
+        <button type="button" class="model-btn" id="model-btn" aria-haspopup="listbox" aria-expanded="false" title="The model that answers"><span id="model-label"></span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
+        <div class="model-menu" id="model-menu" role="listbox" aria-label="The model that answers" hidden></div>
+      </div>
       <span class="gap"></span>
       <button class="send" id="send" type="submit" aria-label="Send" disabled>
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
       </button>
       </div>
     </form>
+    <div class="ro-bar" id="ro-bar" hidden><span id="ro-text"></span><button type="button" class="pill-btn primary" id="ro-clone" hidden>Clone</button></div>
     <p class="composer-note" id="composer-note" hidden></p>
     <p class="composer-hint" id="composer-hint" hidden></p>
   </div>
@@ -1390,8 +1502,8 @@ const STEP_LABELS = {
   column_options: 'Checking column options', retrying: 'Claude is busy, retrying', waiting: 'Ask is busy, waiting for a turn',
   run_code: 'Running code',
 };
-const SEND_ICON = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
-const STOP_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>';
+const SEND_ICON = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>';
+const STOP_ICON = '<span class="ring" aria-hidden="true"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3.5"/></svg>';
 const MAX_CHATS = 50, MAX_TURNS = 40;   // chats whose answers this browser keeps; turns per chat
 
 function el(tag, cls, text) {
@@ -1464,8 +1576,12 @@ function scrollDown(smooth) {
   scroller.scrollTop = scroller.scrollHeight;
 }
 // Charts draw after the text is in place, which makes the page taller than when the
-// first scroll ran; scroll again once they have.
-function settle() { scrollDown(false); requestAnimationFrame(() => scrollDown(false)); setTimeout(() => scrollDown(false), 350); }
+// first scroll ran; scroll again once they have (if the same chat is still open: another,
+// or the new chat page, keeps its own place).
+function settle() {
+  const id = activeId, again = () => { if (activeId === id) scrollDown(false); };
+  scrollDown(false); requestAnimationFrame(again); setTimeout(again, 350);
+}
 scroller.addEventListener('scroll', () => { $('to-bottom').hidden = atBottom(); });
 $('to-bottom').onclick = () => scrollDown(true);
 
@@ -1625,7 +1741,8 @@ function groupOf(ts) {
   if (diff <= 0) return 'Today';
   if (diff === 1) return 'Yesterday';
   if (diff < 7) return 'Previous 7 days';
-  return 'Older';
+  // then by month: "November", or "November 2025" for another year
+  return d.toLocaleDateString([], d.getFullYear() === now.getFullYear() ? { month: 'long' } : { month: 'long', year: 'numeric' });
 }
 function when(ts) {
   const d = new Date(ts), g = groupOf(ts);
@@ -1641,10 +1758,9 @@ function renderSidebar() {
   const matches = c => !term || (c.title || '').toLowerCase().includes(term) ||
     (c.turns || []).some(t => (t.q || '').toLowerCase().includes(term));
   // Every chat other people are in comes first, under one title; this person's own chats
-  // follow, saved first, then by day.
+  // follow, by day (a starred one stays in its day, with its star).
   const inSection = renderSharedSection(term, matches);
   const shown = chats.filter(c => !sharedOut(c) && matches(c));
-  if (inSection && (shown.length || (REMOVED_NOTE.length && !term))) chatsEl.appendChild(el('div', 'side-divider'));
   if (!shown.length && !inSection) {
     chatsEl.appendChild(el('div', 'no-chats', term
       ? 'No conversations match.'
@@ -1655,21 +1771,21 @@ function renderSidebar() {
     const box = el('div', 'removed-note');
     const names = REMOVED_NOTE.map(t => '"' + t + '"').join(', ');
     box.appendChild(el('span', null, (REMOVED_NOTE.length === 1 ? 'Deleted your oldest chat, ' : 'Deleted your oldest chats, ')
-      + names + `, to keep your ${KEEP_CHATS} latest. Save a chat to keep it.`));
+      + names + `, to keep your ${KEEP_CHATS} latest. Star a chat to keep it.`));
     const x = el('button', null, '×'); x.type = 'button'; x.setAttribute('aria-label', 'Dismiss');
     x.onclick = () => { REMOVED_NOTE = []; renderSidebar(); };
     box.appendChild(x);
     chatsEl.appendChild(box);
   }
   let lastGroup = null;
-  shown.filter(c => c.saved).concat(shown.filter(c => !c.saved)).forEach(c => {
-    const g = c.saved ? 'Saved' : groupOf(c.updated);
+  shown.forEach(c => {
+    const g = groupOf(c.updated);
     if (g !== lastGroup) { chatsEl.appendChild(el('div', 'group-label', g)); lastGroup = g; }
     chatsEl.appendChild(ownChatItem(c, false));
   });
   if (KEEP_CHATS > 0 && chats.length && !term) {
     chatsEl.appendChild(el('div', 'keep-note',
-      `Ask keeps your ${KEEP_CHATS} latest chats here. Saved, shared and group chats are always kept.`));
+      `Ask keeps your ${KEEP_CHATS} latest chats. Starred, shared and group chats are always kept.`));
   }
 }
 
@@ -1681,6 +1797,8 @@ const SHARED_FOLD = 5;
 let SHARED_OPEN = false;
 try { SHARED_OPEN = localStorage.getItem('ask-shared-open') === '1'; } catch (_) { /* private window */ }
 const SHARE_MARK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/></svg>';
+const SHARE_ICON_SM = SHARE_MARK.replace('width="13" height="13"', 'width="15" height="15"');
+const STAR_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
 const CHEVRON_DOWN = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 // One's own chat shared with at least one person: it is listed in the Shared section.
 function sharedOut(c) { return !!(c && (c.sharedWith || []).length); }
@@ -1714,8 +1832,8 @@ function renderSharedSection(term, matches) {
   }
   return shown.length;
 }
-// A group chat in the Shared section: its newest question under its name, then its people
-// and what this person may do in it now.
+// A group chat in the Shared section: its newest question under its name (or what this
+// person may do in it now), and a dot for a new answer.
 function groupChatItem(c) {
   const g = c.group || {};
   const unread = !!g.unread && c.id !== activeId;
@@ -1723,50 +1841,48 @@ function groupChatItem(c) {
   const open = el('button', 'open'); open.type = 'button';
   const icon = el('span', 'kind group'); icon.innerHTML = PEOPLE_ICON;
   const txt = el('span', 'txt');
-  const title = el('span', 'title');
-  if (unread) { const dot = el('span', 'gdot'); dot.title = 'A new answer since you last opened it'; title.appendChild(dot); }
-  title.appendChild(document.createTextNode(c.title));
-  txt.appendChild(title);
+  txt.appendChild(el('span', 'title', c.title));
+  const people = g.people + (g.people === 1 ? ' person' : ' people');
+  const ro = g.can_read && (g.orphaned || !g.can_ask);
   // The newest question, as this person may see it (the server checks it as the chat itself)
   const pv = g.can_read ? g.preview : null;
-  if (pv) {
-    const line = pv.withheld ? el('span', 'gpreview held', 'A question held back from you')
-      : el('span', 'gpreview', (pv.you ? 'You' : firstName(pv.by_name || 'Someone')) + ': ' + (pv.q || ''));
-    if (!pv.withheld) line.title = (pv.you ? 'You' : (pv.by_name || 'Someone')) + ': ' + (pv.q || '');
-    txt.appendChild(line);
-  }
-  const meta = el('span', 'meta', 'Group · ' + g.people + (g.people === 1 ? ' person' : ' people'));
-  if (!g.can_read) meta.appendChild(el('span', 'gno', ' · no access now'));
-  else if (g.orphaned || !g.can_ask) meta.appendChild(document.createTextNode(' · read only'));
-  else if (unread) meta.appendChild(el('span', 'new', ' · new answer'));
-  txt.appendChild(meta);
+  const said = pv && !pv.withheld ? (pv.you ? 'You' : firstName(pv.by_name || 'Someone')) + ': ' + (pv.q || '') : '';
+  txt.appendChild(!g.can_read ? el('span', 'sub warn', 'No access now')
+    : pv && pv.withheld ? el('span', 'sub held', 'A question held back from you')
+    : said ? el('span', 'sub', (ro ? 'Read only · ' : '') + said)
+    : el('span', 'sub', 'Group · ' + people + (ro ? ' · read only' : '')));
+  if (unread) txt.appendChild(el('span', 'vh', ' · new answer'));
   open.append(icon, txt);
-  open.title = 'Group chat: ' + levelWords(g.level) + ' answers for everyone';
+  open.title = 'Group chat · ' + people + ': ' + levelWords(g.level) + ' answers for everyone'
+    + (!g.can_read ? '. No access now.' : ro ? '. Read only.' : '')
+    + (said ? '\n' + (pv.you ? 'You' : (pv.by_name || 'Someone')) + ': ' + (pv.q || '') : '');
+  if (c.busy || (busy && busy.chatId === c.id)) open.appendChild(el('span', 'live'));
+  else if (unread) { const dot = el('span', 'udot'); dot.title = 'A new answer since you last opened it'; open.appendChild(dot); }
   open.onclick = () => selectChat(c.id);
   if (c.id === activeId) open.setAttribute('aria-current', 'true');
   item.appendChild(open);
-  if (c.busy || (busy && busy.chatId === c.id)) item.appendChild(el('span', 'live'));
   return item;
 }
-// A colleague's chat shared with this person: their initial, and whether one may ask in it.
+// A colleague's chat shared with this person: who shared it, and whether one may ask in it.
 function sharedChatItem(c) {
   const item = el('div', 'chat-item with-kind' + (c.id === activeId ? ' active' : ''));
   const open = el('button', 'open'); open.type = 'button';
   const who = c.ownerName || c.owner || '';
-  const icon = avatar(c.owner, who || '?'); icon.className = 'kind person';
+  const icon = el('span', 'kind person'); icon.innerHTML = SHARE_ICON_SM;
   const txt = el('span', 'txt');
   txt.appendChild(el('span', 'title', c.title));
-  txt.appendChild(el('span', 'meta', 'From ' + (who ? firstName(who) : 'a colleague') + (c.write ? ' · you can continue' : ' · read only')));
+  txt.appendChild(el('span', 'sub', 'Shared by ' + (who ? firstName(who) : 'a colleague') + (c.write ? ' · you can continue' : ' · you can read')));
   open.append(icon, txt);
   open.title = 'Shared with you by ' + (who || 'a colleague') + (c.write ? '. You can ask in it.' : ', to read.');
+  if (c.busy || (busy && busy.chatId === c.id)) open.appendChild(el('span', 'live'));
   open.onclick = () => selectChat(c.id);
   if (c.id === activeId) open.setAttribute('aria-current', 'true');
   item.appendChild(open);
-  if (c.busy || (busy && busy.chatId === c.id)) item.appendChild(el('span', 'live'));
   return item;
 }
-// One of this person's own chats: in their list (saved star, delete), or, once shared with
-// someone, in the Shared section (never deleted by the limit, so no star there).
+// One of this person's own chats: in their list, on one line (its name; a teal star once
+// starred, "Removed next" on the one the limit deletes next; star and delete on hover), or,
+// once shared with someone, in the Shared section (never deleted by the limit, so no star).
 function ownChatItem(c, inShared) {
   const item = el('div', 'chat-item' + (inShared ? ' with-kind' : '') + (c.id === activeId ? ' active' : '') + (c.expired ? ' expired' : ''));
   if (confirming === c.id) {
@@ -1782,50 +1898,58 @@ function ownChatItem(c, inShared) {
   }
   const open = el('button', 'open'); open.type = 'button';
   const title = el('span', 'title', c.title);
+  const live = (busy && busy.chatId === c.id) || (inShared && c.busy);
   if (inShared) {
     const people = c.sharedWith || [];
-    const meta = el('span', 'meta', 'You shared it · ' + people.length + (people.length === 1 ? ' person' : ' people')
-      + (c.expired ? ' · expired' : ''));
-    const icon = el('span', 'kind mine'); icon.innerHTML = SHARE_MARK;
-    const txt = el('span', 'txt'); txt.append(title, meta);
+    const icon = el('span', 'kind mine'); icon.innerHTML = SHARE_ICON_SM;
+    const txt = el('span', 'txt');
+    txt.append(title, el('span', 'sub', 'You shared it · ' + people.length + (people.length === 1 ? ' person' : ' people')
+      + (c.expired ? ' · expired' : '')));
     open.append(icon, txt);
     open.title = 'Your chat, shared with ' + people.map(x => x.name || x.username).filter(Boolean).join(', ');
   } else {
     const n = c.turns.length || c.count || 0;
-    const meta = el('span', 'meta', c.expired
-      ? `${when(c.updated)} · expired: a follow-up starts a new conversation`
-      : `${when(c.updated)} · ${n} question${n === 1 ? '' : 's'}`);
-    if (c.goesNext && !c.saved && !c.expired) {
-      // at the limit: this one is deleted when a new chat starts, unless saved or used again
-      meta.textContent = when(c.updated) + ' · ';
-      meta.appendChild(el('span', 'goes', 'deleted with your next new chat'));
+    open.appendChild(title);
+    open.title = c.title + '\n' + (c.expired ? `${when(c.updated)} · expired: a follow-up starts a new conversation`
+                                             : `${when(c.updated)} · ${n} question${n === 1 ? '' : 's'}`);
+    let tag = null;
+    if (c.expired) tag = el('span', 'tag exp', 'Expired');
+    else if (c.goesNext && !c.saved) {
+      // at the limit: this one is deleted when a new chat starts, unless starred or used again
+      tag = el('span', 'tag', 'Removed next');
+      tag.title = 'Deleted with your next new chat, unless you star it or ask in it again';
+    } else if (c.saved) {
+      tag = el('span', 'tag star'); tag.innerHTML = STAR_ICON; tag.title = 'Starred: always kept';
+      tag.appendChild(el('span', 'vh', 'Starred'));
     }
-    open.append(title, meta);
+    if (tag && !live) open.appendChild(tag);
   }
   open.onclick = () => selectChat(c.id);
   if (c.id === activeId) open.setAttribute('aria-current', 'true');
   item.appendChild(open);
-  if ((busy && busy.chatId === c.id) || (inShared && c.busy)) {
-    item.appendChild(el('span', 'live'));
+  if (live) {
+    open.appendChild(el('span', 'live'));
     return item;
   }
+  const acts = el('span', 'acts');
   if (c.thread && !inShared) {
     const sv = el('button', 'save' + (c.saved ? ' on' : '')); sv.type = 'button';
     sv.setAttribute('aria-pressed', String(!!c.saved));
-    sv.setAttribute('aria-label', c.saved ? 'Saved chat: unsave' : 'Save chat');
-    sv.title = c.saved ? 'Saved: Ask keeps it however many chats you have. Click to unsave.'
-                       : 'Save this chat: Ask keeps it however many chats you have';
-    if (c.goesNext && !c.saved) item.classList.add('goes-next');
-    sv.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></svg>';
+    sv.setAttribute('aria-label', c.saved ? 'Starred chat: unstar' : 'Star this chat to keep it');
+    sv.title = c.saved ? 'Starred: Ask keeps it however many chats you have. Click to unstar.'
+                       : 'Star this chat: Ask keeps it however many chats you have';
+    sv.innerHTML = STAR_ICON;
     sv.onclick = e => { e.stopPropagation(); toggleSaved(c); };
-    item.appendChild(sv);
-    item.classList.add('has-save');
+    acts.appendChild(sv);
   }
   const del = el('button', 'del'); del.type = 'button';
   del.setAttribute('aria-label', 'Delete chat');
+  del.title = 'Delete this chat';
   del.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>';
   del.onclick = e => { e.stopPropagation(); confirming = c.id; renderSidebar(); };
-  item.appendChild(del);
+  acts.appendChild(del);
+  item.appendChild(acts);
+  item.classList.add('has-acts');
   return item;
 }
 searchBox.addEventListener('input', renderSidebar);
@@ -1875,7 +1999,7 @@ function renderTopTools() {
   // Not for a conversation the server no longer holds (expired): nothing to share or print.
   const show = !!(chat && chat.thread && !chat.expired && !busy && !view);
   // Questions stays, on a new chat too, whenever the server has the library.
-  const lib = !!(LIB && ME && DATASET && !view);
+  const lib = !!(LIB && ME && DATASET && !view && ((LIB.team || []).length || LIB.admin));
   // An open group chat: its level in the top bar, and its members a click away. It is
   // never shared as a conversation (its members are the group's), and has nothing to copy
   // or print until it holds an answer this person may read.
@@ -2444,11 +2568,12 @@ function groupBanner(chat) {
 // A group's first page: the same starter questions as any new chat, picked at the
 // group's level (an aggregate group gets none, as an aggregate account gets none).
 function groupHero(chat) {
-  const g = chat.group || {}, h = el('div', 'hero group-hero');
-  h.appendChild(el('h2', null, g.can_ask ? 'Ask the group\'s first question' : 'No questions in this group yet'));
+  const g = chat.group || {}, h = el('div', 'hero group-hero'), head = el('div', 'hero-head');
+  head.appendChild(el('h2', null, g.can_ask ? 'Ask the group\'s first question' : 'No questions in this group yet'));
   // a group down to its owner alone still says who reads it
-  h.appendChild(el('p', null, ((g.people || 0) > 1 ? g.people + ' people read every answer here. ' : 'Only you read the answers here for now. ')
+  head.appendChild(el('p', null, ((g.people || 0) > 1 ? g.people + ' people read every answer here. ' : 'Only you read the answers here for now. ')
     + groupLevelLine(g, true)));
+  h.appendChild(head);
   if (g.can_ask) {
     if (!chat.pool) loadGroupPool(chat);
     else if (chat.pool.length) {
@@ -2456,7 +2581,7 @@ function groupHero(chat) {
       chat.pool.forEach(s => {
         const b = el('button', 'card'); b.type = 'button';
         b.appendChild(el('small', null, FEATURES[s.feature] || 'Try'));
-        b.appendChild(document.createTextNode(s.q));
+        b.appendChild(el('span', null, s.q));
         b.onclick = () => ask(s.q);
         cards.appendChild(b);
       });
@@ -2509,6 +2634,7 @@ let MEMBERS_MSG = null;   // { action, text } while a change waits for a yes
 function closeMembers() {
   MEMBERS_OPEN = false; MEMBERS_CONFIRM = null; MEMBERS_MSG = null;
   $('members-pop').hidden = true;
+  $('members-pop').parentElement.classList.remove('with-sheet');
   $('members-btn').setAttribute('aria-expanded', 'false');
 }
 async function membersChange(chat, action, body, done) {
@@ -2528,11 +2654,19 @@ function renderMembers(msg, bad) {
   if (msg !== undefined) MEMBERS_MSG = msg ? { text: msg, bad: !!bad } : null;
   const g = chat.group, mine = g.role, manage = mine === 'owner' || mine === 'admin';
   const people = chat.people || [];
+  const was = pop.querySelector('.sh-body'), keep = was ? was.scrollTop : 0;
   pop.textContent = '';
   pop.hidden = false;
+  pop.parentElement.classList.add('with-sheet');
   $('members-btn').setAttribute('aria-expanded', 'true');
-  pop.appendChild(el('h3', null, 'People · ' + people.length));
-  pop.appendChild(el('p', null, groupLevelLine(g, true)));
+  // the head: the count and the group's level, and Close; then a body that scrolls, then the foot
+  const head = el('div', 'sh-head'), titles = el('div');
+  titles.append(el('h3', null, 'People · ' + people.length), el('p', null, groupLevelLine(g, true)));
+  const x = el('button', 'lib-x'); x.type = 'button'; x.innerHTML = X_ICON; x.setAttribute('aria-label', 'Close');
+  x.onclick = () => { closeMembers(); $('members-btn').focus(); };
+  head.append(titles, x);
+  pop.appendChild(head);
+  const body = el('div', 'sh-body');
   const list = el('ul', 'people');
   people.forEach(p => {
     const li = el('li');
@@ -2578,7 +2712,7 @@ function renderMembers(msg, bad) {
     }
     list.appendChild(li);
   });
-  pop.appendChild(list);
+  body.appendChild(list);
   if (manage && people.length < GROUP_MAX) {
     const sec = el('div', 'gsec');
     const addLabel = el('label', 'fl', 'Add someone'); addLabel.htmlFor = 'members-add';
@@ -2594,7 +2728,7 @@ function renderMembers(msg, bad) {
     input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); go(); } };
     row.append(input, role, add);
     sec.appendChild(row);
-    pop.appendChild(sec);
+    body.appendChild(sec);
   }
   if (manage) {
     // the owner and admins rename it; the owner alone picks the models and hands it over
@@ -2632,7 +2766,7 @@ function renderMembers(msg, bad) {
       sec.appendChild(hrow);
       sec.appendChild(el('div', 'note', 'Only people who can ask can own it. You stay in the group as an admin.'));
     }
-    pop.appendChild(sec);
+    body.appendChild(sec);
   }
   // at the foot, with what it does: Delete for the owner, Leave for everyone else
   const end = el('div', 'gsec end');
@@ -2649,7 +2783,7 @@ function renderMembers(msg, bad) {
     leave.onclick = () => { leave.disabled = true; membersChange(chat, 'leave', {}); };
     end.appendChild(leave);
   }
-  pop.appendChild(end);
+  body.appendChild(end);
   if (MEMBERS_CONFIRM) {
     const c = MEMBERS_CONFIRM, box = el('div', 'confirm-row');
     // the question in bold, then what it means
@@ -2666,18 +2800,18 @@ function renderMembers(msg, bad) {
       () => c.action === 'handover' ? 'Ownership handed over.' : ''); };
     row.append(no, yes);
     box.appendChild(row);
-    pop.appendChild(box);
+    body.appendChild(box);
     setTimeout(() => yes.focus(), 0);
   }
-  if (MEMBERS_MSG) pop.appendChild(el('div', 'msg' + (MEMBERS_MSG.bad ? ' bad' : ''), MEMBERS_MSG.text));
+  if (MEMBERS_MSG) body.appendChild(el('div', 'msg' + (MEMBERS_MSG.bad ? ' bad' : ''), MEMBERS_MSG.text));
   const foot = el('div', 'shield-foot');
-  foot.innerHTML = SHIELD_ICON;
   foot.appendChild(el('span', null, 'Ask checks each person\'s Chiron access every time they open the group and before every question.'));
-  pop.appendChild(foot);
+  pop.append(body, foot);
+  body.scrollTop = keep;
 }
 $('members-btn').onclick = () => {
   MEMBERS_OPEN = !MEMBERS_OPEN; MEMBERS_CONFIRM = null;
-  if (MEMBERS_OPEN) { closeShare(); renderMembers(); } else closeMembers();
+  if (MEMBERS_OPEN) { closeShare(); closeLibrary(); renderMembers(); } else closeMembers();
 };
 // A click outside closes the panel. Where the click was is read from the event's path, as
 // it was when it happened: a button that redraws the panel is gone from the page by the
@@ -2685,7 +2819,8 @@ $('members-btn').onclick = () => {
 document.addEventListener('click', e => {
   if (!MEMBERS_OPEN) return;
   const path = e.composedPath();
-  if (path.includes($('top-tools')) || path.some(n => n.classList && n.classList.contains('group-locked'))) return;
+  if (path.includes($('top-tools')) || path.includes($('members-pop')) || path.includes($('group-people'))
+      || path.some(n => n.classList && n.classList.contains('group-locked'))) return;
   closeMembers();
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && MEMBERS_OPEN) closeMembers(); });
@@ -2789,7 +2924,7 @@ function renderGroupDialog() {
     lv.appendChild(lab);
   });
   f3.appendChild(lv);
-  const sh = el('div', 'shield'); sh.innerHTML = SHIELD_ICON;
+  const sh = el('div', 'shield');
   sh.appendChild(el('span', null, 'Everyone gets answers at this level, whoever asks. Nobody with less access can join, '
     + 'and the level can\'t be changed later.'));
   f3.appendChild(sh);
@@ -2837,7 +2972,7 @@ function renderGroupDialog() {
       li.appendChild(avatar(p.username, nm));
       const col = el('span', 'who-col');
       col.appendChild(el('b', null, nm));
-      if (!p.can_read || !p.can_ask) col.appendChild(el('small', null, dialogWhy(p)));
+      if (!p.can_read || !p.can_ask) col.appendChild(el('small', p.can_read ? null : 'bad', dialogWhy(p)));
       li.appendChild(col);
       // what they will be able to do as soon as they are added
       const st = p.pending ? ['', 'Checking…'] : !p.can_read ? ['bad', 'Can\'t join'] : !p.can_ask ? ['warn', 'Joins as a viewer']
@@ -2870,7 +3005,7 @@ function renderGroupDialog() {
 
   const cant = GD.people.filter(p => !p.can_read);
   if (cant.length) {
-    const box = el('div', 'err'); box.setAttribute('role', 'alert'); box.innerHTML = WARN_ICON;
+    const box = el('div', 'err'); box.setAttribute('role', 'alert');
     box.appendChild(el('span', null, gdFix(cant)));
     d.appendChild(box);
   }
@@ -3177,21 +3312,22 @@ function topicStarters(features, n) {
 
 function hero() {
   const h = el('div', 'hero');
-  h.appendChild(el('h2', null, `Ask about ${DATASET_NAME}`));
-  h.appendChild(el('p', null,
+  const head = el('div', 'hero-head');
+  head.appendChild(el('h2', null, `Ask about ${DATASET_NAME}`));
+  head.appendChild(el('p', null,
     'Questions in plain words, answers from Chiron\'s own numbers. Follow up, break results down, ' +
     'chart them, and open any group of patients in Chiron.'));
+  h.appendChild(head);
   const team = LIB ? (LIB.team || []).filter(q => q.pinned).slice(0, 4) : [];
-  const mine = LIB ? (LIB.mine || []).slice(0, 4) : [];
   if (team.length) h.appendChild(libGroup('Team questions', team));
-  if (mine.length) h.appendChild(libGroup('My questions', mine));
-  const groups = !!(team.length || mine.length);
+  const groups = !!team.length;
   const topics = HERO_TOPICS.filter(([, fs]) => POOL.some(p => fs.includes(p.feature)));
   if (!topics.some(([t]) => t === HERO_TOPIC)) HERO_TOPIC = '';
   const starters = HERO_TOPIC ? topicStarters(topics.find(([t]) => t === HERO_TOPIC)[1], groups ? 4 : 6)
                               : STARTERS.slice(0, groups ? 2 : 6);
   if (starters.length) {
-    if (groups) h.appendChild(el('div', 'lib-label', 'Try'));
+    const tryBox = el('div', 'try');
+    tryBox.appendChild(el('div', 'lib-label', 'Try'));
     if (topics.length > 1) {
       const caps = el('div', 'caps'); caps.setAttribute('role', 'group'); caps.setAttribute('aria-label', 'Starter questions about');
       [['', 'All'], ...topics.map(([t]) => [t, t])].forEach(([t, label]) => {
@@ -3200,18 +3336,20 @@ function hero() {
         b.onclick = () => { HERO_TOPIC = t; const again = hero(); h.replaceWith(again); };
         caps.appendChild(b);
       });
-      h.appendChild(caps);
+      tryBox.appendChild(caps);
     }
     const cards = el('div', 'cards');
     starters.forEach(s => {
       const b = el('button', 'card'); b.type = 'button';
       b.appendChild(el('small', null, FEATURES[s.feature] || 'Try'));
-      b.appendChild(document.createTextNode(s.q));
+      b.appendChild(el('span', null, s.q));
       b.onclick = () => ask(s.q);
       cards.appendChild(b);
     });
-    h.appendChild(cards);
+    tryBox.appendChild(cards);
+    h.appendChild(tryBox);
   }
+  const lines = el('div', 'lines');
   // Group chats start here and only here: one quiet line under the starter questions, so
   // asking alone stays the main thing on the page.
   if (GROUP_CHATS && ME && DATASET && (LEVEL_RANK[DATASET_LEVEL] ?? -1) >= 0) {
@@ -3221,14 +3359,15 @@ function hero() {
     const b = el('button', 'gbtn', 'New group chat'); b.type = 'button';
     b.onclick = openGroupDialog;
     line.appendChild(b);
-    h.appendChild(line);
+    lines.appendChild(line);
   }
   // One quiet line: Ask's docs are a click away (served at ./docs/, built by scripts/docs_site).
   const how = el('p', 'how');
   how.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8h.01"/></svg>' +
     '<span>Curious how it works?</span> ' +
     '<a href="docs/" target="_blank" rel="noopener">Learn more about Ask</a>';
-  h.appendChild(how);
+  lines.appendChild(how);
+  h.appendChild(lines);
   return h;
 }
 
@@ -3255,7 +3394,7 @@ function askerLine(name, ms) {
   const line = el('div', 'asker');
   line.appendChild(el('b', null, name));
   const t = clock(ms);
-  if (t) line.appendChild(el('span', 'when', t));
+  if (t) line.appendChild(el('span', 'when', '· ' + t));
   return line;
 }
 
@@ -3297,18 +3436,36 @@ function turnNode(turn) {
   return wrap;
 }
 
+// The line while Ask answers: a pulsing dot, whom it answers (in a group chat, or someone's
+// question still under way), what it is doing now and for how long; the steps done under it.
+function workingLine(who, now, done, at) {
+  const box = el('div', 'steps'), line = el('div', 'now'), txt = el('span');
+  line.appendChild(el('span', 'dot'));
+  if (who) txt.append(el('b', 'answering', who), el('span', 'sep', ' · '));
+  txt.appendChild(document.createTextNode(now + '…'));
+  if (at) { const s = el('span', 'secs', workSecs(at)); s.dataset.at = String(at); txt.appendChild(s); }
+  line.appendChild(txt);
+  box.appendChild(line);
+  if (done.length) box.appendChild(el('div', 'done', 'Done: ' + done.join(' · ')));
+  return box;
+}
+function workSecs(at) {
+  const s = Math.max(0, Math.floor((Date.now() - at) / 1000));
+  return s < 1 ? '' : ' · ' + (s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + (s % 60) + ' s');
+}
+setInterval(() => {
+  document.querySelectorAll('#thread .steps .secs[data-at]').forEach(n => {
+    const t = workSecs(+n.dataset.at); if (n.textContent !== t) n.textContent = t;
+  });
+}, 1000);
+
 function paintBot(body, turn) {
   body.textContent = '';
   if (turn.pending) {
-    const steps = el('div', 'steps');
-    if (body.dataset.answering) steps.appendChild(el('span', 'answering', body.dataset.answering));
     const list = turn.steps.length ? turn.steps : [{ label: 'Thinking', n: 1 }];
-    list.forEach((s, i) => {
-      const chip = el('span', 'step' + (i === list.length - 1 ? ' working' : ''),
-        s.waiting && i === list.length - 1 ? 'Waiting for the code box' : s.n > 1 ? `${s.label} ×${s.n}` : s.label);
-      steps.appendChild(chip);
-    });
-    body.appendChild(steps);
+    const now = list[list.length - 1];
+    body.appendChild(workingLine(body.dataset.answering, now.waiting ? 'Waiting for the code box' : now.label,
+      list.slice(0, -1).map(s => s.n > 1 ? `${s.label} ×${s.n}` : s.label), turn.at));
     body.appendChild(traceSlot(turn));
     return;
   }
@@ -3316,15 +3473,9 @@ function paintBot(body, turn) {
     // Someone's question still being answered (here, or in another tab): everyone in the
     // conversation sees it is under way, not "No answer was recorded."; the page reads the
     // conversation again every few seconds and the answer takes this place.
-    const c = activeChat();
-    if (!(c && c.group && !c.view)) {
-      const theirs = !!(turn.by && turn.by !== ME);
-      body.appendChild(el('div', 'asking', 'Ask is answering ' + (theirs ? firstName(turn.byName || turn.by) : 'you') + '.'));
-    }
-    const steps = el('div', 'steps');
-    if (body.dataset.answering) steps.appendChild(el('span', 'answering', body.dataset.answering));
-    steps.appendChild(el('span', 'step working', 'Working on the answer'));
-    body.appendChild(steps);
+    const theirs = !!(turn.by && turn.by !== ME);
+    const who = body.dataset.answering || 'Answering ' + (theirs ? firstName(turn.byName || turn.by) : 'you');
+    body.appendChild(workingLine(who, 'Working on the answer', [], null));
     return;
   }
   if (turn.switched) body.appendChild(el('div', 'switched', 'Switched to ' + turn.switched + ' for this answer.'));
@@ -3343,26 +3494,33 @@ function paintBot(body, turn) {
   if (turn.code && turn.code.trace && turn.code.runs && turn.code.runs.length) body.appendChild(codeBlock(turn.code));
   if (turn.error) body.appendChild(el('div', 'err', turn.error));
   if (!turn.answer && !turn.error) body.appendChild(el('div', 'err', 'No answer was recorded.'));
+  let acts = null;
   if (turn.link || turn.cohort) {
-    const actions = el('div', 'actions');
-    if (turn.link) actions.appendChild(linkButton(turn.link));
-    if (turn.cohort) actions.appendChild(loadButton(body, turn.cohort));
-    body.appendChild(actions);
+    acts = el('div', 'actions');
+    if (turn.link) acts.appendChild(linkButton(turn.link));
+    if (turn.cohort) acts.appendChild(loadButton(body, turn.cohort));
   }
   (turn.confirms || []).forEach(c => body.appendChild(confirmBox(turn, c)));
+  // one row: Query (and a report to open), Trace and Report a problem; the trace panel and
+  // the report form open under it
+  body.appendChild(traceSlot(turn, acts));
   const chat = activeChat();
   if (turn.followups && turn.followups.length && chat && chat.turns[chat.turns.length - 1] === turn) {
     const box = el('div', 'followups');
+    box.setAttribute('role', 'group');
     box.setAttribute('aria-label', 'Suggested follow-ups');
+    box.appendChild(el('div', 'fu-label', 'Ask next'));
     turn.followups.forEach(q => {
-      const b = el('button', 'followup', q); b.type = 'button';
+      const b = el('button', 'followup'); b.type = 'button';
+      b.innerHTML = TURN_ICON;
+      b.appendChild(el('span', null, q));
       b.onclick = () => ask(q);
       box.appendChild(b);
     });
     body.appendChild(box);
   }
-  body.appendChild(traceSlot(turn));   // the Trace and Report a problem buttons, and the trace panel
 }
+const TURN_ICON = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 10l5 5-5 5"/><path d="M4 4v7a4 4 0 0 0 4 4h12"/></svg>';
 
 // --- code the answer ran (chiron_run_code) ---------------------------------------------
 // The answer's final run under it: its charts, its files to download, and what it printed and
@@ -3575,13 +3733,15 @@ function codeBlock(code) {
       run.classList.toggle('closed', body.hidden);
     };
     const panel = (label, node, extra) => {
-      const btn = el('button', 'mini-btn', 'Show ' + label); btn.type = 'button'; btn.setAttribute('aria-expanded', 'false');
+      const btn = el('button', 'cr-btn'), word = el('span', null, 'Show ' + label);
+      btn.type = 'button'; btn.setAttribute('aria-expanded', 'false');
+      btn.appendChild(word); btn.insertAdjacentHTML('beforeend', CHEV_ICON);
       node.hidden = true;
       btn.onclick = () => {
         const open = node.hidden;
         node.hidden = !open;
         if (extra) extra.hidden = !open;
-        btn.textContent = (open ? 'Hide ' : 'Show ') + label; btn.setAttribute('aria-expanded', String(open));
+        word.textContent = (open ? 'Hide ' : 'Show ') + label; btn.setAttribute('aria-expanded', String(open));
         refresh();
       };
       return btn;
@@ -3633,18 +3793,25 @@ function codeBlock(code) {
 // without anyone having to write an email.
 const FLAG_KINDS = [['wrong', 'Wrong figure or answer'], ['incomplete', 'Incomplete'],
                     ['could_not', 'Could not do what I asked'], ['other', 'Something else']];
-const FLAG_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4a1 1 0 0 1 1-1h12l-2 4 2 4H5"/></svg>';
 function flagRow(turn) {
   if (turn.flagged) { const note = el('span', 'feedback', 'Reported to the Ask administrators. Thank you.'); note.dataset.report = '1'; return note; }
-  const b = el('button', 'trace-bar report-btn'); b.type = 'button'; b.dataset.report = '1';
+  // the button stays in the row, pressed, while its form is open under the row
+  const wrap = el('span', 'report-wrap'); wrap.dataset.report = '1';
+  const b = el('button', 'trace-bar report-btn'); b.type = 'button';
   b.title = 'Send this question, the answer and its trace to the people who run Ask';
-  b.innerHTML = FLAG_ICON;
+  b.setAttribute('aria-expanded', 'false');
   b.append(el('span', 'lbl-long', 'Report a problem'), el('span', 'lbl-short', 'Report'));
-  b.onclick = () => { b.replaceWith(flagForm(turn)); };
-  return b;
+  b.onclick = () => {
+    const open = wrap.querySelector('.flag-form');
+    if (open) { open.remove(); b.setAttribute('aria-expanded', 'false'); return; }
+    wrap.appendChild(flagForm(turn, wrap, b));
+    b.setAttribute('aria-expanded', 'true');
+  };
+  wrap.appendChild(b);
+  return wrap;
 }
-function flagForm(turn) {
-  const form = el('form', 'flag-form'); form.dataset.report = '1';
+function flagForm(turn, wrap, btn) {
+  const form = el('form', 'flag-form');
   form.appendChild(el('b', null, 'What is wrong with this answer?'));
   // the kind of problem: one choice, shown as pills (a radio group to assistive tech)
   const kinds = el('div', 'kinds'); kinds.setAttribute('role', 'radiogroup'); kinds.setAttribute('aria-label', 'Kind of problem');
@@ -3663,11 +3830,12 @@ function flagForm(turn) {
   form.appendChild(note);
   const row = el('div', 'row');
   const send = el('button', 'mini-btn primary', 'Send report'); send.type = 'submit';
-  const cancel = el('button', 'mini-btn quiet', 'Cancel'); cancel.type = 'button';
+  const cancel = el('button', 'mini-btn', 'Cancel'); cancel.type = 'button';
   const msg = el('span', null, '');
   row.append(send, cancel, msg);
   form.appendChild(row);
-  cancel.onclick = () => form.replaceWith(flagRow(turn));
+  form.appendChild(el('p', 'fine', 'Sends this question, the answer and its trace to the people who run Ask.'));
+  cancel.onclick = () => { form.remove(); btn.setAttribute('aria-expanded', 'false'); btn.focus(); };
   form.onsubmit = async e => {
     e.preventDefault();
     send.disabled = true; msg.textContent = 'Sending…';
@@ -3676,7 +3844,7 @@ function flagForm(turn) {
       r = await fetch('flag', { method: 'POST', headers: { 'Content-Type': 'application/json' },
                                 body: JSON.stringify({ trace: turn.trace.id, kind, note: note.value.trim() }) }).then(x => x.json());
     } catch (_) { r = { error: 'The Ask server could not be reached.' }; }
-    if (r && r.flagged) { turn.flagged = r.id || true; save(); form.replaceWith(flagRow(turn)); }
+    if (r && r.flagged) { turn.flagged = r.id || true; save(); wrap.replaceWith(flagRow(turn)); }
     else { send.disabled = false; msg.textContent = (r && r.error) || 'Could not send.'; }
   };
   return form;
@@ -3791,7 +3959,17 @@ function updateComposer() {
                    : 'Ask about this dataset…')
     : busy.chatId === activeId ? 'Answering…' : 'Waiting for the answer in another chat…';
   renderTopTools();
+  // A chat one can only read: no box to type in, just Ask's words, and Clone where a copy
+  // can be made. A group chat still opening keeps its box, greyed, until it is in.
+  const bar = readonly && !(group && !cur.loaded);
+  $('composer').hidden = bar;
+  $('ro-bar').hidden = !bar;
+  if (bar) {
+    if ($('ro-text').textContent !== qBox.placeholder) $('ro-text').textContent = qBox.placeholder;
+    $('ro-clone').hidden = $('clone-btn').hidden;
+  }
 }
+$('ro-clone').onclick = () => { if (!$('clone-btn').hidden && !$('clone-btn').disabled) $('clone-btn').click(); };
 function autosize() { qBox.style.height = 'auto'; qBox.style.height = Math.min(qBox.scrollHeight, 200) + 'px'; }
 qBox.addEventListener('input', () => { autosize(); updateComposer(); hideOpusOffer(); typingTell(!!qBox.value.trim()); });
 qBox.addEventListener('keydown', e => {
@@ -3871,7 +4049,6 @@ function ask(text, opts) {
   // sent as it is): the server counts it for that question.
   const from = (opts && opts.from) || (LIB_PICK && LIB_PICK.text.trim() === q ? LIB_PICK.id : null);
   LIB_PICK = null;
-  if (from) bumpLibraryUse(from);
   const turn = { id: uid(), q, answer: '', cohort: null, link: null, error: '', steps: [], pending: true, at: Date.now() };
   if (kind && said) {
     chat.opus = Object.assign({}, chat.opus || {}, { [kind]: said });
@@ -4090,6 +4267,21 @@ function postEvents(url, body) {
   return me;
 }
 
+// A column whose every filled cell is a number (1,234 or 12.5% or $3.40) is set to the right.
+const NUM_CELL = /^[-+\u2212]?[$\u20ac\u00a3]?\d[\d,]*(\.\d+)?\s?%?$/;
+function numberColumns(t) {
+  const rows = Array.from(t.querySelectorAll('tbody tr'));
+  const cols = rows.reduce((n, r) => Math.max(n, r.cells.length), 0);
+  for (let i = 0; i < cols; i++) {
+    const cells = rows.map(r => r.cells[i]).filter(Boolean);
+    const filled = cells.filter(c => c.textContent.trim() && !/^(\u2014|\u2013|-|n\/a)$/i.test(c.textContent.trim()));
+    if (!filled.length || !filled.every(c => NUM_CELL.test(c.textContent.trim()))) continue;
+    cells.forEach(c => c.classList.add('n'));
+    const head = t.tHead && t.tHead.rows[0] && t.tHead.rows[0].cells[i];
+    if (head) head.classList.add('n');
+  }
+}
+
 // --- buttons under an answer ----------------------------------------------------------
 function linkButton(link) {
   if (link.gone) return el('span', 'chiron-link gone', 'Report deleted');
@@ -4154,8 +4346,7 @@ function loadButton(body, cohort) {
     ? 'Query · ' + Number(cohort.subject_count).toLocaleString() : 'Query';
   const b = el('button', 'chiron-link load'); b.type = 'button';
   b.title = 'Load these filters into the Chiron query builder, replacing what is open there';
-  const icon = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg>';
-  const set = text => { b.innerHTML = icon; b.appendChild(document.createTextNode(text)); };
+  const set = text => { b.textContent = text; };
   set(label);
   b.onclick = async () => {
     b.disabled = true; set('Loading…');
@@ -4214,11 +4405,13 @@ function render(target, markdown, meta) {
     a.replaceWith(document.createTextNode(words + address));
   });
 
-  // Tables get their own scroll container so a wide one never widens the page.
+  // Tables get their own scroll container so a wide one never widens the page, and a column
+  // of numbers lines up on the right.
   target.querySelectorAll('table').forEach(t => {
     const wrap = el('div', 'table-wrap');
     t.parentNode.insertBefore(wrap, t);
     wrap.appendChild(t);
+    numberColumns(t);
   });
 
   const mine = (slot, kind) => {
@@ -5796,15 +5989,16 @@ function stepName(label) {
 }
 const CHECK_ICON = { fail: '✕', warn: '!', info: 'i', pass: '✓' };
 // --- the question library ----------------------------------------------------------------
-// Questions a person saved, and the team questions an admin picked for this dataset, filed
-// under topics. The Ask server keeps only the words (chiron_mcp/library.py); asking one is
-// an ordinary question, at the person's own access level. A server without the library
-// (older, or with it turned off) answers 404 or {on: false}, and nothing of it shows.
-let LIB = null;        // { on, admin, level, mine: [...], team: [...] } on this dataset
+// The team questions an admin picked for this dataset, filed under topics. The Ask server
+// keeps only the words (chiron_mcp/library.py); asking one is an ordinary question, at the
+// person's own access level. A server without the library (older, or with it turned off)
+// answers 404 or {on: false}, and nothing of it shows.
+let LIB = null;        // { on, admin, level, team: [...] } on this dataset
 let LIB_PICK = null;   // { id, text }: the library question last put in the box
-let LIB_TAB = null, LIB_FIND = '', LIB_TOPIC = '';
-const BOOKMARK_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>';
+let LIB_FIND = '', LIB_TOPIC = '';
 const X_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+const FIND_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>';
+const CHECK_SMALL = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 
 async function loadLibrary() {
   let d = null;
@@ -5817,28 +6011,15 @@ function setLibrary(d) {
   if (!(LIB && ME && DATASET)) closeLibrary();
   else if (!$('lib-pop').hidden) renderLibrary();
   renderTopTools();
-  if (!activeChat()) renderThread();   // the new chat page lists them
-  else repaintAllTraces();             // Save question under each answer
-}
-async function libPost(action, body) {
-  let r = null;
-  try {
-    r = await fetch('questions/' + action, { method: 'POST', headers: { 'Content-Type': 'application/json' },
-                                            body: JSON.stringify(body) }).then(x => x.json());
-  } catch (_) { r = { error: 'The Ask server could not be reached.' }; }
-  if (r && r.on) setLibrary(r);   // every change answers with the fresh lists
-  return r || { error: 'No answer from the Ask server.' };
-}
-function bumpLibraryUse(id) {
-  const q = LIB && (LIB.mine || []).find(x => x.id === id);
-  if (q) q.uses = (q.uses || 0) + 1;
+  if (!activeChat()) renderThread();   // the new chat page lists the pinned ones
 }
 function shortDate(iso) {
   const d = new Date(iso);
   return isNaN(d) ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 
-// The new chat page: a group of cards that ask right away, like the starter questions.
+// The new chat page: the pinned team questions, as cards that ask right away, like the
+// starter questions.
 function libGroup(title, items) {
   const box = el('div', 'lib-group');
   box.appendChild(el('div', 'lib-label', title));
@@ -5846,17 +6027,12 @@ function libGroup(title, items) {
   items.forEach(q => {
     const b = el('button', 'card'); b.type = 'button';
     const tag = el('small');
-    if (q.kind === 'team') {
-      if (q.checked) { tag.className = 'ok'; tag.textContent = '✓ Checked ' + shortDate(q.checked); }
-      else tag.textContent = q.topic || 'Team';
-      b.title = (q.name ? q.name + '. ' : '') + (q.checked ? 'Ask gave the expected answer when an admin last checked it.'
-               : q.review ? 'An admin is looking at this answer.' : 'Picked by an admin for this dataset.');
-    } else {
-      tag.textContent = 'Mine' + (q.uses ? ' · asked ' + plural(q.uses, 'time', 'times') : '');
-      if (q.name) b.title = q.name;
-    }
+    if (q.checked) { tag.className = 'ok'; tag.textContent = '✓ Checked ' + shortDate(q.checked); }
+    else tag.textContent = q.topic || 'Team';
+    b.title = (q.name ? q.name + '. ' : '') + (q.checked ? 'Ask gave the expected answer when an admin last checked it.'
+             : q.review ? 'An admin is looking at this answer.' : 'Picked by an admin for this dataset.');
     b.appendChild(tag);
-    b.appendChild(document.createTextNode(q.text));
+    b.appendChild(el('span', null, q.text));
     b.onclick = () => ask(q.text, { from: q.id });
     cards.appendChild(b);
   });
@@ -5864,12 +6040,11 @@ function libGroup(title, items) {
   return box;
 }
 
-// The Questions panel, opened from the top bar: a search box, Team and Mine, the team
-// questions filed under their topics, and a click puts a question in the box.
+// The Questions sheet, opened from the top bar: a search box, the topics, the questions;
+// a click puts a question in the box.
 function openLibrary() {
   if (!LIB) return;
-  closeShare();
-  LIB_TAB = LIB_TAB || ((LIB.team || []).length ? 'team' : 'mine');
+  closeShare(); closeMembers();
   $('lib-pop').hidden = false;
   $('lib-btn').setAttribute('aria-expanded', 'true');
   renderLibrary();
@@ -5900,66 +6075,46 @@ function libTopics() {
 function renderLibrary() {
   const pop = $('lib-pop');
   if (pop.hidden || !LIB) return;
-  let top = pop.querySelector('.lib-top');
-  if (!top) {   // drawn once per opening, so the search box keeps its focus and words
-    top = el('div', 'lib-top');
-    const h = el('h3', null, 'Questions');
-    h.appendChild(el('small', null, DATASET_NAME));
-    const tabs = el('div', 'lib-tabs'); tabs.setAttribute('role', 'group'); tabs.setAttribute('aria-label', 'Which questions');
+  if (!pop.querySelector('.lib-top')) {   // drawn once per opening, so the search box keeps its focus and words
+    const top = el('div', 'lib-top');
     const x = el('button', 'lib-x'); x.type = 'button'; x.innerHTML = X_ICON; x.setAttribute('aria-label', 'Close');
     x.onclick = () => closeLibrary();
-    top.append(h, tabs, x);
+    top.append(el('h2', null, 'Questions'), el('span', 'ds', DATASET_NAME), x);
     const search = el('div', 'lib-search');
+    const box = el('label', 'lib-find-box');
+    box.innerHTML = FIND_ICON;
     const find = el('input', 'lib-find'); find.type = 'search';
     find.placeholder = 'Find a question, a topic or a word'; find.setAttribute('aria-label', 'Find a question');
     find.value = LIB_FIND;
     find.oninput = () => { LIB_FIND = find.value; renderLibraryList(); };
-    search.appendChild(find);
-    const main = el('div', 'lib-main');
-    const nav = el('nav', 'lib-nav'); nav.setAttribute('aria-label', 'Topics');
-    main.append(nav, el('div', 'lib-list'));
+    box.appendChild(find);
+    const topics = el('div', 'lib-topics'); topics.setAttribute('role', 'group'); topics.setAttribute('aria-label', 'Topics');
+    search.append(box, topics);
     const foot = el('div', 'lib-foot');
     foot.appendChild(el('span', null, 'Click a question to put it in the box. Change it if you like, then press Enter.'));
     if (LIB.admin) {
       const a = el('a', null, 'Manage team questions'); a.href = 'usage?view=questions'; a.target = '_blank'; a.rel = 'noopener';
       foot.appendChild(a);
     }
-    pop.append(top, search, main, foot);
+    pop.append(top, search, el('div', 'lib-list'), foot);
   }
-  const tabs = top.querySelector('.lib-tabs');
-  tabs.textContent = '';
-  [['team', 'Team', LIB.team], ['mine', 'Mine', LIB.mine]].forEach(([k, label, items]) => {
-    const b = el('button', null, label + ' · ' + (items || []).length); b.type = 'button';
-    b.setAttribute('aria-pressed', String(LIB_TAB === k));
-    b.onclick = () => { LIB_TAB = k; renderLibrary(); };
-    tabs.appendChild(b);
-  });
-  renderLibraryNav();
+  renderLibraryTopics();
   renderLibraryList();
 }
-function renderLibraryNav() {
-  const nav = $('lib-pop').querySelector('.lib-nav');
-  if (!nav || !LIB) return;
-  nav.textContent = '';
-  nav.hidden = LIB_TAB !== 'team' || !(LIB.team || []).length;
-  if (nav.hidden) return;
+function renderLibraryTopics() {
+  const box = $('lib-pop').querySelector('.lib-topics');
+  if (!box || !LIB) return;
+  box.textContent = '';
   const topics = libTopics();
   if (LIB_TOPIC && !topics.some(([t]) => t === LIB_TOPIC)) LIB_TOPIC = '';
-  const add = (key, label, n) => {
-    const b = el('button'); b.type = 'button';
-    b.append(el('span', null, label), el('span', 'n', String(n)));
+  box.hidden = topics.length < 2;   // one topic, or none: nothing to pick
+  if (box.hidden) return;
+  [['', 'All'], ...topics.map(([t]) => [t, t])].forEach(([key, label]) => {
+    const b = el('button', null, label); b.type = 'button';
     b.setAttribute('aria-pressed', String(LIB_TOPIC === key));
-    b.onclick = () => { LIB_TOPIC = key; renderLibraryNav(); renderLibraryList(); };
-    nav.appendChild(b);
-  };
-  add('', 'All topics', (LIB.team || []).length);
-  topics.forEach(([t, n]) => add(t, t, n));
-}
-function libNote(text, isError) {
-  const foot = $('lib-pop').querySelector('.lib-foot span');
-  if (!foot) return;
-  foot.textContent = text;
-  foot.parentNode.classList.toggle('err', !!isError);
+    b.onclick = () => { LIB_TOPIC = key; renderLibraryTopics(); renderLibraryList(); };
+    box.appendChild(b);
+  });
 }
 function renderLibraryList() {
   const list = $('lib-pop').querySelector('.lib-list');
@@ -5967,59 +6122,48 @@ function renderLibraryList() {
   list.textContent = '';
   list.scrollTop = 0;
   const words = LIB_FIND.trim().toLowerCase().split(/\s+/).filter(Boolean);
-  const all = (LIB_TAB === 'team' ? LIB.team : LIB.mine) || [];
+  const all = LIB.team || [];
   let items = all.filter(q => words.every(w => ((q.name || '') + ' ' + q.text + ' ' + (q.topic || '')).toLowerCase().includes(w)));
-  // A search looks through every topic; otherwise the topic picked on the left.
-  if (LIB_TAB === 'team' && LIB_TOPIC && !words.length) items = items.filter(q => topicOf(q) === LIB_TOPIC);
+  // A search looks through every topic; otherwise the topic picked above.
+  if (LIB_TOPIC && !words.length) items = items.filter(q => topicOf(q) === LIB_TOPIC);
   if (!items.length) {
     const [head, more] = all.length ? ['No question matches', 'Try other words, or another topic.']
-      : LIB_TAB === 'team' ? ['No team questions yet', LIB.admin
-          ? 'Add them on the Admin page, or with Save question under an answer.' : 'The Ask admins add them.']
-      : ['Nothing saved yet', 'Use Save question under an answer to keep a question here.'];
+      : ['No team questions yet', LIB.admin ? 'Add them on the Admin page.' : 'The Ask admins add them.'];
     const empty = el('div', 'lib-empty');
-    empty.innerHTML = BOOKMARK_ICON.replace(/width="\d+" height="\d+"/, 'width="26" height="26"');
     empty.append(el('b', null, head), document.createTextNode(more));
     list.appendChild(empty);
     return;
   }
-  const grid = () => { const g = el('div', 'lib-grid'); list.appendChild(g); return g; };
-  if (LIB_TAB === 'team' && !LIB_TOPIC && !words.length) {
-    libTopics().forEach(([t]) => {    // all topics: one section each
-      const qs = items.filter(q => topicOf(q) === t);
-      if (!qs.length) return;
-      list.appendChild(el('div', 'lib-sec', t));
-      const g = grid(); qs.forEach(q => g.appendChild(libCard(q, false)));
-    });
-    return;
-  }
-  const g = grid(); items.forEach(q => g.appendChild(libCard(q, !!words.length)));
+  // by topic, as the topics are listed, each topic's questions in their own order
+  const order = new Map(libTopics().map(([t], i) => [t, i]));
+  items.slice().sort((a, b) => order.get(topicOf(a)) - order.get(topicOf(b)))
+    .forEach(q => list.appendChild(libRow(q)));
 }
-function libCard(q, showTopic) {
-  const card = el('div', 'lib-card');
-  const pick = el('button', 'pick'); pick.type = 'button';
-  if (q.name) pick.appendChild(el('span', 'nm', q.name));
-  pick.appendChild(el('span', 'tx', q.text));
-  const meta = libMeta(q, showTopic);
-  if (meta) pick.appendChild(meta);
-  pick.onclick = () => pickQuestion(q);
-  card.appendChild(pick);
-  if (q.kind === 'mine') card.appendChild(libActions(card, q));
-  return card;
+// One team question: its name and how it last checked out, then its words.
+function libRow(q) {
+  const b = el('button', 'lq'); b.type = 'button';
+  const hd = el('span', 'hd');
+  hd.appendChild(q.name ? el('span', 'nm', q.name) : el('span', 'tx', q.text));
+  const tag = libTag(q);
+  if (tag) hd.appendChild(tag);
+  b.appendChild(hd);
+  if (q.name) b.appendChild(el('span', 'tx', q.text));
+  const notes = [q.topic ? 'Topic: ' + q.topic : '', q.pinned ? 'On the new chat page' : '',
+                 q.no_number ? 'A list or a chart, so no single number to check' : ''].filter(Boolean);
+  if (notes.length) b.title = notes.join('. ') + '.';
+  b.onclick = () => pickQuestion(q);
+  return b;
 }
-function libMeta(q, showTopic) {
-  const m = el('span', 'mt'), bits = [];
-  if (q.kind === 'team') {
-    if (q.checked) m.appendChild(el('span', 'ok', '✓ Checked ' + shortDate(q.checked)));
-    else if (q.review) { m.classList.add('review'); m.textContent = 'An admin is looking at this answer'; }
-    else if (q.no_number) m.textContent = 'A list or a chart, so no single number to check';
-    if (showTopic && q.topic) bits.push(q.topic);
-    if (q.pinned) bits.push('on the new chat page');
-  } else {
-    bits.push(q.uses ? 'asked ' + plural(q.uses, 'time', 'times') : 'saved ' + shortDate(q.created));
-    if (q.suggested) bits.push('suggested for the team');
+function libTag(q) {
+  if (q.checked) {
+    const t = el('span', 'tag ok');
+    t.innerHTML = CHECK_SMALL;
+    t.appendChild(document.createTextNode('Checked ' + shortDate(q.checked)));
+    t.title = 'Ask gave the expected answer when an admin last checked it';
+    return t;
   }
-  if (bits.length) m.appendChild(document.createTextNode((m.textContent ? ' · ' : '') + bits.join(' · ')));
-  return m.textContent ? m : null;
+  if (q.review) return el('span', 'tag review', 'Being looked at');
+  return null;
 }
 function pickQuestion(q) {
   // A conversation one cannot write in (shared read-only, expired): the question goes
@@ -6031,166 +6175,7 @@ function pickQuestion(q) {
   qBox.focus();
   try { qBox.setSelectionRange(qBox.value.length, qBox.value.length); } catch (_) {}
 }
-function libActions(card, q) {
-  const row = el('div', 'lib-acts');
-  const add = (label, title, fn) => {
-    const b = el('button', 'mini-btn', label); b.type = 'button'; b.title = title;
-    b.onclick = e => { e.stopPropagation(); fn(b); };
-    row.appendChild(b);
-  };
-  add('Edit', 'Change its name or its words', () => card.replaceWith(libEditor(q)));
-  add('Delete', 'Remove it from your questions', () => {
-    const c = el('div', 'lib-confirm');
-    c.appendChild(el('span', null, 'Delete this saved question?'));
-    const yes = el('button', 'mini-btn', 'Delete'); yes.type = 'button';
-    const no = el('button', 'mini-btn', 'Keep it'); no.type = 'button';
-    yes.onclick = async () => { yes.disabled = true; const r = await libPost('delete', { id: q.id }); if (r.error) libNote(r.error, true); };
-    no.onclick = () => renderLibraryList();
-    c.append(yes, no);
-    row.replaceWith(c);
-  });
-  if (!q.suggested) add('Suggest for the team', 'Offer it to the Ask admins for the Team questions', async b => {
-    b.disabled = true;
-    const r = await libPost('suggest', { id: q.id });
-    libNote(r.error || 'Suggested. The Ask admins will see it on their Admin page.', !!r.error);
-  });
-  return row;
-}
-function libEditor(q) {
-  const form = el('form', 'lib-edit');
-  const name = el('input'); name.type = 'text'; name.placeholder = 'Name (optional)'; name.maxLength = 120;
-  name.value = q.name || ''; name.setAttribute('aria-label', 'Name');
-  const text = el('textarea'); text.rows = 2; text.maxLength = 1000; text.value = q.text; text.setAttribute('aria-label', 'Question');
-  const row = el('div', 'row');
-  const ok = el('button', 'mini-btn primary', 'Save'); ok.type = 'submit';
-  const no = el('button', 'mini-btn quiet', 'Cancel'); no.type = 'button';
-  const msg = el('span', 'lib-msg', '');
-  no.onclick = () => renderLibraryList();
-  row.append(ok, no, msg);
-  form.append(name, text, row);
-  form.onsubmit = async e => {
-    e.preventDefault();
-    ok.disabled = true;
-    const r = await libPost('edit', { id: q.id, name: name.value, text: text.value });
-    if (r.error) { ok.disabled = false; msg.textContent = r.error; }
-  };
-  setTimeout(() => text.focus(), 0);
-  return form;
-}
 
-// "Save question" under an answer (beside Trace and Report a problem). An admin may also
-// make it a team question, with this answer's main number as the expected answer.
-function saveRow(turn) {
-  if (turn.savedQ) { const n = el('span', 'feedback', turn.savedQ); n.dataset.save = '1'; return n; }
-  const b = el('button', 'trace-bar'); b.type = 'button'; b.dataset.save = '1';
-  b.title = 'Keep this question in your Questions list, to ask it again';
-  b.innerHTML = BOOKMARK_ICON;
-  b.append(el('span', 'lbl-long', 'Save question'), el('span', 'lbl-short', 'Save'));
-  b.onclick = () => b.replaceWith(saveForm(turn));
-  return b;
-}
-function field(label, input) {
-  const l = el('label', 'field');
-  l.append(el('small', null, label), input);
-  return l;
-}
-function tick(text) {
-  const wrap = el('label'), input = document.createElement('input');
-  input.type = 'checkbox';
-  wrap.append(input, el('span', null, text));
-  return { wrap, input };
-}
-function saveForm(turn) {
-  const form = el('form', 'flag-form save-form'); form.dataset.save = '1';
-  form.appendChild(el('b', null, 'Save this question'));
-  const chat = activeChat();
-  if (chat && chat.turns.indexOf(turn) > 0) {
-    form.appendChild(el('div', 'warnbox', 'This was a follow-up, so it may lean on the questions before it '
-      + '("them", "of these"). A saved question is asked on its own, so write it out in full.'));
-  }
-  const name = el('input'); name.type = 'text'; name.placeholder = 'A short name, if you like'; name.maxLength = 120;
-  const text = el('textarea'); text.rows = 2; text.maxLength = 1000; text.value = turn.q;
-  form.append(field('Name (optional)', name), field('Question', text));
-  let team = null, pin = null, topic = null;
-  if (LIB && LIB.admin) {
-    const box = el('div', 'admin-box');
-    box.appendChild(el('span', 'who-tag', 'Admins only'));
-    team = tick('Also add it to Team questions for ' + DATASET_NAME);
-    const exp = el('div', 'exp');
-    // its topic in the Questions panel: one of the dataset's topics, or a new one
-    topic = el('input'); topic.type = 'text'; topic.maxLength = 40; topic.placeholder = 'For example: Medications';
-    const listId = 'lib-topics-' + turn.id;
-    topic.setAttribute('list', listId);
-    const dl = document.createElement('datalist'); dl.id = listId;
-    [...new Set((LIB.team || []).map(q => q.topic).filter(Boolean))].sort()
-      .forEach(t => { const o = document.createElement('option'); o.value = t; dl.appendChild(o); });
-    const topicField = field('Topic', topic);
-    topicField.appendChild(dl);
-    pin = tick('Pin it to the new chat page');
-    exp.hidden = topicField.hidden = pin.wrap.hidden = true;
-    team.input.onchange = () => { exp.hidden = topicField.hidden = pin.wrap.hidden = !team.input.checked; };
-    box.append(team.wrap, exp, topicField, pin.wrap);
-    form.appendChild(box);
-    loadExpected(turn, exp);
-  }
-  const row = el('div', 'row');
-  const ok = el('button', 'mini-btn primary', 'Save'); ok.type = 'submit';
-  const cancel = el('button', 'mini-btn quiet', 'Cancel'); cancel.type = 'button';
-  const msg = el('span', null, '');
-  row.append(ok, cancel, msg);
-  form.appendChild(row);
-  cancel.onclick = () => form.replaceWith(saveRow(turn));
-  // Words that may point at one person (an ID, a date, a name) need a second press
-  // before everyone on the dataset sees them as a team question.
-  let confirmed = false, why = null;
-  const unconfirm = () => { if (confirmed) { confirmed = false; ok.textContent = 'Save'; } if (why) { why.remove(); why = null; } };
-  name.oninput = text.oninput = unconfirm;
-  if (team) team.input.addEventListener('change', unconfirm);
-  form.onsubmit = async e => {
-    e.preventDefault();
-    ok.disabled = true; msg.textContent = 'Saving…';
-    const r = await libPost('save', { dataset: DATASET, text: text.value, name: name.value,
-                                      team: !!(team && team.input.checked), pinned: !!(pin && pin.input.checked),
-                                      topic: topic ? topic.value : '',
-                                      trace: turn.trace && turn.trace.id, confirm: confirmed });
-    ok.disabled = false; msg.textContent = '';
-    if (r.ok === false && r.confirm) {
-      confirmed = true; ok.textContent = 'Add anyway';
-      if (why) why.remove();
-      why = el('div', 'warnbox', 'Everyone who can open this dataset will see this team question, and it has '
-        + r.confirm.join(', ') + '. Make sure it does not point at one person.');
-      form.insertBefore(why, row);
-      return;
-    }
-    if (r.ok) {
-      turn.savedQ = 'Saved to your questions' + (r.team_id ? ' and to Team questions' : '') + '.';
-      save();
-      form.replaceWith(saveRow(turn));
-    } else msg.textContent = r.error || 'Could not save.';
-  };
-  setTimeout(() => text.focus(), 0);
-  return form;
-}
-async function loadExpected(turn, node) {
-  const id = turn.trace && turn.trace.id;
-  let d = null;
-  if (id) {
-    try { d = await fetch('questions/expected?trace=' + encodeURIComponent(id), { cache: 'no-store' }).then(r => r.json()); }
-    catch (_) { d = null; }
-  }
-  node.textContent = '';
-  if (d && d.found && d.figure != null) {
-    node.append('Expected answer: ', el('b', null, Number(d.figure).toLocaleString()),
-      ', the main number in this answer' + (d.level ? ' (at ' + (ACCESS[d.level] || d.level) + ')' : '')
-      + '. Checks compare new answers with it.');
-  } else if (d && d.found) {
-    node.textContent = 'This answer has no single main number, so checks only look for an answer without errors.';
-  } else {
-    node.textContent = 'The record of this answer is gone, so the first check will give the expected answer.';
-  }
-}
-
-const TRACE_ICON = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h4l3-8 4 16 3-8h4"/></svg>';
 const CHEV_ICON = '<svg class="chev" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
 const TRACE_UI = {};   // turn id -> { open, sel, keys }: what the reader has opened
 const TRACES = {};     // trace id -> the full trace, or { loading } / { error }
@@ -6324,9 +6309,10 @@ function findTurn(id) {
   return null;
 }
 
-function traceSlot(turn) {
+function traceSlot(turn, acts) {
   const slot = el('div', 'trace-slot');
   slot.dataset.traceFor = turn.id;
+  if (acts) { acts.dataset.acts = '1'; slot.appendChild(acts); }
   renderTraceSlot(slot, turn);
   return slot;
 }
@@ -6342,11 +6328,13 @@ function repaintAllTraces() {
 function renderTraceSlot(slot, turn) {
   // Keep the reader's place: a repaint must not scroll a long trace out from under them.
   const keep = scroller.scrollTop;
-  // "Report a problem" (button, open form or thank-you note) sits beside the trace
-  // button and is kept as it is across repaints of the trace.
+  // The answer's own buttons (Query, a report to open) start the row; "Report a problem"
+  // (button, open form or thank-you note) sits beside the trace button. Both are kept as
+  // they are across repaints of the trace.
+  const acts = slot.querySelector(':scope > [data-acts]');
   let report = slot.querySelector(':scope > [data-report]');
-  let saveEl = slot.querySelector(':scope > [data-save]');
   slot.textContent = '';
+  if (acts) slot.appendChild(acts);
   const live = LIVE[turn.id], chat = activeChat();
   const traced = !!(turn.trace || live);   // else answered before traces existed, or tracing is off
   const ui = uiFor(turn);
@@ -6358,9 +6346,6 @@ function renderTraceSlot(slot, turn) {
   const ownOrGroup = chat && (!chat.readonly || chat.group) && !chat.view;
   if (!report && turn.trace && turn.trace.id && !(live && !live.tail) && ownOrGroup) report = flagRow(turn);
   if (report) slot.appendChild(report);
-  if (!saveEl && LIB && turn.answer && !turn.pending && !turn.copied && !(live && !live.tail)
-      && ownOrGroup) saveEl = saveRow(turn);
-  if (saveEl) slot.appendChild(saveEl);
   if (traced && ui.open) slot.appendChild(tracePanel(turn, ui));
   if (!atBottom() && scroller.scrollTop !== keep) {
     scroller.style.scrollBehavior = 'auto';
@@ -6371,7 +6356,6 @@ function renderTraceSlot(slot, turn) {
 function traceBar(turn, ui) {
   const b = el('button', 'trace-bar'); b.type = 'button';
   b.setAttribute('aria-expanded', ui.open ? 'true' : 'false');
-  b.innerHTML = TRACE_ICON;
   b.appendChild(el('span', null, 'Trace'));
   const live = LIVE[turn.id], sum = turn.trace || {};
   // The summary is the tooltip; the panel has all of it.
@@ -6933,18 +6917,67 @@ setInterval(() => {
 // The choice is kept per browser; a follow-up may use a different model than the question
 // before it, and the trace under each answer names the model that actually answered.
 let MODEL = '';
+// The model menu: each model with a line on what it is for (the words of Ask's own Opus offer).
+function modelLine(m) {
+  if (m.server) return '';
+  return /opus/i.test(m.id) ? 'Checks its work more carefully. Best for code and PDF reports.'
+    : /haiku/i.test(m.id) ? 'For most questions.' : '';
+}
 function setupModels(d) {
   const sel = $('model'), list = (d && d.models) || [];
-  if (list.length < 2) { sel.hidden = true; MODEL = ''; return; }
+  sel.hidden = true;   // the pill and its menu show the choice; the select keeps it
+  if (list.length < 2) { $('model-pick').hidden = true; closeModelMenu(); MODEL = ''; return; }
   let saved = '';
   try { saved = localStorage.getItem('chiron-ask:model') || ''; } catch (_) {}
   MODEL = list.some(m => m.id === saved) ? saved : (d.model || list[0].id);
   sel.textContent = '';
   list.forEach(m => { const o = document.createElement('option'); o.value = m.id; o.textContent = m.label; sel.appendChild(o); });
   sel.value = MODEL;
-  sel.hidden = false;
-  sel.onchange = () => { MODEL = sel.value; try { localStorage.setItem('chiron-ask:model', MODEL); } catch (_) {} };
+  sel.onchange = () => { MODEL = sel.value; try { localStorage.setItem('chiron-ask:model', MODEL); } catch (_) {} paintModelPick(); };
+  const menu = $('model-menu');
+  menu.textContent = '';
+  list.forEach(m => {
+    const b = el('button'); b.type = 'button'; b.setAttribute('role', 'option'); b.dataset.model = m.id;
+    b.appendChild(el('b', null, m.label));
+    const line = modelLine(m);
+    if (line) b.appendChild(el('small', null, line));
+    b.onclick = () => { sel.value = m.id; sel.onchange(); closeModelMenu(); $('model-btn').focus(); };
+    menu.appendChild(b);
+  });
+  $('model-pick').hidden = false;
+  paintModelPick();
 }
+function paintModelPick() {
+  const sel = $('model'), label = (sel.selectedOptions[0] && sel.selectedOptions[0].textContent) || '';
+  $('model-label').textContent = label;
+  $('model-btn').setAttribute('aria-label', 'The model that answers: ' + label);
+  $('model-menu').querySelectorAll('button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.model === sel.value)));
+}
+function openModelMenu() {
+  $('model-menu').hidden = false;
+  $('model-btn').setAttribute('aria-expanded', 'true');
+  const on = $('model-menu').querySelector('[aria-selected="true"]') || $('model-menu').querySelector('button');
+  if (on) on.focus();
+}
+function closeModelMenu() {
+  $('model-menu').hidden = true;
+  $('model-btn').setAttribute('aria-expanded', 'false');
+}
+$('model-btn').onclick = () => { if ($('model-menu').hidden) openModelMenu(); else closeModelMenu(); };
+$('model-menu').addEventListener('keydown', e => {
+  const items = Array.from($('model-menu').querySelectorAll('button')), i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    const next = items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length];
+    if (next) next.focus();
+  } else if (e.key === 'Escape') {
+    e.preventDefault(); e.stopPropagation();
+    closeModelMenu(); $('model-btn').focus();
+  } else if (e.key === 'Tab') closeModelMenu();
+});
+document.addEventListener('mousedown', e => {
+  if (!$('model-menu').hidden && !$('model-pick').contains(e.target)) closeModelMenu();
+});
 
 // The top bar says who Ask answers as and what they may see of this dataset, in the
 // words Chiron's own access levels use. The server resolves both the same way the tools

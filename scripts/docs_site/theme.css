@@ -412,13 +412,17 @@ details.fold > summary small { font-weight: 400; color: var(--muted); font-size:
 .mock-tabs span { padding: 4px 11px; border-radius: 7px; font-size: 13px; color: var(--muted); }
 .mock-tabs span.on { background: var(--bg-sunk); color: var(--ink); font-weight: 600; }
 .mock-body { padding: 22px clamp(16px, 4vw, 30px) 24px; display: flex; flex-direction: column; gap: 14px; }
-.bubble { align-self: flex-end; max-width: min(78%, 460px); padding: 9px 15px; border-radius: 18px 18px 4px 18px; background: var(--accent); color: var(--on-accent); font-size: 15px; line-height: 1.5; }
+.bubble { align-self: flex-end; max-width: min(78%, 460px); padding: 9px 15px; border-radius: 18px 18px 6px 18px; background: var(--bg-sunk); color: var(--ink); font-size: 15px; line-height: 1.5; }
 .reply { max-width: 600px; font-size: 15px; line-height: 1.65; color: var(--ink-2); }
 .reply p { margin: 0 0 8px; }
 .reply .figure-line b { font-size: 17px; }
 .mock-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .mock-btn { display: inline-flex; align-items: center; height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); font-size: 13px; color: var(--ink-2); }
 .mock-btn.go { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 600; }
+.mock-btn.quiet { border-color: transparent; background: none; padding: 0 6px; }
+.mock-next { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-size: 13px; color: var(--ink-2); }
+.mock-next b { font-size: 12px; font-weight: 600; margin-bottom: 2px; }
+.mock-next span::before { content: "\21B3"; color: var(--accent); margin-right: 8px; }
 .mock-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .mock-chips span { padding: 5px 12px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg-soft); color: var(--ink-2); font-size: 13px; }
 .mock-note { margin: 0; padding: 9px 16px; border-top: 1px solid var(--line); background: var(--bg-soft); font-size: 12.5px; color: var(--muted); }

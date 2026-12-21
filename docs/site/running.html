@@ -75,8 +75,8 @@
 </div>
 
 <h2 id="library">The question library<a class="anchor" href="#library" aria-label="Link to this section: The question library">#</a></h2>
-<p>People save questions that worked: "Save question" under an answer keeps it in their own list, and the <b>Questions</b> button in the top bar opens it. Each person sees only their own, and can suggest one for the team.</p>
-<p>A superuser turns a question into a <b>team question</b>, which everyone who may open the dataset sees. A team question made from an answer keeps that answer's main number as its expected answer. Only superusers ever see it. <b>Check</b> asks the question again and compares: matched, changed (the data was reloaded, or the answer went wrong), or did not answer. People see a "Checked" mark only while the last check matched.</p>
+<p>The <b>Questions</b> button in Ask's top bar lists the dataset's <b>team questions</b>: questions that worked, for everyone who may open the dataset, with a search and topics. A superuser adds them on the Admin page, under Questions, with a name, the words to ask and a topic.</p>
+<p>A team question's first <b>Check</b> gives its expected answer, which only superusers ever see. Each later check asks the question again and compares: matched, changed (the data was reloaded, or the answer went wrong), or did not answer. People see a "Checked" mark only while the last check matched.</p>
 <p>Asking a team question is an ordinary question at the person's own access level, so an aggregate-only account still gets small counts hidden. The library keeps only words: never an answer, a result or anything about a patient. A check costs one answer's worth of tokens.</p>
 
 <h2 id="log">The call log<a class="anchor" href="#log" aria-label="Link to this section: The call log">#</a></h2>
@@ -102,8 +102,8 @@ docker compose logs --no-log-prefix ask | grep ' ask chiron ' | grep -c 'status=
 </tbody></table></div>
 <ul>
   <li><code>docker compose down</code> keeps the volume. <code>docker compose down -v</code> deletes it, with every conversation and the usage history. That cannot be undone.</li>
-  <li>A conversation is kept until its owner deletes it. <code class="nb">CHIRON_MCP_THREAD_TTL_HOURS=168</code> deletes conversations idle for a week instead, with their transcripts, traces and files. That counts every conversation: saved, shared and group chats too.</li>
-  <li><code class="nb">CHIRON_MCP_KEEP_CHATS=50</code> keeps each person's 50 latest chats on a dataset (the full stack does this). A new chat beyond that deletes the oldest, and a notice names it. A saved chat (the star in the sidebar), a chat shared with anyone and a group chat are never deleted this way.</li>
+  <li>A conversation is kept until its owner deletes it. <code class="nb">CHIRON_MCP_THREAD_TTL_HOURS=168</code> deletes conversations idle for a week instead, with their transcripts, traces and files. That counts every conversation: starred, shared and group chats too.</li>
+  <li><code class="nb">CHIRON_MCP_KEEP_CHATS=50</code> keeps each person's 50 latest chats on a dataset (the full stack does this). A new chat beyond that deletes the oldest, and a notice names it. A starred chat (the star in the sidebar), a chat shared with anyone and a group chat are never deleted this way.</li>
 </ul>
 
 <h2 id="sharing">Sharing between people<a class="anchor" href="#sharing" aria-label="Link to this section: Sharing between people">#</a></h2>

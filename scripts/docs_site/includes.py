@@ -178,14 +178,14 @@ SHOTS = {
                  "with the buttons Image, Excel and Table.",
                  "A question and its answer, on a test dataset of made-up patients. The figure comes first, then what was "
                  "counted, then the chart."),
-    "new-chat": ("A new chat in Ask: the heading Ask about Synthea 10k, topic chips (All, Counts, Breakdowns, Charts, Results, "
-                 "Reports), six starter questions in cards, a line offering a new group chat, a link to learn more about Ask, "
-                 "and the question box with the model menu.",
+    "new-chat": ("A new chat in Ask: the heading Ask about Synthea 10k and a line on what Ask does; under Try, topic chips (All, "
+                 "Counts, Breakdowns, Charts, Results, Reports) and six starter questions in cards; a line offering a new group "
+                 "chat, a link to learn more about Ask, and the question box with the model menu.",
                  "A new chat. The six cards are questions built from the dataset's own values, each showing something "
                  "different Ask can do, and they change with every new chat."),
     "answer": ("An answer to \"How many patients have asthma?\": it leads with 841 patients, says what was counted and the four "
-               "spellings that were merged, and has a Query · 841 button, two suggested follow-ups, and the buttons Trace, "
-               "Report a problem and Save question.",
+               "spellings that were merged, and has a Query · 841 button, the buttons Trace and Report a problem, and two "
+               "questions under Ask next.",
                "The answer to \"How many patients have asthma?\", on made-up patients."),
     "trace": ("The Trace of an answer, opened at Summary: total time, model and Chiron time, tokens and cost; what happened, "
               "including one Chiron call that returned 841 patients; and two passed checks, that every figure in the answer traces "
@@ -194,17 +194,17 @@ SHOTS = {
     "chart": ("A chart card titled Asthma patients by race and gender, Synthea 10k, with bars for Female and Male across five "
               "groups, and the buttons Image, Excel and Table.",
               "A chart in an answer, with its three buttons."),
-    "opus-offer": ("Above the question box: \"This question needs code (a test, a model or a custom chart). Opus 5.5 checks its "
+    "opus-offer": ("In the question box, above the question: \"This question needs code (a test, a model or a custom chart). Opus 5.5 checks its "
                    "work more carefully. Switch to Opus 5.5 for this answer?\" with the buttons Switch to Opus 5.5 and Keep "
                    "Haiku 5.5.",
-                   "The offer, above the question box."),
+                   "The offer, in the question box."),
     "code": ("The code block of an answer: Python, how long it ran and on 10,000 patients, the buttons Copy, Show output and "
              "Hide code, and the Python that ran: it reads the patients and their conditions, makes a table of gender against "
              "asthma, and runs a chi-square test.",
              "The code block of an answer that ran a chi-square test, with its code shown."),
-    "sidebar": ("The list of chats: New chat, Search chats, one chat under Saved with a filled star, two chats under Today, and "
-                "the note \"Ask keeps your 50 latest chats here. Saved, shared and group chats are always kept.\"",
-                "The list of chats, with one saved."),
+    "sidebar": ("The list of chats: New chat, Search chats, three chats under Today, one of them marked with a star, and "
+                "the note \"Ask keeps your 50 latest chats. Starred, shared and group chats are always kept.\"",
+                "The list of chats, with one starred."),
 }
 
 
@@ -319,7 +319,7 @@ MORE_WORDS = [
     ("Code box", "The container one run of code gets: no network, no powers, a time and a memory limit, deleted after the run."),
     ("Runner", "The one small service that starts code boxes, and the only container given Docker's socket."),
     ("Group chat", "One conversation on one dataset for several named people, at one level fixed when it is made. Off until a site switches it on."),
-    ("Saved chat", "A chat marked with the star in the sidebar. It is kept whatever the limit on chats."),
+    ("Starred chat", "A chat marked with the star in the sidebar. It is kept whatever the limit on chats."),
     ("Sign-on gateway", "A service in front of a site that signs people in before a request reaches the site, and names the person in a request header."),
     ("Page policy", "The rules every Ask page sends the browser: which scripts may run, and where the page may load from or send anything."),
     ("Pinned library", "A script from a public library host that the page runs only if it matches the fingerprint written in the page."),

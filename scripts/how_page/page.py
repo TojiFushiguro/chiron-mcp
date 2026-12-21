@@ -155,7 +155,7 @@ AFTER = [
     ("Delete", "Removes a conversation with its transcript, traces, groups and code files, at once.", "The owner.", ""),
     ("Charts, tables, PDF, Excel, CSV, PNG", "Made in your browser from the answer, at the moment you press the button. No PDF file is kept on the server: a report's content is part of its answer, so the same PDF can be made again in any browser.", "Nothing is sent anywhere. The chart, Excel and PDF libraries are fetched from a public library host; no data goes with that request.", "Files you download"),
     ("Suggested follow-ups, starter questions", "The model suggests follow-ups. Starters are built from the dataset's own variables, as you.", "Starters are kept an hour, per person and set of rights {P}.", ""),
-    ("Question library", "Save questions to ask again. Admins pick team questions for a dataset, file them under topics, pin them and check them again.", "Team questions show to everyone who may open the dataset, never with the expected answer. Managing them: superusers.", "`questions.sqlite`"),
+    ("Team questions", "Questions that worked, picked by admins for a dataset: filed under topics, pinned, and checked again.", "Team questions show to everyone who may open the dataset, never with the expected answer. Managing them: superusers.", "`questions.sqlite`"),
     ("Usage page", "What each answer cost. People and their access. Reported answers.", "Your own total: you. Everything else: superusers and the usage group. Changing access: superusers only, logged.", "`usage.sqlite`"),
     ("Model switch", "Pick among the models the deployment lists.", "A name not on the list is ignored.", "Your browser"),
 ]

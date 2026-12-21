@@ -151,7 +151,7 @@ For the people who type the questions: how to ask, how to read and check an answ
 
 Ask is a tab in Chiron, on the dataset you have open. Type a question in plain words, or pick one of the cards. Chiron's own query engine counts every answer with your own access, so Ask never shows you a patient or a field that Chiron would not.
 
-*Screenshot: A new chat in Ask: the heading Ask about Synthea 10k, topic chips (All, Counts, Breakdowns, Charts, Results, Reports), six starter questions in cards, a line offering a new group chat, a link to learn more about Ask, and the question box with the model menu.*
+*Screenshot: A new chat in Ask: the heading Ask about Synthea 10k and a line on what Ask does; under Try, topic chips (All, Counts, Breakdowns, Charts, Results, Reports) and six starter questions in cards; a line offering a new group chat, a link to learn more about Ask, and the question box with the model menu.*
 
 A new chat. The six cards are questions built from the dataset's own values, each showing something different Ask can do, and they change with every new chat.
 
@@ -180,15 +180,15 @@ Ask the way you would ask a colleague who knows the dataset. Every question belo
 
 ## Read the answer
 
-*Screenshot: An answer to "How many patients have asthma?": it leads with 841 patients, says what was counted and the four spellings that were merged, and has a Query · 841 button, two suggested follow-ups, and the buttons Trace, Report a problem and Save question.*
+*Screenshot: An answer to "How many patients have asthma?": it leads with 841 patients, says what was counted and the four spellings that were merged, and has a Query · 841 button, the buttons Trace and Report a problem, and two questions under Ask next.*
 
 The answer to "How many patients have asthma?", on made-up patients.
 
 An answer opens with the figure, then says what was counted: which value, which of its spellings, what was left out. Read that line first. If Ask counted the wrong thing, that is where it shows.
 
 - **Query · 841** opens the same patients in Chiron's query builder, to go on working with them there. The number on the button is Chiron's own count, made again as you. Ask shows the button only when that count matches a figure the answer opens with.
-- **The two follow-ups** are questions to ask next. A click asks one.
-- **Trace** shows how the answer was made. [Report a problem](#report) and [Save question](#keep) are further down this page.
+- **Ask next** offers two questions to ask next. A click asks one.
+- **Trace** shows how the answer was made. [Report a problem](#report) is further down this page.
 
 ### The Trace
 
@@ -215,11 +215,11 @@ A chart in an answer, with its three buttons.
 
 Where your site has switched on [the code tool](code-tool.html), Ask can also run a statistical test, fit a model or draw a chart of its own. "Is asthma more common in women than men? Use a chi-square test." The code runs on your own data, with your access, in a sealed box with no network.
 
-*Screenshot: Above the question box: "This question needs code (a test, a model or a custom chart). Opus 5.5 checks its work more carefully. Switch to Opus 5.5 for this answer?" with the buttons Switch to Opus 5.5 and Keep Haiku 5.5.*
+*Screenshot: In the question box, above the question: "This question needs code (a test, a model or a custom chart). Opus 5.5 checks its work more carefully. Switch to Opus 5.5 for this answer?" with the buttons Switch to Opus 5.5 and Keep Haiku 5.5.*
 
-The offer, above the question box.
+The offer, in the question box.
 
-Where the site offers Opus 5.5 and another model is chosen, Ask suggests Opus for questions like these and for PDF reports. Either button sends the question, and the chat remembers the choice. After yes, its later code or PDF questions go to Opus 5.5 by themselves. After no, it does not ask again in that chat.
+Where the site offers Opus 5.5 and another model is chosen, Ask suggests Opus for questions like these and for PDF reports, in the question box. Either button sends the question, and the chat remembers the choice. After yes, its later code or PDF questions go to Opus 5.5 by themselves. After no, it does not ask again in that chat.
 
 *Screenshot: The code block of an answer: Python, how long it ran and on 10,000 patients, the buttons Copy, Show output and Hide code, and the Python that ran: it reads the patients and their conditions, makes a table of gender against asthma, and runs a chi-square test.*
 
@@ -230,15 +230,15 @@ Show code shows exactly what ran, and Show output what it printed. The answer gi
 ## Your chats
 
 - **They follow you** to any browser, named from their first answer.
-- **The star saves a chat.** Saved chats come first.
+- **The star keeps a chat,** whatever the limit below. A starred chat stays in its place in the list, marked with a star. The star and Delete show when you point at a chat.
 - **Search chats** looks through their names and the questions in them.
 - **Delete** asks first. A deleted chat cannot be brought back.
-- **Where a site keeps only each person's latest chats,** a note under the list says how many. A new chat beyond that deletes the oldest, and a notice names it. Saved, shared and group chats are always kept.
+- **Where a site keeps only each person's latest chats,** a note under the list says how many. A new chat beyond that deletes the oldest, and a notice names it. Starred, shared and group chats are always kept.
 - **Your own total,** questions and cost, is at the foot of the list.
 
-*Screenshot: The list of chats: New chat, Search chats, one chat under Saved with a filled star, two chats under Today, and the note "Ask keeps your 50 latest chats here. Saved, shared and group chats are always kept."*
+*Screenshot: The list of chats: New chat, Search chats, three chats under Today, one of them marked with a star, and the note "Ask keeps your 50 latest chats. Starred, shared and group chats are always kept."*
 
-The list of chats, with one saved.
+The list of chats, with one starred.
 
 ## Sharing and group chats
 
@@ -269,9 +269,9 @@ Check it first: the line that says what was counted, the Query button, the Trace
 
 It says so in a sentence, and does not guess. Some questions take too long: after 4 minutes (the default) Ask stops and says so. A narrower question, such as one lab or condition, a smaller group or a date range, usually answers in seconds.
 
-## Questions to keep
+## Team questions
 
-**Save question**, under an answer, keeps the question to ask again. **Questions**, at the top right, lists your saved questions and the team questions an admin picked for this dataset. A click puts one in the question box, to send as it is or change first.
+**Questions**, at the top right, lists the team questions an admin picked for this dataset. Find one by its words, or pick a topic. A click puts one in the question box, to send as it is or change first. "Checked" means it gave the expected answer when an admin last checked it. Admins add team questions on the Admin page.
 
 ---
 
@@ -1765,9 +1765,9 @@ On the Admin page, open the **People** tab, click **Edit** next to a person, the
 
 ## The question library
 
-People save questions that worked: "Save question" under an answer keeps it in their own list, and the **Questions** button in the top bar opens it. Each person sees only their own, and can suggest one for the team.
+The **Questions** button in Ask's top bar lists the dataset's **team questions**: questions that worked, for everyone who may open the dataset, with a search and topics. A superuser adds them on the Admin page, under Questions, with a name, the words to ask and a topic.
 
-A superuser turns a question into a **team question**, which everyone who may open the dataset sees. A team question made from an answer keeps that answer's main number as its expected answer. Only superusers ever see it. **Check** asks the question again and compares: matched, changed (the data was reloaded, or the answer went wrong), or did not answer. People see a "Checked" mark only while the last check matched.
+A team question's first **Check** gives its expected answer, which only superusers ever see. Each later check asks the question again and compares: matched, changed (the data was reloaded, or the answer went wrong), or did not answer. People see a "Checked" mark only while the last check matched.
 
 Asking a team question is an ordinary question at the person's own access level, so an aggregate-only account still gets small counts hidden. The library keeps only words: never an answer, a result or anything about a patient. A check costs one answer's worth of tokens.
 
@@ -1802,8 +1802,8 @@ Everything Ask keeps is in one Docker volume, `ask-home`, apart from Chiron's ow
 | The model login | Only if you logged the container in to a Claude account |
 
 - `docker compose down` keeps the volume. `docker compose down -v` deletes it, with every conversation and the usage history. That cannot be undone.
-- A conversation is kept until its owner deletes it. `CHIRON_MCP_THREAD_TTL_HOURS=168` deletes conversations idle for a week instead, with their transcripts, traces and files. That counts every conversation: saved, shared and group chats too.
-- `CHIRON_MCP_KEEP_CHATS=50` keeps each person's 50 latest chats on a dataset (the full stack does this). A new chat beyond that deletes the oldest, and a notice names it. A saved chat (the star in the sidebar), a chat shared with anyone and a group chat are never deleted this way.
+- A conversation is kept until its owner deletes it. `CHIRON_MCP_THREAD_TTL_HOURS=168` deletes conversations idle for a week instead, with their transcripts, traces and files. That counts every conversation: starred, shared and group chats too.
+- `CHIRON_MCP_KEEP_CHATS=50` keeps each person's 50 latest chats on a dataset (the full stack does this). A new chat beyond that deletes the oldest, and a notice names it. A starred chat (the star in the sidebar), a chat shared with anyone and a group chat are never deleted this way.
 
 ## Sharing between people
 
@@ -2530,9 +2530,9 @@ The words these pages use, in one place.
 - **Row**: A person's access record for one dataset in Chiron. No row, no access.
 - **Runner**: The one small service that starts code boxes, and the only container given Docker's socket.
 - **Same site**: A browser rule: it tells a server which site a request came from, so the server can refuse requests other sites trigger.
-- **Saved chat**: A chat marked with the star in the sidebar. It is kept whatever the limit on chats.
 - **Session**: What Chiron keeps after you sign in. The cookie in your browser is its key.
 - **Sign-on gateway**: A service in front of a site that signs people in before a request reaches the site, and names the person in a request header.
+- **Starred chat**: A chat marked with the star in the sidebar. It is kept whatever the limit on chats.
 - **Team question**: A question an admin offers to everyone on a dataset, with an expected answer that is checked again later.
 - **Tool**: One thing the model can ask Chiron to do, such as count patients or run a saved report. The model can do nothing else.
 - **Tools process**: The program that runs the tools for one question, as one person. The model talks to it through MCP, a standard way for a model to call tools.

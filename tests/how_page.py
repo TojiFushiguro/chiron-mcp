@@ -62,7 +62,8 @@ index = (W.WEBUI / "index.html").read_text()
 link = re.search(r'<a href="docs/" target="_blank" rel="noopener">Learn more about Ask</a>', index)
 check("the new chat area's 'Learn more about Ask' opens Ask's docs, in a new tab (this page stays at /how)",
       bool(link) and "const how = el('p', 'how');" in index)
-line = index[index.index("const how = el('p', 'how');"):index.index("h.appendChild(how);")]
+# (the line sits under the Try box, with the group line, since the 20 Dec redesign)
+line = index[index.index("const how = el('p', 'how');"):index.index("lines.appendChild(how);")]
 check("in one short, plain line", "Curious how it works?" in line and "not the AI" not in line and len(re.sub(r"<[^>]+>", "", line)) < 400)
 
 print(f"\n{'ALL PASS' if not fails else str(len(fails)) + ' FAILED: ' + ', '.join(fails)}")
