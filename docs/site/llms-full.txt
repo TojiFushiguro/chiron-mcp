@@ -2567,6 +2567,7 @@ The Ask page is redrawn: the new chat page, answers, the question box, the list 
 **Fixed**
 
 - PDF reports made in a chat had failed since 17 Dec: two parts of the page had the same name. They are made again, and a check makes sure no part of a page shares its name with another.
+- The card at the top of a shared or group chat gave its number of questions as "3 undefined". It says "3 questions" again.
 - Clicking a person at the top of a group chat opened People and closed it at once.
 - New chat, pressed just after opening another chat, no longer shows the new chat page scrolled down.
 

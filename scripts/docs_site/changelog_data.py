@@ -46,6 +46,8 @@ RELEASES = [
             ("changed", "Share, People and New group chat are redrawn. On a wide screen, People opens beside the chat."),
             ("fixed", "PDF reports made in a chat had failed since 17 Dec: two parts of the page had the same name. "
                       "They are made again, and a check makes sure no part of a page shares its name with another."),
+            ("fixed", "The card at the top of a shared or group chat gave its number of questions as \"3 undefined\". "
+                      "It says \"3 questions\" again."),
             ("fixed", "Clicking a person at the top of a group chat opened People and closed it at once."),
             ("fixed", "New chat, pressed just after opening another chat, no longer shows the new chat page scrolled "
                       "down."),
