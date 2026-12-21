@@ -46,7 +46,9 @@
   // fallback, a blob: address. The worker itself is checked on the real page.
   if (navigator.serviceWorker) navigator.serviceWorker.register = () => Promise.reject(new Error('no PDF worker on the test page'));
   window.el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
-  const code = src.slice(src.indexOf('const ISO_DAY = '), src.indexOf('// --- traces'));
+  // the text helpers the report code calls (noTags, noLinks and the like), then that code
+  const code = src.slice(src.indexOf('function endTrim(s, kind)'), src.indexOf('function uid() {'))
+    + src.slice(src.indexOf('const ISO_DAY = '), src.indexOf('// --- traces'));
   const { Charts, Reports } = new Function(code + '\nreturn { Charts, Reports };')();
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   const sleep = ms => new Promise(r => setTimeout(r, ms));

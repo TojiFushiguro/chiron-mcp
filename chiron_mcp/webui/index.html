@@ -3434,7 +3434,7 @@ function forgetPlots() {   // charts whose answer is no longer on the page give 
 // A chart never leads anywhere: a click on anything in it that carries an address is stopped
 // before it is followed. (The server takes links out of a figure's text; this is the same
 // rule kept a second time, where the chart is.)
-function noLinks(holder) {
+function stopLinks(holder) {
   const stop = e => {
     const a = e.target && e.target.closest ? e.target.closest('a') : null;
     if (!a || !holder.contains(a)) return;
@@ -3562,7 +3562,7 @@ function codeBlock(code) {
     files.filter(f => f.kind === 'chart' || f.kind === 'page').forEach(f => {
       const holder = el('div', 'cr-chart wait');
       holder.dataset.name = f.name; holder.dataset.figure = codeFigureUrl(code, f);
-      noLinks(holder);
+      stopLinks(holder);
       if (CHART_SEEN) {
         CHART_SEEN.observe(holder);
         // a chart shown anywhere but the conversation's scroll area: at once
@@ -5837,7 +5837,6 @@ function shortDate(iso) {
   const d = new Date(iso);
   return isNaN(d) ? '' : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
-function plural(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
 // The new chat page: a group of cards that ask right away, like the starter questions.
 function libGroup(title, items) {

@@ -566,7 +566,15 @@ def part4() -> None:
     draw = pg[pg.index("async function drawChart(holder) {"): pg.index("// Charts are drawn when they come near the screen.")]
     check("nothing of a figure but its data, layout and frames is handed to plotly (never a config from the run)",
           "config: settings" in draw and "fig.config" not in draw and "doc.config" not in draw and draw.count("P.newPlot(") == 1)
-    check("a click on anything in a chart that carries an address is stopped", "function noLinks(holder)" in pg and "noLinks(holder);" in pg and "function unlink(box)" in pg)
+    check("a click on anything in a chart that carries an address is stopped", "function stopLinks(holder)" in pg and "stopLinks(holder);" in pg and "function unlink(box)" in pg)
+    # A page's functions share one name space: a second function of a name replaces the first
+    # everywhere, as noLinks(holder) once replaced the text helper noLinks(s) and every PDF
+    # report failed. So each name is used once in a page.
+    twice = []
+    for page in sorted(W.WEBUI.glob("*.html")):
+        names = re.findall(r"(?m)^(?:async )?function ([A-Za-z_$][\w$]*)\s*\(", page.read_text())
+        twice += [f"{page.name}: {n}" for n in sorted(set(names)) if names.count(n) > 1]
+    check("no page declares two functions of the same name", not twice, ", ".join(twice))
     check("the page listens for no message from a frame any more", "addEventListener('message'" not in pg and "ask-picture" not in pg, pg.count("addEventListener('message'"))
     pol = dict(p.strip().split(" ", 1) for p in W.Handler._page_headers(type("H", (), {"_allowed_origins": lambda s: set()})(),
                                                                          (W.WEBUI / "index.html").read_bytes())["Content-Security-Policy"].split(";"))
