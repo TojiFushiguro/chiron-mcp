@@ -10,7 +10,7 @@ The pages of the Ask docs, in reading order, as Markdown: Overview, What Ask is,
 
 What Ask is, how it keeps Chiron's permissions, and how to add it to a Chiron you already run.
 
-New: [Every figure in an answer is checked before it is shown](changelog.html#v-4e2a70a)
+New: [Ask has a new look: cleaner answers, question box and list of chats](changelog.html#v-4c54e43)
 
 Ask is an add-on for Chiron. People ask about a dataset in plain words, and the answer comes from Chiron's own query engine, run with their own permissions.
 
@@ -2549,6 +2549,28 @@ What changed in Ask, newest first, and the version each change arrived in.
 **Which version do you run?** Ask's releases are not numbered: a version is a commit in the repository. In your `chiron-mcp` folder, `git log -1 --format="%h %ad" --date=short` shows yours. Every entry above it on the timeline is what an update brings.
 
 ## December 2026
+
+### Ask, redesigned (20 Dec, version 4c54e43)
+
+The Ask page is redrawn: the new chat page, answers, the question box, the list of chats, Questions, Share, People and New group chat. The Trace is as it was. Save question is gone, and PDF reports made in a chat work again.
+
+**Changed**
+
+- A new chat opens with the dataset's name and a line on what Ask does, then Try: topic chips and questions to start from, built from the dataset. Under them, one line to start a group chat and one to learn more about Ask.
+- Under an answer: Query, then Trace and Report a problem in plain words, and two questions under Ask next. Numbers in tables line up on the right.
+- The question box is rounder, with a round Send button. Stop is a dark round button with a turning ring. The model is a small button with its own menu, and the Opus offer shows inside the box. A chat you can only read says so in a bar, with Clone.
+- While Ask works, one line says what it is doing and for how long, and a second what it has done.
+- The list of chats: one line per chat, with the star and Delete when you point at it. Chats are listed by day and month, and a starred chat keeps its place, marked with a star. Under Shared, a group shows its newest question and a shared chat who shared it. See [Your chats](using-ask.html#chats).
+- Save question is gone. Questions lists the dataset's team questions, found by their words or a topic; admins add them on the Admin page. Questions saved with it before are kept, but no longer listed. See [Team questions](using-ask.html#questions).
+- Share, People and New group chat are redrawn. On a wide screen, People opens beside the chat.
+
+**Fixed**
+
+- PDF reports made in a chat had failed since 17 Dec: two parts of the page had the same name. They are made again, and a check makes sure no part of a page shares its name with another.
+- Clicking a person at the top of a group chat opened People and closed it at once.
+- New chat, pressed just after opening another chat, no longer shows the new chat page scrolled down.
+
+**When you update:** Update as usual ([Update Ask](updating.html#update)).
 
 ### Every figure is checked before an answer is shown (20 Dec, version 4e2a70a)
 

@@ -19,6 +19,40 @@ KINDS = [
 
 RELEASES = [
     {
+        "date": "2026-12-20", "version": "4c54e43",
+        "title": "Ask, redesigned",
+        "announce": "Ask has a new look: cleaner answers, question box and list of chats",
+        "summary": "The Ask page is redrawn: the new chat page, answers, the question box, the list of chats, Questions, "
+                   "Share, People and New group chat. The Trace is as it was. Save question is gone, and PDF reports "
+                   "made in a chat work again.",
+        "changes": [
+            ("changed", "A new chat opens with the dataset's name and a line on what Ask does, then Try: topic chips and "
+                        "questions to start from, built from the dataset. Under them, one line to start a group chat and "
+                        "one to learn more about Ask."),
+            ("changed", "Under an answer: Query, then Trace and Report a problem in plain words, and two questions under "
+                        "Ask next. Numbers in tables line up on the right."),
+            ("changed", "The question box is rounder, with a round Send button. Stop is a dark round button with a "
+                        "turning ring. The model is a small button with its own menu, and the Opus offer shows inside "
+                        "the box. A chat you can only read says so in a bar, with Clone."),
+            ("changed", "While Ask works, one line says what it is doing and for how long, and a second what it has "
+                        "done."),
+            ("changed", "The list of chats: one line per chat, with the star and Delete when you point at it. Chats are "
+                        "listed by day and month, and a starred chat keeps its place, marked with a star. Under Shared, "
+                        "a group shows its newest question and a shared chat who shared it. See "
+                        "[Your chats](using-ask.html#chats)."),
+            ("changed", "Save question is gone. Questions lists the dataset's team questions, found by their words or a "
+                        "topic; admins add them on the Admin page. Questions saved with it before are kept, but no "
+                        "longer listed. See [Team questions](using-ask.html#questions)."),
+            ("changed", "Share, People and New group chat are redrawn. On a wide screen, People opens beside the chat."),
+            ("fixed", "PDF reports made in a chat had failed since 17 Dec: two parts of the page had the same name. "
+                      "They are made again, and a check makes sure no part of a page shares its name with another."),
+            ("fixed", "Clicking a person at the top of a group chat opened People and closed it at once."),
+            ("fixed", "New chat, pressed just after opening another chat, no longer shows the new chat page scrolled "
+                      "down."),
+        ],
+        "update": "Update as usual ([Update Ask](updating.html#update)).",
+    },
+    {
         "date": "2026-12-20", "version": "4e2a70a",
         "title": "Every figure is checked before an answer is shown",
         "announce": "Every figure in an answer is checked before it is shown",
