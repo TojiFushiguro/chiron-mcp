@@ -19,6 +19,22 @@ KINDS = [
 
 RELEASES = [
     {
+        "date": "2026-12-29", "version": "47694fa",
+        "title": "The code tool in the add-on",
+        "announce": "The add-on can now have the code tool: Python and R in a sealed box",
+        "summary": "A site that adds Ask to its own Chiron can now switch on the code tool too. It is off unless you "
+                   "add it, and an add-on without it is as it was.",
+        "changes": [
+            ("new", "One more file, `compose.code.yml`, adds the runner beside Ask. The runner has no network and is given "
+                    "none of the site's logins. See [Switch it on](code-tool.html#on-addon)."),
+            ("new", "`python3 check.py --code` tries both boxes. With the tool on, the whole check also asks a question "
+                    "that needs code and compares it with Chiron's count."),
+            ("improved", "The docs say to check the PHI marks in Chiron's data dictionary before switching the tool on: "
+                         "code is never given a marked field, and an unmarked birth date or city is an ordinary field."),
+        ],
+        "update": "Update as usual ([Update Ask](updating.html#update)). Nothing changes unless you add the code tool.",
+    },
+    {
         "date": "2026-12-20", "version": "4c54e43",
         "title": "Ask, redesigned",
         "announce": "Ask has a new look: cleaner answers, question box and list of chats",
