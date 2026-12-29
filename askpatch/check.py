@@ -4,6 +4,7 @@
     python3 check.py --user alice --dataset synthea-10k
     python3 check.py --url https://other.example.org   # through another front door than PUBLIC_URL
     python3 check.py --ask-url http://localhost:8900   # Ask opened directly (ASK_URL), no web server
+    python3 check.py --code               # only the code tool's boxes: a line of Python and one of R
 
 Standard library only. Reads askpatch/.env for PUBLIC_URL and ASK_BIND, makes a real
 Chiron login session inside the ask container (no password is typed or sent), and then
@@ -11,7 +12,8 @@ asks a question as that person. The account comes from --user, else ASK_CHECK_US
 .env, else demouser; it needs access to a dataset (--dataset, ASK_CHECK_DATASET, or the
 first it can see). An admin account works too. It checks that Ask's Chiron tools started
 (an answer can name the right count without them), and deletes its question from that
-person's conversations afterwards. Exit code 0 means every check passed.
+person's conversations afterwards. With the code tool on (ASK_CODE=1) it also runs both
+boxes and asks a second question that needs code. Exit code 0 means every check passed.
 """
 
 import json
@@ -41,6 +43,21 @@ live = Session.objects.filter(expire_date__gt=timezone.now()).order_by("-expire_
 seen = [s.get_decoded() for s in live]
 people = [d for s, d in zip(live, seen) if not d.get("ask_check")]
 print(sum(1 for d in people if not d), len(people))
+"""
+
+# Inside the ask container: one line of Python and one of R, sent to the runner the way an
+# answer sends them. No account is used and no question is asked.
+CODE_PROBE = """
+import json
+from chiron_mcp import coderun
+said = {}
+for language, code in (("python", "print(6 * 7)"), ("r", "cat(6 * 7)")):
+    try:
+        r = coderun._send({"language": language, "code": code, "who": "check", "thread": "check"}, b"")
+        said[language] = (r.get("stdout") or r.get("problem") or r.get("refused") or "nothing printed")[:160]
+    except Exception as exc:
+        said[language] = str(exc)[:160]
+print(json.dumps(said))
 """
 
 
@@ -139,6 +156,65 @@ def check(name, ok, detail=""):
     print(("PASS " if ok else "FAIL ") + name + (f"  ({detail})" if detail else ""))
 
 
+def switched_on(e):
+    return e.get("ASK_CODE", "").strip().lower() == "1"
+
+
+def code_box():
+    """The code tool's two boxes, each with one line of code."""
+    out, err = in_container("python", "-c", CODE_PROBE)
+    try:
+        said = json.loads(out)
+    except ValueError:
+        said = {}
+    for language, name in (("python", "Python"), ("r", "R")):
+        told = str(said.get(language) or "").strip()
+        check(f"the code box runs {name}", told == "42",
+              "" if told == "42" else told or last_line(err) or "no answer: docker compose ps runner")
+
+
+def code_question(ask, cookie, dataset, count, user):
+    """A question that needs code, as that person: it must run in a box and find Chiron's
+    own count. Someone who sees only counts must not be offered the tool at all."""
+    _, body, _ = get(f"{ask}/datasets?dataset={urllib.parse.quote(dataset)}", cookie)
+    try:
+        info = json.loads(body)
+    except ValueError:
+        info = {}
+    if info.get("access_level") not in ("deid", "phi"):
+        check(f"{user} sees only counts, so is not offered code", info.get("code") is False)
+        return
+    if info.get("code") is not True:
+        check(f"{user} is offered the code tool", False,
+              "ASK_CODE_USERS leaves this account out, or: docker compose up -d")
+        return
+    status, body, _ = get(f"{ask}/ask", cookie, timeout=300, data={
+        "q": "Use the code tool: in Python, load every patient and print how many there are. "
+             "Give me that number.", "dataset": dataset})
+    events = dict(re.findall(r"event: (\w+)\ndata: (.*)", body))
+
+    def said(name, empty):
+        try:
+            return json.loads(events.get(name) or "null") or empty
+        except ValueError:
+            return empty
+
+    runs = said("code", {}).get("runs") or []
+    good = [r for r in runs if r.get("ok")]
+    check("an answer runs code in a box", bool(good),
+          f"{len(good)} of {len(runs)} run(s) worked" if runs else
+          str(said("error", "") or said("answer", "") or f"HTTP {status}")[:140].replace("\n", " "))
+    if good:
+        printed = {int(n.replace(",", "")) for r in good
+                   for n in re.findall(r"\d{1,3}(?:,\d{3})+(?!\d)|\d+", str(r.get("printed") or ""))}
+        check("the code found Chiron's count", count in printed, f"{count} expected")
+    thread = said("thread", "")
+    if thread:
+        st, out = post(f"{ask}/forget", {"thread": thread}, cookie)
+        if st != 200 or '"forgotten": true' not in out:
+            print(f"     (the check's conversation stays in {user}'s list: delete it there)")
+
+
 def tools_started(end):
     """(passed, detail) for Ask's Chiron tools, from the trace at the end of an answer."""
     failed = [c for c in end.get("checks") or [] if c.get("title") == "Chiron's tools did not start"]
@@ -151,6 +227,10 @@ def tools_started(end):
 
 def main():
     e = env()
+    if "--code" in sys.argv:
+        code_box()
+        print(f"\n{sum(results)}/{len(results)} passed")
+        return 0 if all(results) else 1
     base = (arg("--url") or e.get("PUBLIC_URL", "")).rstrip("/")
     if not base:
         sys.exit("PUBLIC_URL is not set in askpatch/.env")
@@ -286,6 +366,12 @@ def main():
         st, out = post(f"{ask}/forget", {"thread": thread}, cookie)
         if st != 200 or '"forgotten": true' not in out:
             print(f"     (the check's conversation stays in {user}'s list: delete it there)")
+
+    # The code tool, where it is switched on (ASK_CODE=1 in .env).
+    if switched_on(e):
+        code_box()
+        if session:
+            code_question(ask, cookie, dataset, count, user)
 
     forget_login(session)
 

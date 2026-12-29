@@ -1,0 +1,71 @@
+# The code tool: Python and R on a person's own data, in a locked box, for what Chiron
+# itself cannot work out (a statistical test, a model, a chart of its own). Off unless you
+# add this file, with one line in .env that every docker compose command then reads:
+#
+#   COMPOSE_FILE=compose.yml:compose.code.yml
+#
+# Adding it starts the runner. People get the tool only once .env also has ASK_CODE=1, so
+# the boxes can be tried on this machine first. The steps are under "The code tool" in
+# README.md. It needs Docker's own socket, so not on a service that runs containers
+# without one (AWS Fargate, for example).
+services:
+  ask:
+    environment:
+      CHIRON_MCP_CODE: ${ASK_CODE:-0}
+      # only these people (usernames, separated by commas); empty: everyone who sees patient rows
+      CHIRON_MCP_CODE_USERS: ${ASK_CODE_USERS:-}
+      CHIRON_MCP_CODE_SOCKET: /run/ask-runner/runner.sock
+      # what one person's conversations may keep from code, in MB (512); the most rows in
+      # one table given to code (1000000); the memory that must be free to make one, in MB (300)
+      CHIRON_MCP_CODE_KEEP_MB: ${ASK_CODE_KEEP_MB:-}
+      CHIRON_MCP_CODE_ROWS: ${ASK_CODE_ROWS:-}
+      CHIRON_MCP_CODE_BUILD_MB: ${ASK_CODE_BUILD_MB:-}
+    volumes:
+      # the runner's socket: Ask can send it a run, and cannot put a socket of its own there
+      - runner-socket:/run/ask-runner:ro
+
+  # The runner (chiron_mcp/runner.py): the only part that can start a code box, and it can do
+  # nothing else. Docker's socket is as powerful as root on this machine, which is why this
+  # part is so small and apart from Ask: no network of any kind, and nothing from .env but
+  # the limits below. It must never get "env_file": .env holds the database logins.
+  runner:
+    image: chiron-askpatch:latest
+    pull_policy: never
+    command: ["python", "-m", "chiron_mcp.runner"]
+    init: true
+    network_mode: none
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: ${ASK_CODE_RUNNER_MEMORY:-768m}
+    memswap_limit: ${ASK_CODE_RUNNER_MEMORY:-768m}
+    pids_limit: 256
+    # the group that Docker's socket belongs to, as a container sees it (0 on Docker Desktop)
+    group_add:
+      - "${DOCKER_GID:?set DOCKER_GID in askpatch/.env (the command is in README.md, The code tool)}"
+    environment:
+      CHIRON_RUNNER_SOCKET: /run/ask-runner/runner.sock
+      # gVisor around each box, where the machine has it: ASK_CODE_RUNTIME=runsc
+      CHIRON_RUNNER_RUNTIME: ${ASK_CODE_RUNTIME:-}
+      # one run's limits, how many boxes run at once, and the memory the machine must have
+      # free before one starts, in MB (a box's own and 256)
+      CHIRON_RUNNER_SECONDS: ${ASK_CODE_SECONDS:-60}
+      CHIRON_RUNNER_MEMORY: ${ASK_CODE_MEMORY:-768m}
+      CHIRON_RUNNER_AT_ONCE: ${ASK_CODE_AT_ONCE:-1}
+      CHIRON_RUNNER_FREE_MB: ${ASK_CODE_FREE_MB:-}
+    volumes:
+      - ${DOCKER_SOCKET:-/var/run/docker.sock}:/var/run/docker.sock
+      - runner-socket:/run/ask-runner
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; s = socket.socket(socket.AF_UNIX); s.settimeout(3); s.connect('/run/ask-runner/runner.sock'); s.sendall(b'{\"ping\": true}\\n'); assert b'\"ok\": true' in s.recv(4096)"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
+    restart: unless-stopped
+
+volumes:
+  runner-socket:

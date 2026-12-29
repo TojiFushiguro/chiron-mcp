@@ -806,6 +806,7 @@ The code can only do its half. These are the other half.
 - **Keep Ask on this machine only.** `ASK_BIND` is `127.0.0.1:8900` unless you change it, and only your web server should reach it.
 - **Behind a sign-on gateway,** name its header only after checking that a visitor cannot forge it, and let nothing but the gateway reach your web server.
 - **Leave the page policy on** (`CHIRON_MCP_PAGE_POLICY`).
+- **Mark PHI in Chiron's data dictionary.** Code is never given a marked field, but an unmarked birth date or city is an ordinary field.
 - **Switch the code tool on only after its wall checks pass** on your own server. [Switch it on](code-tool.html#on)
 - **Run the checks after a change** to the version, sign-on or access: `python3 check.py`, and the [permission checks](permissions.html#run).
 - **Keep `.env` private.** It holds the database password and the model keys.
@@ -903,6 +904,7 @@ Worth showing your privacy office along with the model.
 - The add-on on Chiron 6.5.4 with UI 4.3.0, behind nginx, Apache and Caddy: every step, the check, turning Ask off, removing it, adding it back, updating.
 - The add-on on a site's own Chiron 7.2.0 with UI 4.8.1, set up by following the add-on's own guide alone: its own settings module, 13 extra packages, settings read from the environment, and sign-on by a gateway header.
 - A Chiron on a Mac with no web server, and Ask joined to the Docker network of a Chiron in Docker.
+- The [code tool](code-tool.html) in the add-on, on a Mac: on a site's own Chiron 7.2.0, and set up from the guide on a clean Chiron 6.5.4.
 - Claude on Amazon Bedrock. A model on the same computer (Ollama), directly and through the translator.
 - The full stack on a Linux server, behind an institution's sign-on, with Claude on Bedrock.
 - The [permission checks](permissions.html#checked), on a test copy and on that live server.
@@ -913,8 +915,7 @@ Worth showing your privacy office along with the model.
 - The add-on on a Linux server. Every add-on test so far ran on a Mac with Docker Desktop.
 - Windows.
 - Real OpenAI, Gemini and Anthropic API keys.
-- In the add-on: charts, Excel, PDF reports and group chats. They are the same code as in the full stack, where they were tried.
-- The code tool in the add-on, or anywhere but a Linux server.
+- In the add-on: Excel, PDF reports and group chats. They are the same code as in the full stack, where they were tried.
 - Chiron versions other than 6.5 and 7.2.
 - A real dataset's own PHI flags and permission groups. The rules were checked on made-up data.
 
@@ -1171,9 +1172,9 @@ Three things are added, numbered here. Everything else is your Chiron as it is t
 
 Have you settled the model, the access cap and who looks after it? If not, read [Before you start](before-you-start.html) first. It also lists [what the machine needs](before-you-start.html#needs).
 
-> **The code tool is not in the add-on yet**
+> **The code tool comes after, if you want it**
 >
-> Ask's tool for running Python and R needs a second container, the runner, which so far has run only in the full stack on a Linux server. [The code tool](code-tool.html) has the details.
+> Ask's tool for running Python and R is off, and needs a second container. Set Ask up first, then follow [Switch it on: in the add-on](code-tool.html#on-addon).
 
 ## The seven steps
 
@@ -1519,7 +1520,7 @@ Repeat steps 4 to 7. If you used `docker compose down` without `-v`, the old con
 ### Remove it completely
 
 1. `docker compose down -v` stops Ask (and the translator, if you used it) and **deletes** its conversations and usage history. This cannot be undone. Leave out `-v` to keep them.
-2. `docker image rm chiron-askpatch` frees the disk space.
+2. `docker image rm chiron-askpatch` frees the disk space. With the code tool, also `docker image rm ask-sandbox-python:1 ask-sandbox-r:1`.
 3. Delete the `/ask` lines from your web server and reload it.
 4. Rebuild the UI without `VITE_ASK_URL` and deploy it. To remove the code too, delete `src/ask.tsx` and undo the two changes in `src/overrideConfig.tsx`.
 5. Delete the `chiron-mcp` folder. Its `.env` holds your database password and model keys.
@@ -1710,7 +1711,7 @@ Commands are run in the `askpatch` folder (in `deploy` for the full stack).
 | Follow one conversation | `docker compose logs --no-log-prefix ask \| grep thread=ID`. The id is in the page's address |
 | Turn Ask off for a while | `docker compose stop`, and `docker compose start` to bring it back |
 | Update Ask | `git pull`, then `docker compose up -d --build`, then `python3 check.py`. If `ui/ask.tsx` changed, copy it to the UI again and rebuild the UI. With a backup, and how to go back: [Update Ask](updating.html) |
-| Switch the code tool on or off | Full stack only: `ASK_CODE=1` or `ASK_CODE=0` in `deploy/.env`, then `docker compose up -d ask`. See [The code tool](code-tool.html#on) |
+| Switch the code tool on or off | `ASK_CODE=1` or `ASK_CODE=0` in `.env`, then `docker compose up -d ask`. The first time, follow [The code tool](code-tool.html#on) |
 
 An update keeps conversations, settings and usage history. A copy of Ask from before 17 December 2026 should be updated now: see [Security](security.html). [Update Ask](updating.html) has every step, with a backup and the way back.
 
@@ -1872,6 +1873,7 @@ git diff --stat $old HEAD -- ui/     # prints nothing if the Ask tab did not cha
 
 - **If the last command printed `ui/ask.tsx`,** copy it into the Chiron UI again and rebuild the UI, as in [step 6](setup.html#step-6) of the setup.
 - **If the build stops** with `compose build requires buildx`, build with Docker directly, as in [step 4](setup.html#step-4).
+- **If the code tool is on,** do steps 1 and 4 of [Switch it on](code-tool.html#on-addon) again: the boxes and their wall checks.
 - **After you update Chiron itself,** run `docker compose up -d --build` here too. Ask's image holds a copy of your Chiron's code, which it uses to read the data, so the two must match.
 
 **The full stack**
@@ -1890,7 +1892,7 @@ git pull
 git diff --stat $old HEAD -- ../sandbox/   # prints nothing if the code tool's boxes did not change
 ```
 
-- **If the last command printed anything** and the code tool is on, build the two boxes again and run the wall checks before people use it: steps 1 and 3 of [Switch it on](code-tool.html#on).
+- **If the last command printed anything** and the code tool is on, build the two boxes again and run the wall checks before people use it: steps 1 and 3 of [Switch it on](code-tool.html#on-stack).
 - `./setup.sh` builds and starts everything again, so Ask is off until it ends. It keeps `.env`, the databases and the `ask-home` volume.
 
 ## Check it
@@ -1931,9 +1933,9 @@ To come forward again later: `git checkout main`, then update as above.
 
 Python and R on a person's own data, in a sealed box, for what counts and breakdowns cannot give: statistical tests, models, exact rates and charts of its own.
 
-> **Off until a site switches it on, and only in the full stack for now**
+> **Off until a site switches it on**
 >
-> The code tool needs a second container, the runner, which so far has run only in the [full stack](full-stack.html) on a Linux server. The add-on does not include it yet.
+> It needs a second container, the runner, and Docker on the server. [Switch it on](#on) has the steps for the [add-on](#on-addon) and for the [full stack](#on-stack).
 
 ## What people can do with it
 
@@ -1983,6 +1985,7 @@ Python has pandas, numpy, scipy, statsmodels, scikit-learn, lifelines, matplotli
 
 - **Only patients and fields the person may see,** built by Chiron's query builder under the same permission rules as every answer.
 - **Never a field that identifies a patient:** names, ids, addresses, postcodes, or anything the dictionary marks as PHI, such as a birth date. Age, and whether the patient died, are worked out for each patient instead.
+- **PHI is what your dictionary says it is.** A birth date or a city that nobody marked "contains PHI" in Chiron's data dictionary is an ordinary field to Chiron, and so to code. Check the marks before you switch the tool on.
 - **Each patient is a number** of the run's own, 1 to N.
 - **One spelling per value.** A value recorded in several spellings arrives in one, the most common, the way Ask's own counts group them, so a figure worked out in code agrees with a count. The answer lists what was merged.
 - **Empty values are counted.** The code is told how many rows have no value in each column, so none fall out of a comparison without a word.
@@ -2030,7 +2033,48 @@ A run writes an interactive chart as a web page, and that page is never shown to
 
 ## Switch it on
 
-The two boxes take about 2.5 GB of disk. In the full stack, on a Linux server, from the `chiron-mcp` folder:
+Before you start:
+
+- **Check the PHI marks** in Chiron's data dictionary: birth dates, cities and whatever else identifies people where you are.
+- **Agree on it with whoever runs the server.** [The runner](#runner) is given Docker's socket.
+- **Room:** about 2.5 GB of disk for the two boxes, and up to 768 MB of memory while code runs.
+- **Docker itself.** A service that runs containers without Docker's socket, such as AWS Fargate, cannot run the code tool. Ask works there without it. One runner per machine.
+
+### In the add-on
+
+From the `askpatch` folder, on a working add-on:
+
+```bash
+# 1. The add-on's own image, and the two boxes. Each downloads its packages once.
+docker compose build
+docker build -f ../sandbox/python/Dockerfile -t ask-sandbox-python:1 ../sandbox
+docker build -f ../sandbox/r/Dockerfile -t ask-sandbox-r:1 ../sandbox
+
+# 2. The number of the group that may use Docker, as a container sees it (0 on Docker Desktop)
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock chiron-askpatch:latest \
+  stat -c %g /var/run/docker.sock
+
+# 3. In .env, with that number (and your other files too, if COMPOSE_FILE already has some):
+#      COMPOSE_FILE=compose.yml:compose.code.yml
+#      DOCKER_GID=0
+docker compose up -d                 # starts the runner; nobody is offered the tool yet
+python3 check.py --code              # a line of Python and one of R: 2/2 passed
+
+# 4. The walls, tried on this machine: every way out of a box, and the runner's own limits.
+docker compose exec -T -e HOME=/tmp -e CODE_PARTS=1 runner python tests/code_tool.py
+
+# 5. On: put ASK_CODE=1 in .env, then
+docker compose up -d
+python3 check.py                     # now also asks a question that needs code
+```
+
+- **Step 4 must end with `ALL PASS`** before step 5. It takes a few minutes.
+- **To switch it off,** set `ASK_CODE=0` and run `docker compose up -d`.
+- **To take it out,** also take `compose.code.yml` out of `COMPOSE_FILE`, then run `docker compose up -d --remove-orphans`, `docker volume rm chiron-askpatch_runner-socket` and `docker image rm ask-sandbox-python:1 ask-sandbox-r:1`.
+
+### In the full stack
+
+From the `chiron-mcp` folder:
 
 ```bash
 # 1. The two boxes. Each build downloads its packages once; a box itself never has a network.
@@ -2053,8 +2097,11 @@ docker compose up -d ask
 - **Step 3 must end with `ALL PASS`** before step 4.
 - `python3 check.py --code` sends one line of Python and one of R through Ask's own path, and does nothing else. Run it after step 2, and again after step 4.
 - **To switch it off,** set `ASK_CODE=0` and run `docker compose up -d ask`. The page stops offering it at once. `docker compose stop runner` stops the runner too.
+
+### Either way
+
 - **On a machine with 4 GB,** `ASK_CODE_MEMORY=512m` leaves more room for answers. Count about 300 MB for each answer in progress.
-- **gVisor, a second wall.** Where the machine has gVisor's `runsc` set up as a Docker runtime, `ASK_CODE_RUNTIME=runsc` puts each box inside it. Run step 3 again after. Not tried yet.
+- **gVisor, a second wall.** Where the machine has gVisor's `runsc` set up as a Docker runtime, `ASK_CODE_RUNTIME=runsc` puts each box inside it. Run the wall checks again after. Not tried yet.
 
 Every setting is on the [Settings](settings.html#code) page.
 
@@ -2062,6 +2109,7 @@ Every setting is on the [Settings](settings.html#code) page.
 
 - **The walls.** The wall checks try every way out of a box: the network, the machine's files, Docker, other boxes, powers, time, memory and processes. An endless loop, a memory bomb and a fork bomb are each stopped, and no box is left behind. On a live server, from inside its own runner: 179 of 179, on 18 December 2026.
 - **The answers.** Real code questions, each checked against raw SQL: spellings, big tables, empty values, the latest record. After the switch-on, four real questions on that server passed all 16 of their checks.
+- **In the add-on.** On 29 December 2026, on a Mac: on a site's own Chiron 7.2.0, and set up from the add-on's own guide on a clean Chiron 6.5.4. The wall checks and the add-on's check passed on both. On the first, a chi-square test in Python and one in R equalled raw SQL, and on both an aggregate-only account was not offered the tool.
 - **Before anyone used it,** 9 problems were found in the runner and the boxes, and fixed. [Security](security.html#found) lists them with the rest.
 
 ## What it costs
@@ -2315,7 +2363,7 @@ Start with two things: `docker compose ps` (is Ask **healthy**?) and `docker com
 | The code tool is never used | It needs `ASK_CODE=1` and the runner up (`docker compose ps runner`). It is offered only to accounts that see patient rows, in their own conversations, never in a group chat, and only to the people in `ASK_CODE_USERS` when that is set. |
 | "Waiting for the code box" | Runs take turns: one box at a time unless `ASK_CODE_AT_ONCE` allows more. A run waits up to 90 seconds, then is told the code box is busy. |
 | "The server is short of memory for a code run right now" | A box, or a run's tables, needs free memory first. Try again in a minute. On a small machine, set `ASK_CODE_MEMORY=512m`, or ask for fewer fields. |
-| The runner cannot reach Docker | `DOCKER_GID` in `deploy/.env` must be the group of Docker's socket: `stat -c %g /var/run/docker.sock`. Then `docker compose up -d runner`. |
+| The runner cannot reach Docker | `DOCKER_GID` in `.env` must be the group of Docker's socket: on Linux, `stat -c %g /var/run/docker.sock`; on Docker Desktop, `0`. Then `docker compose up -d runner`. |
 | A chart from code is not shown | Maps are not drawn, and a chart written by hand as a web page, without plotly, has no figure to show. Ask for bars, or for a plotly chart. |
 
 ## The model
@@ -2445,11 +2493,11 @@ Set the lines of one model. [Choose the model](models.html#lines) has them in fu
 
 ## The code tool
 
-Only in the [full stack](full-stack.html) for now, so these are the names in `deploy/.env`. [The code tool](code-tool.html#on) says how to switch it on.
+The names are the same in the add-on (`askpatch/.env`) and the full stack (`deploy/.env`). [The code tool](code-tool.html#on) says how to switch it on.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `ASK_CODE` | `0` (off) | `1` switches the code tool on. It also needs the two box images and the runner (`code` in `COMPOSE_PROFILES`). Run the wall checks on the server before you set it. |
+| `ASK_CODE` | `0` (off) | `1` switches the code tool on. It also needs the two box images and the runner. Run the wall checks on the server before you set it. |
 | `ASK_CODE_USERS` | unset | Usernames, separated by commas. Set, only these people get the tool. Unset, everyone whose account sees patient rows. |
 | `ASK_CODE_SECONDS` | `60` | How long one run may take, in seconds. |
 | `ASK_CODE_MEMORY` | `768m` | The memory of one box. `512m` leaves more room for answers on a machine with 4 GB. |
@@ -2460,8 +2508,8 @@ Only in the [full stack](full-stack.html) for now, so these are the names in `de
 | `ASK_CODE_KEEP_MB` | `512` | How much, in MB, one person's conversations may keep of the files code made. Past it a file is not kept, and the answer says so. |
 | `ASK_CODE_RUNNER_MEMORY` | `768m` | The memory of the runner service itself. |
 | `ASK_CODE_RUNTIME` | unset | `runsc` puts each box inside gVisor, where the machine has it set up as a Docker runtime. Run the wall checks again after you set it. Not tried yet. |
-| `DOCKER_GID` | `1000` | The group that owns Docker's socket on this machine, which the runner joins: `stat -c %g /var/run/docker.sock`. |
-| `COMPOSE_PROFILES` | unset | `code` starts the runner with the rest. In tunnel mode, `tunnel,code`. |
+| `DOCKER_GID` | add-on: must be set; full stack: `1000` | The group that owns Docker's socket, which the runner joins: on Linux, `stat -c %g /var/run/docker.sock`; on Docker Desktop, `0`. |
+| `COMPOSE_PROFILES` | unset | Full stack: `code` starts the runner with the rest (the add-on uses `COMPOSE_FILE`). In tunnel mode, `tunnel,code`. |
 
 ## The full stack only
 

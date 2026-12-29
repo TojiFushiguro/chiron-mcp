@@ -73,7 +73,12 @@ RUN pip install --no-deps -e /app \
 
 # Run as an ordinary user. HOME is a volume in compose: it keeps the Claude login and the
 # Ask server's conversation state across restarts.
-RUN useradd --create-home --uid 1000 app
+# /run/ask-runner is where the code tool's runner keeps its socket (a volume the runner and
+# Ask share, compose.code.yml): a new volume takes this folder's owner, so nobody else can use it.
+RUN useradd --create-home --uid 1000 app \
+ && mkdir -p /run/ask-runner \
+ && chown app:app /run/ask-runner \
+ && chmod 700 /run/ask-runner
 USER app
 ENV HOME=/home/app \
     CHIRON_MCP_CHIRON_SRC=/srv/chiron \

@@ -37,7 +37,7 @@
 <tr><td class="k">Follow one conversation</td><td><code>docker compose logs --no-log-prefix ask | grep thread=ID</code>. The id is in the page's address</td></tr>
 <tr><td class="k">Turn Ask off for a while</td><td><code>docker compose stop</code>, and <code>docker compose start</code> to bring it back</td></tr>
 <tr><td class="k">Update Ask</td><td><code>git pull</code>, then <code>docker compose up -d --build</code>, then <code>python3 check.py</code>. If <code class="nb">ui/ask.tsx</code> changed, copy it to the UI again and rebuild the UI. With a backup, and how to go back: <a href="updating.html">Update Ask</a></td></tr>
-<tr><td class="k">Switch the code tool on or off</td><td>Full stack only: <code class="nb">ASK_CODE=1</code> or <code class="nb">ASK_CODE=0</code> in <code class="nb">deploy/.env</code>, then <code>docker compose up -d ask</code>. See <a href="code-tool.html#on">The code tool</a></td></tr>
+<tr><td class="k">Switch the code tool on or off</td><td><code class="nb">ASK_CODE=1</code> or <code class="nb">ASK_CODE=0</code> in <code class="nb">.env</code>, then <code>docker compose up -d ask</code>. The first time, follow <a href="code-tool.html#on">The code tool</a></td></tr>
 </tbody></table></div>
 <p>An update keeps conversations, settings and usage history. A copy of Ask from before 17 December 2026 should be updated now: see <a href="security.html">Security</a>. <a href="updating.html">Update Ask</a> has every step, with a backup and the way back.</p>
 

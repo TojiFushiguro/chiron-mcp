@@ -550,7 +550,8 @@ works normally. Ask stays off after a reboot until you start it again.
    **deletes** its conversations and usage history. This can't be undone. Leave out `-v`
    to keep them.
 2. `docker image rm chiron-askpatch` frees the disk space. If you used the translator,
-   also run `docker image rm ghcr.io/berriai/litellm:v1.106.12`.
+   also run `docker image rm ghcr.io/berriai/litellm:v1.106.12`. If you used the code tool,
+   also run `docker image rm ask-sandbox-python:1 ask-sandbox-r:1`.
 3. Delete the `/ask` lines from your web server, and reload it (not needed on your own
    computer).
 4. Rebuild the UI without `VITE_ASK_URL`, and deploy it. To remove the code too, delete
@@ -622,6 +623,22 @@ If your network reaches the internet through a proxy:
 
   `NO_PROXY` keeps Ask's calls to a model on your own computer, and to the translator,
   off the proxy. The translator for OpenAI or Gemini uses the same two lines.
+
+### The code tool (Python and R)
+
+Ask can also run small Python or R programs on the data, for things Chiron can't work out
+itself, such as a statistical test. Each program runs in a sealed box with no network. It's
+off unless you add it.
+
+Check two things first:
+
+- **Birth dates, cities and other PHI are marked "contains PHI" in Chiron's data
+  dictionary.** Marked fields are never given to code. Unmarked ones are.
+- **Your IT team agrees.** A second small container needs access to Docker on the server,
+  which is powerful.
+
+Then follow "The code tool" in [README.md](README.md#the-code-tool): build two images, add
+two lines to `.env`, run the tests, and switch it on.
 
 ### Trying it with your own Claude account
 

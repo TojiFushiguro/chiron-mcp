@@ -93,6 +93,7 @@
   <li><b>Keep Ask on this machine only.</b> <code class="nb">ASK_BIND</code> is <code class="nb">127.0.0.1:8900</code> unless you change it, and only your web server should reach it.</li>
   <li><b>Behind a sign-on gateway,</b> name its header only after checking that a visitor cannot forge it, and let nothing but the gateway reach your web server.</li>
   <li><b>Leave the page policy on</b> (<code class="nb">CHIRON_MCP_PAGE_POLICY</code>).</li>
+  <li><b>Mark PHI in Chiron's data dictionary.</b> Code is never given a marked field, but an unmarked birth date or city is an ordinary field.</li>
   <li><b>Switch the code tool on only after its wall checks pass</b> on your own server. <a href="code-tool.html#on">Switch it on</a></li>
   <li><b>Run the checks after a change</b> to the version, sign-on or access: <code>python3 check.py</code>, and the <a href="permissions.html#run">permission checks</a>.</li>
   <li><b>Keep <code class="nb">.env</code> private.</b> It holds the database password and the model keys.</li>

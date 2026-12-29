@@ -55,6 +55,7 @@ git diff --stat $old HEAD -- ui/     <span class="c"># prints nothing if the Ask
 <ul>
   <li><b>If the last command printed <code class="nb">ui/ask.tsx</code>,</b> copy it into the Chiron UI again and rebuild the UI, as in <a href="setup.html#step-6">step 6</a> of the setup.</li>
   <li><b>If the build stops</b> with <code>compose build requires buildx</code>, build with Docker directly, as in <a href="setup.html#step-4">step 4</a>.</li>
+  <li><b>If the code tool is on,</b> do steps 1 and 4 of <a href="code-tool.html#on-addon">Switch it on</a> again: the boxes and their wall checks.</li>
   <li><b>After you update Chiron itself,</b> run <code>docker compose up -d --build</code> here too. Ask's image holds a copy of your Chiron's code, which it uses to read the data, so the two must match.</li>
 </ul>
 </div>
@@ -70,7 +71,7 @@ git pull
 
 git diff --stat $old HEAD -- ../sandbox/   <span class="c"># prints nothing if the code tool's boxes did not change</span></code></pre></div>
 <ul>
-  <li><b>If the last command printed anything</b> and the code tool is on, build the two boxes again and run the wall checks before people use it: steps 1 and 3 of <a href="code-tool.html#on">Switch it on</a>.</li>
+  <li><b>If the last command printed anything</b> and the code tool is on, build the two boxes again and run the wall checks before people use it: steps 1 and 3 of <a href="code-tool.html#on-stack">Switch it on</a>.</li>
   <li><code class="nb">./setup.sh</code> builds and starts everything again, so Ask is off until it ends. It keeps <code class="nb">.env</code>, the databases and the <code class="nb">ask-home</code> volume.</li>
 </ul>
 </div>

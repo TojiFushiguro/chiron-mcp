@@ -125,7 +125,7 @@ GROUPS = {
     ],
     "code": [
         {"names": ["ASK_CODE"], "env": ["CHIRON_MCP_CODE"], "default": "`0` (off)",
-         "what": "`1` switches the code tool on. It also needs the two box images and the runner (`code` in `COMPOSE_PROFILES`). Run the wall checks on the server before you set it."},
+         "what": "`1` switches the code tool on. It also needs the two box images and the runner. Run the wall checks on the server before you set it."},
         {"names": ["ASK_CODE_USERS"], "env": ["CHIRON_MCP_CODE_USERS"], "default": "unset",
          "what": "Usernames, separated by commas. Set, only these people get the tool. Unset, everyone whose account sees patient rows."},
         {"names": ["ASK_CODE_SECONDS"], "env": [], "default": "`60`",
@@ -146,10 +146,10 @@ GROUPS = {
          "what": "The memory of the runner service itself."},
         {"names": ["ASK_CODE_RUNTIME"], "env": [], "default": "unset",
          "what": "`runsc` puts each box inside gVisor, where the machine has it set up as a Docker runtime. Run the wall checks again after you set it. Not tried yet."},
-        {"names": ["DOCKER_GID"], "env": [], "default": "`1000`",
-         "what": "The group that owns Docker's socket on this machine, which the runner joins: `stat -c %g /var/run/docker.sock`."},
+        {"names": ["DOCKER_GID"], "env": [], "default": "add-on: must be set; full stack: `1000`",
+         "what": "The group that owns Docker's socket, which the runner joins: on Linux, `stat -c %g /var/run/docker.sock`; on Docker Desktop, `0`."},
         {"names": ["COMPOSE_PROFILES"], "env": [], "default": "unset",
-         "what": "`code` starts the runner with the rest. In tunnel mode, `tunnel,code`."},
+         "what": "Full stack: `code` starts the runner with the rest (the add-on uses `COMPOSE_FILE`). In tunnel mode, `tunnel,code`."},
     ],
     "stack": [
         {"names": ["BASE_PATH"], "env": [], "default": "empty",

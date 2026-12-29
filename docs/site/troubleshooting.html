@@ -74,7 +74,7 @@
 <tr><td class="k">The code tool is never used</td><td>It needs <code class="nb">ASK_CODE=1</code> and the runner up (<code>docker compose ps runner</code>). It is offered only to accounts that see patient rows, in their own conversations, never in a group chat, and only to the people in <code class="nb">ASK_CODE_USERS</code> when that is set.</td></tr>
 <tr><td class="k">"Waiting for the code box"</td><td>Runs take turns: one box at a time unless <code class="nb">ASK_CODE_AT_ONCE</code> allows more. A run waits up to 90 seconds, then is told the code box is busy.</td></tr>
 <tr><td class="k">"The server is short of memory for a code run right now"</td><td>A box, or a run's tables, needs free memory first. Try again in a minute. On a small machine, set <code class="nb">ASK_CODE_MEMORY=512m</code>, or ask for fewer fields.</td></tr>
-<tr><td class="k">The runner cannot reach Docker</td><td><code class="nb">DOCKER_GID</code> in <code class="nb">deploy/.env</code> must be the group of Docker's socket: <code>stat -c %g /var/run/docker.sock</code>. Then <code>docker compose up -d runner</code>.</td></tr>
+<tr><td class="k">The runner cannot reach Docker</td><td><code class="nb">DOCKER_GID</code> in <code class="nb">.env</code> must be the group of Docker's socket: on Linux, <code>stat -c %g /var/run/docker.sock</code>; on Docker Desktop, <code class="nb">0</code>. Then <code>docker compose up -d runner</code>.</td></tr>
 <tr><td class="k">A chart from code is not shown</td><td>Maps are not drawn, and a chart written by hand as a web page, without plotly, has no figure to show. Ask for bars, or for a plotly chart.</td></tr>
 </tbody></table></div>
 

@@ -81,6 +81,8 @@ cd chiron-mcp/askpatch && docker compose down -v && docker image rm chiron-askpa
 cd /path/to/is4r-chiron-ui && npm run build    # without VITE_ASK_URL: no tab
 ```
 
+With the code tool, also `docker image rm ask-sandbox-python:1 ask-sandbox-r:1`.
+
 **Pause it** with `docker compose stop` and `docker compose start`: everything is kept, and
 meanwhile the tab shows the web server's error page. `docker compose down` without `-v`
 keeps the conversations and usage history for a later `up -d`.
@@ -254,6 +256,71 @@ each dataset. The ledger
 behind it keeps one row per answer and no question text, in the `ask-home` volume. See
 "The usage page" in the main README.
 
+## The code tool
+
+Ask can run Python or R on a person's own data, in a locked box, for what Chiron itself
+cannot work out: a statistical test, a model, a chart of its own. It is **off** unless you
+add it, and an add-on without it is the one container it always was.
+
+**Before you add it:**
+
+- **Mark PHI in Chiron's data dictionary.** Code gets the fields the person may see, minus
+  names, ids, addresses and postcodes, and minus every field marked "contains PHI" (code
+  then gets an age, never the birth date). A birth date or a city that nobody marked is an
+  ordinary field to Chiron, and so to code.
+- **Agree on it with whoever runs the server.** The runner, a second container, uses
+  Docker's own socket, which is as powerful as root on that machine. That is why it is
+  apart from Ask: it has no network, no database login and nothing else from `.env`, and
+  the settings of every box are fixed in its code. Ask itself never gets Docker's socket.
+- **Room:** about 2.5 GB of disk for the two boxes, and up to 768 MB of memory for a run
+  (`ASK_CODE_MEMORY=512m` on a small server).
+- **Docker itself.** A service that runs containers without Docker's socket (AWS Fargate,
+  for example) cannot run it; Ask works there without the tool. One runner per machine.
+
+```bash
+cd chiron-mcp/askpatch
+
+# 1. The add-on's own image, and the two boxes. Each downloads its packages once.
+docker compose build
+docker build -f ../sandbox/python/Dockerfile -t ask-sandbox-python:1 ../sandbox
+docker build -f ../sandbox/r/Dockerfile -t ask-sandbox-r:1 ../sandbox
+
+# 2. The number of the group that may use Docker, as a container sees it (0 on Docker Desktop)
+docker run --rm -v /var/run/docker.sock:/var/run/docker.sock chiron-askpatch:latest \
+  stat -c %g /var/run/docker.sock
+
+# 3. In .env, with that number (and your other files too, if COMPOSE_FILE already has some):
+#      COMPOSE_FILE=compose.yml:compose.code.yml
+#      DOCKER_GID=0
+docker compose up -d                 # starts the runner; nobody is offered the tool yet
+python3 check.py --code              # a line of Python and one of R: 2/2 passed
+
+# 4. The walls, tried on this machine (a few minutes). It must end with ALL PASS.
+docker compose exec -T -e HOME=/tmp -e CODE_PARTS=1 runner python tests/code_tool.py
+
+# 5. On: put ASK_CODE=1 in .env, then
+docker compose up -d
+python3 check.py                     # now also asks a question that needs code
+```
+
+**Who gets it:** anyone whose account sees patient rows, in their own conversations; never
+an aggregate-only account, and not in group chats. `ASK_CODE_USERS=ann,ben` keeps it to
+those people. A box has no network, read-only system files, no privileges, 60 seconds and
+one CPU, and is deleted when its run ends; [sandbox/README.md](../sandbox/README.md) has
+the details, and "The code tool" in [deploy/README.md](../deploy/README.md) every limit
+(the `ASK_CODE_...` settings are the same here).
+
+**After an update** (`git pull`), do steps 1 and 4 again and run `docker compose up -d`.
+
+**Off:** `ASK_CODE=0` in `.env`, then `docker compose up -d`. **Out:** also take
+`compose.code.yml` out of `COMPOSE_FILE`, then
+
+```bash
+docker compose up -d --remove-orphans
+docker volume rm chiron-askpatch_runner-socket     # only the runner's socket was in it
+docker image rm ask-sandbox-python:1 ask-sandbox-r:1
+```
+
 ## A Chiron on your own computer
 
 A Chiron someone runs on their own computer (Django's dev server with the UI's dev
@@ -346,6 +413,15 @@ Reports people saved through Ask stay, as any saved report would.
   (gone), and a build from Claude Code installing Claude Code's own version (the pin is
   `ASK_CLAUDE_CODE_VERSION` now). After the fixes, `check.py` 12 of 12, and in Chrome the
   tab clear of the footer, Copy JSON and the sign-out timer across the two ports.
+
+- The code tool (29 December 2026), on that same Chiron 7.2.0 on a Mac with Docker Desktop:
+  the walls all pass inside the runner's container; `check.py` 16 of 16; a chi-square test in
+  Python and one in R equal to raw SQL, and an interactive chart; names, ids and postcodes
+  refused by the tool itself, and a birth date and a city once marked as PHI; an
+  aggregate-only account not offered it; switched off, taken out and put back. Then set up
+  from this guide alone on a clean Chiron 6.5.4 behind nginx, with a local model and both
+  boxes built from nothing: walls all pass, `check.py` 15 of 15. Not tried yet: the add-on's
+  code tool on a Linux server.
 
 ## Setup guide for an AI agent
 

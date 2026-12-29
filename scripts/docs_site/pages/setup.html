@@ -116,8 +116,8 @@ in the Chiron UI. It never changes Chiron's own code, settings or databases.
 {{figure:added}}
 <p>Have you settled the model, the access cap and who looks after it? If not, read <a href="before-you-start.html">Before you start</a> first. It also lists <a href="before-you-start.html#needs">what the machine needs</a>.</p>
 <div class="callout">
-  <p class="callout-title">The code tool is not in the add-on yet</p>
-  <p>Ask's tool for running Python and R needs a second container, the runner, which so far has run only in the full stack on a Linux server. <a href="code-tool.html">The code tool</a> has the details.</p>
+  <p class="callout-title">The code tool comes after, if you want it</p>
+  <p>Ask's tool for running Python and R is off, and needs a second container. Set Ask up first, then follow <a href="code-tool.html#on-addon">Switch it on: in the add-on</a>.</p>
 </div>
 
 <h2 id="steps">The seven steps</h2>
@@ -404,7 +404,7 @@ docker compose start    # on again
 <h3 id="remove">Remove it completely</h3>
 <ol>
   <li><code>docker compose down -v</code> stops Ask (and the translator, if you used it) and <b>deletes</b> its conversations and usage history. This cannot be undone. Leave out <code>-v</code> to keep them.</li>
-  <li><code>docker image rm chiron-askpatch</code> frees the disk space.</li>
+  <li><code>docker image rm chiron-askpatch</code> frees the disk space. With the code tool, also <code>docker image rm ask-sandbox-python:1 ask-sandbox-r:1</code>.</li>
   <li>Delete the <code>/ask</code> lines from your web server and reload it.</li>
   <li>Rebuild the UI without <code>VITE_ASK_URL</code> and deploy it. To remove the code too, delete <code>src/ask.tsx</code> and undo the two changes in <code>src/overrideConfig.tsx</code>.</li>
   <li>Delete the <code>chiron-mcp</code> folder. Its <code>.env</code> holds your database password and model keys.</li>
